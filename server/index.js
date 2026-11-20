@@ -1,5 +1,6 @@
 import { createResearchStore } from "./researchStore.js";
 import { registerBuilderRoutes } from "./builder/service.js";
+import { createCapitalFlow } from "./builder/capitalFlow.js";
 import { scanPolymarketHedgeForSymbol } from "./polymarketScan.js";
 import { createJobStore } from "./asyncJobs.js";
 import { getTigerRateLimitState, withRateLimitWaiting } from "./providers/tiger.js";
@@ -1145,6 +1146,7 @@ const builderService = registerBuilderRoutes(app, {
     process.env.BUILDER_AUTO_SCAN === "off" || !runtimeConfig.enableHttp
       ? null
       : { hedgeScan: (body) => withRateLimitWaiting(() => runHedgeScan(body)) },
+  capitalFlow: tigerEnabled() ? createCapitalFlow : null,
 });
 const researchTimer = setInterval(() => { researchService.tick().catch(() => {}); }, 15 * 60_000);
 researchTimer.unref();

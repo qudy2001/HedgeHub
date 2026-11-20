@@ -52,10 +52,18 @@ test("hourly auto-scan scans each monitored stock in turn and a manual scan wait
     req.user = { id: "a" };
     next();
   });
-  const hedgeCalls = [];
+  const hedgeCalls = [],
+    flowLoads = [];
   const service = registerBuilderRoutes(app, {
     store,
     snapshots,
+    capitalFlow: () => ({
+      load: async (symbol) => {
+        flowLoads.push(symbol);
+        if (symbol === "BBB") throw new Error("Tiger rate limit: retry after 30 seconds");
+      },
+      close() {},
+    }),
     loadMacro: async () => ({ events: [], coveredUntil: "2027-01-01" }),
     loadData: async (symbol) => {
       loads.push(symbol);
@@ -137,6 +145,8 @@ test("hourly auto-scan scans each monitored stock in turn and a manual scan wait
     assert.ok(aaa.parts.includes("hedges"), "the auto-scan's hedge results join its snapshot");
     assert.equal((await call("/snapshots?symbol=CCC")).snapshots[0].source, "manual");
     assert.deepEqual(hedgeCalls.map((b) => b.symbols), [["AAA"], ["BBB"]]);
+    // Each hourly pass stores the stock's latest order-size flow; a failed read does not stop the pass.
+    assert.deepEqual(flowLoads, ["AAA", "BBB"]);
     // Hourly jobs are not kept in the jobs list (their result is the snapshot).
     assert.deepEqual(
       (await call("/jobs")).map((j) => j.source ?? "manual"),

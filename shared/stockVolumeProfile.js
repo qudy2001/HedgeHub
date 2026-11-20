@@ -18,7 +18,8 @@ const DAY = 86400000;
 export const dateString = (ms) => new Date(ms).toISOString().slice(0, 10);
 export const shiftDate = (date, days) =>
   dateString(Date.parse(date) + days * DAY);
-export function latestMarketDate(now = Date.now()) {
+// New York wall-clock date and minutes since midnight.
+export function newYorkClock(now = Date.now()) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {
       timeZone: "America/New_York",
@@ -32,9 +33,14 @@ export function latestMarketDate(now = Date.now()) {
       .formatToParts(new Date(now))
       .map((p) => [p.type, p.value]),
   );
-  let date = `${parts.year}-${parts.month}-${parts.day}`;
-  if (Number(parts.hour) * 60 + Number(parts.minute) < 570)
-    date = shiftDate(date, -1);
+  return {
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+    minutes: Number(parts.hour) * 60 + Number(parts.minute),
+  };
+}
+export function latestMarketDate(now = Date.now()) {
+  let { date, minutes } = newYorkClock(now);
+  if (minutes < 570) date = shiftDate(date, -1);
   while ([0, 6].includes(new Date(date).getUTCDay()))
     date = shiftDate(date, -1);
   return date;
@@ -110,6 +116,21 @@ export function priceRanges(buckets) {
     return { ...b, min: Math.max(0, left), max: right, volume: 0, bars: 0 };
   });
 }
+// Index of the price range holding `price`, or -1 when it falls outside them. A price exactly on a shared
+// edge belongs to the higher range.
+export function rangeIndex(ranges, price) {
+  let lo = 0,
+    hi = ranges.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (price < ranges[mid].min) hi = mid;
+    else lo = mid + 1;
+  }
+  const r = ranges[lo - 1];
+  return !r || price > r.max || (price === r.max && lo < ranges.length)
+    ? -1
+    : lo - 1;
+}
 export function createProfileAccumulator(buckets) {
   const ranges = priceRanges(buckets);
   let total = 0,
@@ -138,15 +159,8 @@ export function createProfileAccumulator(buckets) {
         first = first == null ? time : Math.min(first, time);
         last = last == null ? time : Math.max(last, time);
       }
-      let lo = 0,
-        hi = ranges.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (close < ranges[mid].min) hi = mid;
-        else lo = mid + 1;
-      }
-      const r = ranges[lo - 1];
-      if (!r || close > r.max || (close === r.max && lo < ranges.length)) {
+      const r = ranges[rangeIndex(ranges, close)];
+      if (!r) {
         outside += volume;
         return;
       }

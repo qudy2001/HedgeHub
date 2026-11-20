@@ -9,7 +9,9 @@ try {
       "SELECT data FROM stock_volume_chunks WHERE cache_key=?",
     ),
     acc = createProfileAccumulator(workerData.settings.buckets),
-    seen = new Set();
+    seen = new Set(),
+    // Each session's last bar gives its close, which the capital flow layer uses to place that day.
+    closes = new Map();
   for (const key of new Set(workerData.keys)) {
     const chunk = read.get(key);
     if (!chunk) continue;
@@ -22,9 +24,14 @@ try {
         continue;
       seen.add(b.time);
       acc.add(b);
+      const last = closes.get(b.date);
+      if (!last || b.time > last.time) closes.set(b.date, b);
     }
   }
-  parentPort.postMessage(acc.result());
+  parentPort.postMessage({
+    ...acc.result(),
+    dailyCloses: [...closes].map(([date, b]) => [date, b.close]),
+  });
 } catch (e) {
   parentPort.postMessage({ error: e.message });
 } finally {

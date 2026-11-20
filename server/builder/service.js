@@ -199,6 +199,9 @@ export function registerBuilderRoutes(
     // Hourly rotating scan of each user's monitored stocks: { hedgeScan?(body), intervalMs?, firstRoundMs?,
     // monitored?(owner) }. Off unless given (tests and scripts never scan on their own).
     autoScan = null,
+    // Factory for the Tiger capital flow source (createCapitalFlow). Off unless given: it adds the flow layer
+    // to stock volume results and stores each session's order-size split during the hourly scan.
+    capitalFlow: createFlow = null,
   } = {},
 ) {
   const store = injectedStore ?? createBuilderStore();
@@ -225,10 +228,12 @@ export function registerBuilderRoutes(
           (old.meta.days > days && old.capturedAt >= snapshot.capturedAt),
       }),
     );
-  let stockVolume;
+  let stockVolume, capitalFlow;
+  const flowSource = () => (createFlow ? (capitalFlow ??= createFlow()) : null);
   app.post("/api/builder/stock-volume", (req, res) => {
     try {
       stockVolume ??= createStockVolumeService({
+        flow: flowSource(),
         onResult: (owner, settings, result) =>
           capture(() =>
             snapshots.attach(
@@ -1027,6 +1032,11 @@ export function registerBuilderRoutes(
       // The result lives on in the snapshot; hourly jobs would otherwise pile up in the jobs table.
       capture(() => store.deleteJob(owner, job.id));
     }
+    // Tiger keeps the order-size split for the latest session only, so each hourly pass stores it.
+    if (flowSource())
+      await withRateLimitWaiting(() => flowSource().load(symbol)).catch((e) =>
+        console.warn(`[builder] capital flow not saved for ${symbol}: ${e.message}`),
+      );
     if (autoScan.hedgeScan && profile.hedgeChoices?.length) {
       const result = await autoScan.hedgeScan({ strategies: profile.hedgeChoices, symbols: [symbol] });
       attachHedgeScan(owner, [symbol], result);
@@ -1112,6 +1122,7 @@ export function registerBuilderRoutes(
       if (autoTimer) clearInterval(autoTimer);
       snapshots.close();
       stockVolume?.close();
+      capitalFlow?.close();
       for (const c of active.values()) {
         c.cancelled = true;
         c.worker?.terminate();

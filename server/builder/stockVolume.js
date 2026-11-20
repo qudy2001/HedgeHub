@@ -52,6 +52,8 @@ export function createStockVolumeService({
   now = Date.now,
   wait = (ms, signal) => sleep(ms, undefined, { signal }),
   onResult = null,
+  // Optional capital flow source (createCapitalFlow); adds `flow` to each result.
+  flow = null,
 } = {}) {
   const jobs = new Map();
   let running = 0,
@@ -125,7 +127,16 @@ export function createStockVolumeService({
       }
       if (job.abort.signal.aborted || closed) return;
       job.status = "processing";
-      const result = await new Promise((resolve, reject) => {
+      let flowData = null,
+        flowError = null;
+      if (flow)
+        try {
+          flowData = await flow.load(settings.symbol);
+        } catch (e) {
+          flowError = e.message;
+        }
+      if (job.abort.signal.aborted || closed) return;
+      const { dailyCloses, ...result } = await new Promise((resolve, reject) => {
         const worker = new Worker(
           new URL("./stockVolumeWorker.js", import.meta.url),
           { workerData: { filename: store.filename, keys, settings } },
@@ -156,6 +167,11 @@ export function createStockVolumeService({
         warnings,
         complete: job.processed === windows.length && warnings.length === 0,
         asOf: new Date(now()).toISOString(),
+        ...(flowData
+          ? { flow: flow.profile(settings, dailyCloses, flowData) }
+          : flowError
+            ? { flow: { error: flowError } }
+            : {}),
       };
       job.status = "completed";
       job.progress = 100;

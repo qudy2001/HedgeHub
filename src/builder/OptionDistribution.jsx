@@ -9,6 +9,13 @@ const compact = (n) =>
   }).format(n);
 const full = (n) => new Intl.NumberFormat("en-US").format(n);
 const UNUSUAL_COLOR = "#a855f7";
+// Capital flow lanes: direction is shown by position (above or below the lane's zero line) as well as hue.
+const INFLOW_COLOR = "#2a78d6",
+  OUTFLOW_COLOR = "#eb6834",
+  LANE_HEIGHT = 56,
+  LANE_AMPLITUDE = 16;
+const usd = (n) =>
+  `${n > 0 ? "+" : n < 0 ? "−" : ""}$${compact(Math.abs(n))}`;
 const LAST_SIDE_LABELS = { ask: "Near ask", bid: "Near bid", mid: "Mid" };
 const signed = (n) =>
   `${n > 0 ? "+" : n < 0 ? "−" : ""}${compact(Math.abs(n))}`;
@@ -65,6 +72,38 @@ export default function OptionDistribution({
     stockMax = Math.max(1, ...(stockResult?.bins ?? []).map((b) => b.volume));
   const stockChange = (patch) =>
     onStockSettings({ ...stockSettings, ...patch });
+  // One small chart per measure under the main plot, on the same price columns: dollars of net flow cannot
+  // share the contract or share scales.
+  const flow =
+      stockVisible && stockSettings.flow !== false && stockResult?.flow?.bins
+        ? stockResult.flow
+        : null,
+    flowSession = flow?.session ?? null,
+    lanes = flow
+      ? [
+          {
+            key: "net",
+            title: `Net capital flow · all order sizes · ${full(flow.days)} session${flow.days === 1 ? "" : "s"}, each placed at its closing price`,
+            value: (b) => b.net,
+          },
+          ...(flow.large.days
+            ? [
+                {
+                  key: "large",
+                  title: `Large orders, bought minus sold · ${full(flow.large.days)} saved session${flow.large.days === 1 ? "" : "s"} (${flow.large.firstDay === flow.large.lastDay ? dateLabel(flow.large.lastDay, "day") : `${dateLabel(flow.large.firstDay, "day")} → ${dateLabel(flow.large.lastDay, "day")}`})`,
+                  value: (b) => b.largeNet,
+                },
+              ]
+            : []),
+        ]
+          // A measure whose sessions all closed outside the price ranges has nothing to draw.
+          .filter((lane) => flow.bins.some((b) => lane.value(b) !== 0))
+          .map((lane, i) => ({
+            ...lane,
+            zero: 254 + i * LANE_HEIGHT + 34,
+            max: Math.max(...flow.bins.map((b) => Math.abs(lane.value(b)))),
+          }))
+      : [];
   const selected = model.bars.find((b) => b.key === hover),
     // On the OI chart the unusual volume is drawn against the same contract
     // scale and can be taller than the OI bar it sits in.
@@ -237,6 +276,22 @@ export default function OptionDistribution({
               <span className="stock-volume-key">
                 ● Stock shares · right scale
               </span>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={stockSettings.flow !== false}
+                  onChange={(e) => stockChange({ flow: e.target.checked })}
+                />
+                Capital flow
+              </label>
+              {flow && (
+                <span className="capital-flow-key">
+                  <i style={{ background: INFLOW_COLOR }} />
+                  Net inflow
+                  <i style={{ background: OUTFLOW_COLOR }} />
+                  Net outflow
+                </span>
+              )}
               {axis !== "strike" && (
                 <p className="subtle">
                   Stock volume has no expiry date. Switch to Strike price to
@@ -315,16 +370,64 @@ export default function OptionDistribution({
                 </b>
               </span>
             )}
+            {flow && (
+              <span>
+                Net capital flow · {full(flow.days)} sessions
+                <b>{usd(flow.totalNet)}</b>
+              </span>
+            )}
+            {flowSession && (
+              <span>
+                Large orders ·{" "}
+                {flowSession.day
+                  ? `${dateLabel(flowSession.day, "day")}${flowSession.final ? "" : ", session open"}`
+                  : "latest session"}
+                <b>
+                  bought ${compact(flowSession.largeIn)} · sold $
+                  {compact(flowSession.largeOut)} · net{" "}
+                  {usd(flowSession.largeIn - flowSession.largeOut)}
+                </b>
+              </span>
+            )}
           </div>
           <div
             className="distribution-chart"
             onMouseLeave={() => setHover(null)}
           >
             <svg
-              viewBox="0 0 720 254"
+              viewBox={`0 0 720 ${254 + lanes.length * LANE_HEIGHT}`}
               role="group"
               aria-label={`${title} by ${axis}. Calls above baseline, puts below. Hover, focus or tap bars for expiry details.`}
             >
+              {lanes.map((lane) => (
+                <g key={lane.key} aria-hidden="true">
+                  <text
+                    x={left}
+                    y={lane.zero - LANE_AMPLITUDE - 7}
+                    className="distribution-tick capital-flow-title"
+                  >
+                    {lane.title}
+                  </text>
+                  <line
+                    x1={left}
+                    x2={width - right}
+                    y1={lane.zero}
+                    y2={lane.zero}
+                    className="distribution-baseline"
+                  />
+                  {[1, -1].map((sign) => (
+                    <text
+                      key={sign}
+                      x={left - 6}
+                      y={lane.zero - sign * LANE_AMPLITUDE + 4}
+                      textAnchor="end"
+                      className="distribution-tick"
+                    >
+                      {usd(sign * lane.max)}
+                    </text>
+                  ))}
+                </g>
+              ))}
               {[0, 0.5, 1].flatMap((f) =>
                 [-1, 1].map((sign) => (
                   <g key={`${f}:${sign}`}>
@@ -377,7 +480,7 @@ export default function OptionDistribution({
                     key={b.key}
                     tabIndex={0}
                     role="button"
-                    aria-label={`${label}: calls ${full(b.call)}, puts ${full(b.put)}${b.unusualCall + b.unusualPut > 0 ? `, unusual volume calls ${full(b.unusualCall)}, puts ${full(b.unusualPut)}` : ""}. Show expiry details.`}
+                    aria-label={`${label}: calls ${full(b.call)}, puts ${full(b.put)}${b.unusualCall + b.unusualPut > 0 ? `, unusual volume calls ${full(b.unusualCall)}, puts ${full(b.unusualPut)}` : ""}${flow?.bins[i] ? `, net capital flow ${usd(flow.bins[i].net)}` : ""}. Show expiry details.`}
                     onMouseEnter={() => setHover(b.key)}
                     onFocus={() => setHover(b.key)}
                     onBlur={() => setHover(null)}
@@ -397,6 +500,37 @@ export default function OptionDistribution({
                       height="182"
                       fill={hover === b.key ? "var(--s-tint)" : "transparent"}
                     />
+                    {lanes.map((lane) => {
+                      const value = flow.bins[i] ? lane.value(flow.bins[i]) : 0,
+                        height = value
+                          ? Math.max(
+                              1,
+                              (Math.abs(value) / lane.max) * LANE_AMPLITUDE,
+                            )
+                          : 0;
+                      return (
+                        <g key={lane.key}>
+                          <rect
+                            x={left + i * step}
+                            y={lane.zero - LANE_AMPLITUDE - 3}
+                            width={step}
+                            height={LANE_AMPLITUDE * 2 + 6}
+                            fill={
+                              hover === b.key ? "var(--s-tint)" : "transparent"
+                            }
+                          />
+                          {value !== 0 && (
+                            <rect
+                              x={x - barWidth / 2}
+                              y={value > 0 ? lane.zero - height : lane.zero}
+                              width={barWidth}
+                              height={height}
+                              fill={value > 0 ? INFLOW_COLOR : OUTFLOW_COLOR}
+                            />
+                          )}
+                        </g>
+                      );
+                    })}
                     {stockVisible && stockResult?.bins[i] && (
                       <rect
                         className="stock-volume-bar"
@@ -536,6 +670,27 @@ export default function OptionDistribution({
                       </div>
                     ) : null;
                   })()}
+                {flow &&
+                  (() => {
+                    const bucket =
+                      flow.bins[model.bars.findIndex((b) => b.key === hover)];
+                    return bucket ? (
+                      <div className="capital-flow-tooltip">
+                        Net capital flow: {usd(bucket.net)} ·{" "}
+                        {full(bucket.days)} session
+                        {bucket.days === 1 ? "" : "s"} closed here
+                        {bucket.largeDays > 0 && (
+                          <>
+                            <br />
+                            Large orders: bought ${compact(bucket.largeIn)} ·
+                            sold ${compact(bucket.largeOut)} · net{" "}
+                            {usd(bucket.largeNet)} · {full(bucket.largeDays)}{" "}
+                            saved session{bucket.largeDays === 1 ? "" : "s"}
+                          </>
+                        )}
+                      </div>
+                    ) : null;
+                  })()}
                 <small>
                   Top 5{" "}
                   {axis === "expiry"
@@ -667,6 +822,34 @@ export default function OptionDistribution({
           </p>
           {stockResult.barCount === 0 && (
             <p>No stock bars returned for this range.</p>
+          )}
+          {stockSettings.flow !== false && stockResult.flow?.error && (
+            <p>Capital flow not loaded: {stockResult.flow.error}.</p>
+          )}
+          {flow && (
+            <>
+              <p>
+                {flow.source}. Net capital flow is all order sizes together;{" "}
+                {flow.firstDay} → {flow.lastDay}, each session’s net placed at
+                that session’s closing price. {usd(flow.outsideNet)} closed
+                outside the option price range
+                {flow.missingDays > 0 &&
+                  `; ${full(flow.missingDays)} session${flow.missingDays === 1 ? " has" : "s have"} no stock bar here and ${flow.missingDays === 1 ? "is" : "are"} left out`}
+                . Each small chart has its own dollar scale.
+              </p>
+              <p>
+                Large orders are Tiger’s order-size class, not verified
+                institutional trades. Tiger returns them for the latest session
+                only, so there is no history before the first saved session
+                {flow.large.firstDay ? ` (${flow.large.firstDay})` : ""}; one
+                session is added each trading day from then on.
+                {flow.large.outsideNet !== 0 &&
+                  ` ${usd(flow.large.outsideNet)} of the saved large-order net closed outside the option price range.`}
+                {flowSession &&
+                  !flowSession.day &&
+                  " The latest figures could not be matched to a session date and were not saved."}
+              </p>
+            </>
           )}
           {stockResult.warnings?.length > 0 && (
             <details>
