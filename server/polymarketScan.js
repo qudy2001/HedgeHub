@@ -99,6 +99,7 @@ export function slimPolymarketHedgeRow(row, symbol) {
       action: leg.action === "SHORT" ? "Sell" : "Buy",
       quantity: finite(leg.quantity),
       optionType: leg.optionType ?? null,
+      expiry: leg.expiry ?? leg.expiration ?? null,
       strike: finite(leg.strike),
       price: finite(leg.entryPrice),
       bid: finite(leg.bid),

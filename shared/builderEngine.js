@@ -176,17 +176,21 @@ export function payoff(
   return (
     stock +
     row.legs.reduce((p, l) => {
+      // Calendar legs carry their own expiry: a later leg still has time value on the row's (front) expiry.
+      const legYears = l.expiry
+        ? Math.max(0, (Date.parse(l.expiry) - Date.parse(date)) / DAY / 365)
+        : timeYears;
       // The shared quote model rejects spot=0; the payoff engine must honor its limiting value.
       const value =
         spot === 0
           ? l.type === "put"
-            ? l.strike * Math.exp(-rate * timeYears)
+            ? l.strike * Math.exp(-rate * legYears)
             : 0
           : optionPrice({
               type: l.type,
               spot,
               strike: l.strike,
-              timeYears,
+              timeYears: legYears,
               volatility: volOverride ?? l.iv,
               riskFreeRate: rate,
             });
@@ -204,6 +208,10 @@ export function summarizePosition(row) {
       ...row.legs.map((l) => l.strike),
       // The Polymarket payoff jumps at its threshold; evaluate both sides of it.
       ...(row.binary ? [row.binary.target * 0.9999, row.binary.target * 1.0001] : []),
+      // A leg that outlives the row's expiry makes the payoff curved, so sample it on a grid too.
+      ...(row.legs.some((l) => l.expiry && l.expiry !== row.expiry)
+        ? Array.from({ length: 81 }, (_, i) => row.spot * (0.5 + i * 0.0125))
+        : []),
     ]),
   ].sort((a, b) => a - b);
   const values = strikes.map((s) => payoff(row, s));

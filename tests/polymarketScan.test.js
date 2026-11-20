@@ -61,7 +61,7 @@ test("a candidate row is flattened without reward/risk artefacts", () => {
   assert.ok(Math.abs(slim.pmCost - 1035 * 0.9665) < 1e-9);
   assert.ok(Math.abs(slim.optionDebit - 28 * 100 * 0.36) < 1e-9);
   assert.deepEqual(slim.legs[0], {
-    action: "Buy", quantity: 28, optionType: "put", strike: 185, price: 0.36, bid: 0.34, ask: 0.38, bidSize: null, askSize: null, volume: null, iv: null, spreadPct: 11.11, openInterest: null, contract: "NVDA  261106P00185000"
+    action: "Buy", quantity: 28, optionType: "put", expiry: null, strike: 185, price: 0.36, bid: 0.34, ask: 0.38, bidSize: null, askSize: null, volume: null, iv: null, spreadPct: 11.11, openInterest: null, contract: "NVDA  261106P00185000"
   });
   assert.equal(slim.maxLoss, -973.33);
   assert.equal(slim.pmTrigger, "touch");
@@ -117,4 +117,17 @@ test("a ticker without a Polymarket monthly event explains why instead of failin
   assert.match(result.notes[0], /No open Polymarket monthly event found for "zzzz"/);
   const bad = await scanPolymarketHedgeForSymbol("../x");
   assert.match(bad.notes[0], /valid ticker/);
+});
+
+test("each option leg keeps its own expiry, so a calendar never shows as buying and selling one contract", () => {
+  const calendar = row("cal", 5, 1000, {
+    strategyType: "Calendar Spread",
+    optionExpiry: "2026-11-20",
+    legs: [
+      { kind: "binary", outcome: "NO", action: "LONG", quantity: 1980, entryPrice: 0.505 },
+      { kind: "option", optionType: "put", action: "SHORT", quantity: 11, strike: 167.5, entryPrice: 15.53, expiry: "2026-11-20" },
+      { kind: "option", optionType: "put", action: "LONG", quantity: 11, strike: 167.5, entryPrice: 14.63, expiry: "2026-11-18" }
+    ]
+  });
+  assert.deepEqual(slimPolymarketHedgeRow(calendar, "NVDA").legs.map((leg) => leg.expiry), ["2026-11-20", "2026-11-18"]);
 });

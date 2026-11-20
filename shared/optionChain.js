@@ -155,7 +155,7 @@ export function indexCandidates(rows) {
   const index = new Map();
   for (const r of rows)
     for (const l of r.legs ?? []) {
-      const key = contractKey(r.expiry, l.type, l.strike);
+      const key = contractKey(l.expiry ?? r.expiry, l.type, l.strike);
       if (index.has(key)) index.get(key).push(r);
       else index.set(key, [r]);
     }

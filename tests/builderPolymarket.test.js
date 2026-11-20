@@ -84,3 +84,15 @@ test("rows without a Polymarket leg are unaffected", () => {
   assert.equal(summarizePosition(plain).maxLoss, -1008);
   assert.equal(payoff(plain, 228.52, "2026-11-06") < 0, true);
 });
+
+test("a leg that expires after the row keeps its time value on the row's expiry", () => {
+  const leg = { type: "put", strike: 150, price: 5, iv: 0.5 };
+  const calendar = {
+    asOf, expiry: "2026-11-06", spot: 150, shares: 0, fees: 0, iv: 0.5, netDebit: 0,
+    legs: [{ ...leg, quantity: 1 }, { ...leg, quantity: -1, expiry: "2026-11-20" }],
+  };
+  // Same strike, same price: with one shared expiry the two legs would cancel to exactly zero.
+  assert.ok(payoff(calendar, 150) < -100);
+  assert.ok(summarizePosition(calendar).maxLoss < -100);
+  assert.equal(payoff({ ...calendar, legs: calendar.legs.map(({ expiry, ...l }) => l) }, 150), 0);
+});
