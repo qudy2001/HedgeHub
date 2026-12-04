@@ -863,68 +863,286 @@ body:has(.momentum-ui) .studio-dialog button {
 .momentum-ui .results-table th:last-child { background:var(--s-bg); }
 .momentum-ui .results-table tr.selected td:last-child { background:var(--s-tint); }
 
-/* Momentum UI Monitored Stocks Integration */
-.m-monitored-stocks-container {
-  padding: 12px 0;
-  width: 100%;
-}
-
-.m-monitored-stocks-container .monitored-stocks-panel {
-  background: transparent;
-  border-radius: 8px;
-  margin-bottom: 0;
-  border: 1px solid #30353b;
-}
-
-.m-monitored-stocks-container .panel-header {
-  background: transparent;
-  border-bottom: 1px solid #30353b;
-  padding: 12px 12px;
-}
-
-.m-monitored-stocks-container .panel-header h3 {
-  font-size: 12px;
-}
-
-.m-monitored-stocks-container .panel-content {
-  padding: 8px;
-  max-height: 300px;
+/* Monitored stocks in the rail (the panel's compact form): one small tile per stock, symbol over change. The rail
+   is dark in both themes, so colours here are fixed rather than taken from the theme. */
+.m-rail {
   overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
 }
-
-.m-monitored-stocks-container .stocks-list {
-  gap: 4px;
+.m-rail::-webkit-scrollbar {
+  display: none;
 }
-
-.m-monitored-stocks-container .stock-item {
-  padding: 8px;
-  font-size: 12px;
+.momentum-ui .m-rail > button,
+.m-rail-divider,
+.m-rail-bottom {
+  flex: none;
+}
+.momentum-ui .m-rail > button span {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.15;
+}
+.m-monitored-stocks-container {
+  width: 100%;
+  flex: none;
+}
+.m-monitored-stocks-container .monitored-stocks-panel {
+  margin: 0;
+}
+/* The rail's own button rule (full width, 68px tall, stacked) is meant for the page links, not these controls. */
+.momentum-ui .m-rail .monitored-stocks-panel button {
+  width: auto;
+  min-height: 0;
+  flex-direction: row;
+  gap: 0;
   border-radius: 6px;
+}
+.m-monitored-stocks-container .panel-header {
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 2px;
+  border-radius: 8px;
+  color: #9aa5b1;
+}
+.m-monitored-stocks-container .panel-header:hover {
   background: #2e3338;
+}
+.momentum-ui .m-rail .monitored-stocks-panel .expand-toggle {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.m-monitored-stocks-container .panel-header h3 {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: inherit;
+}
+.m-monitored-stocks-container .panel-content {
+  padding: 4px 0 0;
+}
+.m-monitored-stocks-container .stocks-list {
+  gap: 5px;
+  max-height: min(38vh, 300px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  /* Room for the remove button that sits on a tile's corner. */
+  padding: 4px 4px 0 0;
+  margin-right: -4px;
+}
+.m-monitored-stocks-container .stock-item {
+  position: relative;
+  flex: none;
+  justify-content: center;
+  padding: 7px 2px 6px;
+  border-radius: 10px;
+  background: #24292e;
   border: 1px solid #30353b;
 }
-
 .m-monitored-stocks-container .stock-item:hover {
-  background: #353a40;
+  background: #2e3338;
   border-color: #484f57;
 }
-
 .m-monitored-stocks-container .stock-item.selected {
   background: #1469c5;
-  border-color: #1469c5;
+  border-color: #3d8ee0;
 }
-
+.m-monitored-stocks-container .stock-info {
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
 .m-monitored-stocks-container .symbol {
+  min-width: 0;
   font-size: 12px;
+  line-height: 1.2;
+  color: #f1f3f5;
 }
-
 .m-monitored-stocks-container .price {
-  font-size: 11px;
+  display: none;
 }
-
 .m-monitored-stocks-container .change {
   font-size: 10px;
-  padding: 1px 4px;
+  line-height: 1.2;
+  padding: 0;
+}
+.m-monitored-stocks-container .change.up {
+  color: #5fd39a;
+}
+.m-monitored-stocks-container .change.down {
+  color: #ff8a93;
+}
+.m-monitored-stocks-container .stock-item.selected .change {
+  color: #fff;
+}
+.m-monitored-stocks-container .error-small {
+  color: #9aa5b1;
+}
+.m-monitored-stocks-container .data-pending-badge {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  font-size: 9px;
+}
+.momentum-ui .m-rail .monitored-stocks-panel .remove-btn {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  justify-content: center;
+  border: 1px solid #606870;
+  border-radius: 50%;
+  background: #3a4047;
+  color: #dce1e6;
+  font-size: 9px;
+}
+.momentum-ui .m-rail .monitored-stocks-panel .remove-btn:hover {
+  background: #c93441;
+  border-color: #c93441;
+  color: #fff;
+}
+.m-monitored-stocks-container .stock-item:focus-within .remove-btn {
+  opacity: 1;
+}
+@media (hover: none) {
+  .m-monitored-stocks-container .stock-item.selected .remove-btn {
+    opacity: 1;
+  }
+}
+.m-monitored-stocks-container .panel-footer {
+  flex-direction: column-reverse;
+  gap: 2px;
+  padding: 6px 0 0;
+}
+.momentum-ui .m-rail .monitored-stocks-panel .add-stock-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 6px 2px;
+  border: 1px dashed #484f57;
+  border-radius: 10px;
+  background: none;
+  color: #b7c2ce;
+  font-size: 10px;
+}
+.momentum-ui .m-rail .monitored-stocks-panel .add-stock-btn:hover {
+  background: #2e3338;
+  color: #fff;
+}
+.m-monitored-stocks-container .slot-info,
+.m-monitored-stocks-container .limit-reached {
+  font-size: 9px;
+  color: #7f8a96;
+}
+.m-monitored-stocks-container .empty-state {
+  padding: 4px 2px;
+  font-size: 10px;
+  text-align: center;
+  color: #9aa5b1;
+}
+.m-monitored-stocks-container .error-message {
+  margin: 4px 0;
+  padding: 4px;
+  font-size: 9px;
+  color: #ff8a93;
+  overflow-wrap: anywhere;
+}
+
+/* Phone: the rail is the bottom bar. The panel is one more bar button; its list opens as a sheet above the bar. */
+@media (max-width: 600px) {
+  .m-rail {
+    overflow: visible;
+  }
+  .momentum-ui .m-rail > button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .m-rail-divider {
+    display: none;
+  }
+  .m-monitored-stocks-container {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+  }
+  .m-monitored-stocks-container .panel-header {
+    flex-direction: column;
+    gap: 7px;
+    height: 58px;
+    padding: 5px;
+    border-radius: 14px;
+    color: #dce1e6;
+  }
+  .momentum-ui .m-rail .monitored-stocks-panel .expand-toggle {
+    width: 23px;
+    height: 23px;
+  }
+  /* Closed, the arrow points up to where the sheet opens. */
+  .momentum-ui .m-rail .monitored-stocks-panel:not(.open) .expand-toggle {
+    transform: rotate(-90deg);
+  }
+  .m-monitored-stocks-container .monitored-stocks-panel.open .panel-header {
+    background: #2e3338;
+  }
+  .momentum-ui .m-rail .monitored-stocks-panel .expand-toggle svg {
+    width: 16px;
+    height: 16px;
+  }
+  .m-monitored-stocks-container .panel-header h3 {
+    font-size: 9px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .m-monitored-stocks-container .panel-content {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 78px;
+    z-index: 41;
+    padding: 12px;
+    border: 1px solid #30353b;
+    border-radius: 16px;
+    background: #191d21;
+    box-shadow: 0 -8px 30px #0008;
+  }
+  .m-monitored-stocks-container .stocks-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+    margin: 0;
+  }
+  .m-monitored-stocks-container .stock-item {
+    width: 76px;
+    padding: 9px 2px 8px;
+  }
+  .m-monitored-stocks-container .panel-footer {
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 10px;
+  }
+  .momentum-ui .m-rail .monitored-stocks-panel .add-stock-btn {
+    width: auto;
+    padding: 7px 14px;
+    font-size: 11px;
+  }
+  .m-monitored-stocks-container .slot-info,
+  .m-monitored-stocks-container .limit-reached {
+    font-size: 11px;
+  }
 }
 
 .m-rail-divider {

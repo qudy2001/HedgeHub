@@ -270,6 +270,7 @@ export default function MomentumWorkspace(w) {
       <nav className="m-rail" aria-label="Main navigation">
         <div className="m-monitored-stocks-container">
           <MonitoredStocksPanel
+            compact
             demo={w.demo}
             selectedStock={w.selectedMonitoredStock}
             onSelectStock={(stock, { restored = false } = {}) => {
@@ -321,10 +322,20 @@ export default function MomentumWorkspace(w) {
               <select
                 aria-label="Selected stock"
                 value={w.symbol}
-                onChange={(e) => w.selectSymbol(e.target.value)}
+                onChange={(e) => {
+                  // Same selection as the stock tiles in the rail, so the page and the rail never disagree.
+                  w.setSelectedMonitoredStock?.(e.target.value);
+                  try {
+                    localStorage.setItem("selectedMonitoredStock", e.target.value);
+                  } catch {
+                    /* storage unavailable */
+                  }
+                  w.selectSymbol(e.target.value);
+                }}
               >
                 {[
                   ...new Set([
+                    w.symbol,
                     ...w.strategy.symbols,
                     ...w.rows.map((r) => r.symbol),
                   ]),

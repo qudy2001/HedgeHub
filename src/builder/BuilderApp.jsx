@@ -3756,6 +3756,8 @@ function Workspace({ demo, user, logout, presentation }) {
           refreshAgent,
           agent,
           agentAvailable,
+          selectedMonitoredStock,
+          setSelectedMonitoredStock,
           selectSymbol: (s) => {
             const r = rows.find((r) => r.symbol === s);
             if (r) setSelectedId(r.id);

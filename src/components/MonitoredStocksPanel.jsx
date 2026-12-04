@@ -9,7 +9,11 @@ const DEMO_STOCKS = [
   { symbol: 'SPY', price: 595.80, percentChange: 1.8, direction: 'up', lastUpdated: new Date().toISOString() },
 ];
 
-export default function MonitoredStocksPanel({ selectedStock, onSelectStock, demo = false }) {
+// On a phone the compact panel opens as a sheet above the bottom bar, so it starts closed and closes after a pick.
+const onPhone = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 600px)').matches);
+
+// `compact` is the narrow-rail form (Flex): one small tile per stock, symbol over change, price in the tooltip.
+export default function MonitoredStocksPanel({ selectedStock, onSelectStock, demo = false, compact = false }) {
   const [stocks, setStocks] = useState([]);
   const [expanded, setExpanded] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -41,7 +45,9 @@ export default function MonitoredStocksPanel({ selectedStock, onSelectStock, dem
   // Restore UI state once on mount
   useEffect(() => {
     const savedExpanded = localStorage.getItem('monitoredStocksExpanded');
-    if (savedExpanded !== null) {
+    if (compact && onPhone()) {
+      setExpanded(false);
+    } else if (savedExpanded !== null) {
       setExpanded(JSON.parse(savedExpanded));
     }
     const savedStock = localStorage.getItem('selectedMonitoredStock');
@@ -101,12 +107,13 @@ export default function MonitoredStocksPanel({ selectedStock, onSelectStock, dem
   function handleExpandToggle() {
     const newState = !expanded;
     setExpanded(newState);
-    localStorage.setItem('monitoredStocksExpanded', JSON.stringify(newState));
+    if (!(compact && onPhone())) localStorage.setItem('monitoredStocksExpanded', JSON.stringify(newState));
   }
 
   function handleSelectStock(symbol) {
     onSelectStock(symbol);
     localStorage.setItem('selectedMonitoredStock', symbol);
+    if (compact && onPhone()) setExpanded(false);
   }
 
   async function handleAddStock(e) {
@@ -198,11 +205,21 @@ export default function MonitoredStocksPanel({ selectedStock, onSelectStock, dem
   }
 
   const canAddMore = usedSlots < maxSlots;
+  // The compact tile has no room for the price, so its tooltip carries the whole quote.
+  const quoteTitle = (stock) =>
+    [
+      stock.symbol,
+      stock.price != null ? `$${stock.price.toFixed(2)}` : 'no quote yet',
+      stock.price != null ? `${stock.direction === 'up' ? '↑' : '↓'}${Math.abs(stock.percentChange).toFixed(2)}%` : '',
+      stock.stale ? '(last known, refreshing)' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
 
   return (
     <>
-      <div className="monitored-stocks-panel">
-        <div className="panel-header" onClick={handleExpandToggle}>
+      <div className={`monitored-stocks-panel${compact ? ' compact' : ''}${expanded ? ' open' : ''}`}>
+        <div className="panel-header" onClick={handleExpandToggle} title={compact ? 'Monitoring stocks' : undefined}>
           <button
             className="expand-toggle"
             aria-label={expanded ? 'Collapse' : 'Expand'}
@@ -211,7 +228,7 @@ export default function MonitoredStocksPanel({ selectedStock, onSelectStock, dem
               <polyline points={expanded ? "6 9 12 15 18 9" : "9 6 15 12 9 18"}></polyline>
             </svg>
           </button>
-          <h3>Monitoring Stock</h3>
+          <h3>{compact ? 'Stocks' : 'Monitoring Stock'}</h3>
         </div>
 
         {expanded && (
@@ -227,6 +244,7 @@ export default function MonitoredStocksPanel({ selectedStock, onSelectStock, dem
                     key={stock.symbol}
                     className={`stock-item ${selectedStock === stock.symbol ? 'selected' : ''}`}
                     onClick={() => handleSelectStock(stock.symbol)}
+                    title={compact ? quoteTitle(stock) : undefined}
                   >
                     <div className="stock-info">
                       <span className="symbol">{stock.symbol}</span>
@@ -256,13 +274,17 @@ export default function MonitoredStocksPanel({ selectedStock, onSelectStock, dem
             )}
 
             <div className="panel-footer">
-              <span className="slot-info">{usedSlots}/{maxSlots} slots</span>
+              <span className="slot-info">{usedSlots}/{maxSlots}{compact ? '' : ' slots'}</span>
               {canAddMore ? (
-                <button className="add-stock-btn" onClick={() => setShowAddModal(true)}>
-                  + Add stock
+                <button
+                  className="add-stock-btn"
+                  onClick={() => setShowAddModal(true)}
+                  title={compact ? 'Add a stock to monitor' : undefined}
+                >
+                  {compact ? '+ Add' : '+ Add stock'}
                 </button>
               ) : (
-                <span className="limit-reached">Limit reached</span>
+                <span className="limit-reached">{compact ? 'Full' : 'Limit reached'}</span>
               )}
             </div>
           </div>
