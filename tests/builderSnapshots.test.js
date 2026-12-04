@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import Database from "better-sqlite3";
 import { createSnapshotStore, marketDay, afterMarketOpen } from "../server/builder/snapshotStore.js";
 
 const DAY = 86400000;
@@ -46,29 +50,58 @@ test("snapshot store saves a scan with its panel data and loads it back unchange
   store.close();
 });
 
-test("one snapshot per symbol per market day: a rescan replaces it, an empty rescan does not", () => {
+test("a day keeps several scans up to a cap, an empty rescan adds nothing, and the next day starts fresh", () => {
   const time = clock(),
-    store = createSnapshotStore(":memory:", { now: time.now });
+    store = createSnapshotStore(":memory:", { now: time.now, maxPerDay: 3 });
   const first = store.saveScan("a", "TSLA", scan(2));
   store.attach("a", "TSLA", "distribution", { contracts: [1] });
   time.add(3600000);
   const second = store.saveScan("a", "TSLA", scan(5));
-  assert.equal(second.id, first.id);
-  assert.equal(second.replaced, true);
-  assert.equal(store.list("a").length, 1);
-  assert.equal(store.get("a", first.id).parts.scan.data.rows.length, 5);
-  // Panel data from earlier in the day stays until something newer replaces it.
+  assert.notEqual(second.id, first.id);
+  assert.equal(second.replaced, false);
+  assert.equal(store.list("a").length, 2);
+  assert.equal(store.get("a", first.id).parts.scan.data.rows.length, 2, "the earlier scan is untouched");
   assert.deepEqual(store.get("a", first.id).parts.distribution.data, { contracts: [1] });
+  assert.equal(store.get("a", second.id).parts.distribution, undefined, "panel data goes to the newest scan");
   time.add(3600000);
-  assert.equal(store.saveScan("a", "TSLA", scan(0)).kept, true);
-  assert.equal(store.get("a", first.id).parts.scan.data.rows.length, 5);
+  const empty = store.saveScan("a", "TSLA", scan(0));
+  assert.equal(empty.kept, true);
+  assert.equal(store.list("a").length, 2, "an empty rescan saves nothing");
+  // Past the cap the day's oldest scan is dropped, parts included.
+  time.add(3600000);
+  const third = store.saveScan("a", "TSLA", scan(3));
+  assert.equal(third.replaced, false);
+  time.add(3600000);
+  const fourth = store.saveScan("a", "TSLA", scan(4));
+  assert.equal(fourth.replaced, true);
+  assert.deepEqual(
+    store.list("a").map((s) => s.id),
+    [fourth.id, third.id, second.id],
+    "newest first, oldest dropped",
+  );
+  assert.equal(store.get("a", first.id), null);
   // The next market day gets its own snapshot; other symbols are separate too.
   time.add(DAY);
-  assert.notEqual(store.saveScan("a", "TSLA", scan(1)).id, first.id);
+  store.saveScan("a", "TSLA", scan(1));
   store.saveScan("a", "AAPL", scan(1));
-  assert.equal(store.list("a").length, 3);
-  assert.equal(store.list("a", "TSLA").length, 2);
+  assert.equal(store.list("a").length, 5);
+  assert.equal(store.list("a", "TSLA").length, 4);
   assert.equal(store.list("a", "TSLA")[0].rows, 1, "newest first");
+  store.close();
+});
+
+test("a database created with one snapshot per day is migrated to allow several", () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "snap-")), "s.db");
+  const old = new Database(file);
+  old.exec(`CREATE TABLE builder_snapshots(id TEXT PRIMARY KEY,owner TEXT NOT NULL,symbol TEXT NOT NULL,day TEXT NOT NULL,captured_at INTEGER NOT NULL,summary TEXT NOT NULL,UNIQUE(owner,symbol,day));
+    CREATE INDEX builder_snapshots_age ON builder_snapshots(captured_at);`);
+  old.prepare("INSERT INTO builder_snapshots VALUES ('old','a','TSLA',?,?,?)").run(marketDay(T0), T0, '{"rows":1}');
+  old.close();
+  const time = clock(T0 + 3600000),
+    store = createSnapshotStore(file, { now: time.now });
+  assert.equal(store.list("a").length, 1, "existing snapshot survives");
+  store.saveScan("a", "TSLA", scan(2));
+  assert.equal(store.list("a").length, 2, "same day, second snapshot");
   store.close();
 });
 

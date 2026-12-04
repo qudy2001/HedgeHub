@@ -5,9 +5,10 @@ import crypto from "node:crypto";
 import { deflateSync, inflateSync } from "node:zlib";
 
 // Historical Builder snapshots: what a scan returned and what each workspace panel showed, per user and symbol.
-// One snapshot per symbol per US market day (New York date); a later scan that day replaces the earlier one.
+// Up to SNAPSHOT_MAX_PER_DAY snapshots per symbol per US market day (New York date); past that, the day's oldest is dropped.
 // Kept in its own SQLite file, like the stock-volume cache, so large compressed chains stay out of builder.db.
 export const SNAPSHOT_RETENTION_DAYS = 30;
+export const SNAPSHOT_MAX_PER_DAY = 5;
 const DAY = 86400000,
   PENDING_TTL = 10 * 60000,
   LATE_PART_WINDOW = 30 * 60000;
@@ -37,15 +38,25 @@ const unpack = (blob) => JSON.parse(inflateSync(blob).toString());
 export function createSnapshotStore(
   filename = process.env.BUILDER_SNAPSHOT_DB_PATH ||
     path.join(process.cwd(), "data/builder-snapshots.db"),
-  { retentionDays = SNAPSHOT_RETENTION_DAYS, now = Date.now } = {},
+  { retentionDays = SNAPSHOT_RETENTION_DAYS, maxPerDay = SNAPSHOT_MAX_PER_DAY, now = Date.now } = {},
 ) {
   if (filename !== ":memory:")
     fs.mkdirSync(path.dirname(filename), { recursive: true });
   const db = new Database(filename);
   db.pragma("journal_mode = WAL");
-  db.exec(`CREATE TABLE IF NOT EXISTS builder_snapshots(id TEXT PRIMARY KEY,owner TEXT NOT NULL,symbol TEXT NOT NULL,day TEXT NOT NULL,captured_at INTEGER NOT NULL,summary TEXT NOT NULL,UNIQUE(owner,symbol,day));
+  db.exec(`CREATE TABLE IF NOT EXISTS builder_snapshots(id TEXT PRIMARY KEY,owner TEXT NOT NULL,symbol TEXT NOT NULL,day TEXT NOT NULL,captured_at INTEGER NOT NULL,summary TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS builder_snapshot_parts(snapshot_id TEXT NOT NULL,part TEXT NOT NULL,captured_at INTEGER NOT NULL,meta TEXT NOT NULL,bytes INTEGER NOT NULL,data BLOB NOT NULL,PRIMARY KEY(snapshot_id,part));
-    CREATE INDEX IF NOT EXISTS builder_snapshots_age ON builder_snapshots(captured_at);`);
+    `);
+  // Databases created when a day held a single snapshot carry UNIQUE(owner,symbol,day); SQLite cannot drop it in place.
+  if (/UNIQUE\s*\(\s*owner\s*,\s*symbol\s*,\s*day\s*\)/i.test(db.prepare("SELECT sql FROM sqlite_master WHERE name='builder_snapshots'").get()?.sql ?? ""))
+    db.transaction(() => {
+      db.exec(`ALTER TABLE builder_snapshots RENAME TO builder_snapshots_old;
+        CREATE TABLE builder_snapshots(id TEXT PRIMARY KEY,owner TEXT NOT NULL,symbol TEXT NOT NULL,day TEXT NOT NULL,captured_at INTEGER NOT NULL,summary TEXT NOT NULL);
+        INSERT INTO builder_snapshots SELECT id,owner,symbol,day,captured_at,summary FROM builder_snapshots_old;
+        DROP TABLE builder_snapshots_old;`);
+    })();
+  db.exec(`CREATE INDEX IF NOT EXISTS builder_snapshots_age ON builder_snapshots(captured_at);
+    CREATE INDEX IF NOT EXISTS builder_snapshots_day ON builder_snapshots(owner,symbol,day,captured_at);`);
   // Panel data that arrived just before its scan was saved (the scans run side by side) waits here briefly.
   const pending = new Map();
   const pendingKey = (owner, symbol, part) => `${owner}\n${symbol}\n${part}`;
@@ -72,22 +83,39 @@ export function createSnapshotStore(
   return {
     filename,
     retentionDays,
-    // Saves one symbol's scan. Returns { id, replaced } or { id, kept: true } when an empty rescan left the
-    // day's earlier scan (which had candidates) in place.
+    maxPerDay,
+    // Saves one symbol's scan as a new snapshot. Returns { id, replaced } (replaced: the day was full, so its oldest
+    // snapshot was dropped) or { id, kept: true } when an empty rescan left an earlier scan that day (which had
+    // candidates) in place and saved nothing.
     saveScan(owner, symbol, scan, summary = {}) {
       const at = now(),
         day = marketDay(at),
         rows = scan.rows?.length ?? 0;
-      const old = db
-        .prepare("SELECT id,summary FROM builder_snapshots WHERE owner=? AND symbol=? AND day=?")
-        .get(owner, symbol, day);
-      if (old && !rows && JSON.parse(old.summary).rows > 0) return { id: old.id, kept: true };
-      const id = old?.id ?? crypto.randomUUID(),
-        blob = pack(scan);
+      const today = db
+        .prepare(
+          "SELECT id,summary FROM builder_snapshots WHERE owner=? AND symbol=? AND day=? ORDER BY captured_at DESC,rowid DESC",
+        )
+        .all(owner, symbol, day);
+      if (!rows) {
+        const good = today.find((o) => JSON.parse(o.summary).rows > 0);
+        if (good) return { id: good.id, kept: true };
+      }
+      const id = crypto.randomUUID(),
+        blob = pack(scan),
+        drop = today.slice(Math.max(maxPerDay - 1, 0));
       db.transaction(() => {
-        db.prepare(
-          "INSERT INTO builder_snapshots VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET captured_at=excluded.captured_at,summary=excluded.summary",
-        ).run(id, owner, symbol, day, at, JSON.stringify({ ...summary, rows }));
+        for (const o of drop) {
+          db.prepare("DELETE FROM builder_snapshot_parts WHERE snapshot_id=?").run(o.id);
+          db.prepare("DELETE FROM builder_snapshots WHERE id=?").run(o.id);
+        }
+        db.prepare("INSERT INTO builder_snapshots VALUES (?,?,?,?,?,?)").run(
+          id,
+          owner,
+          symbol,
+          day,
+          at,
+          JSON.stringify({ ...summary, rows }),
+        );
         writePart(id, "scan", at, {}, blob);
         for (const [key, p] of pending) {
           if (at - p.at > PENDING_TTL) pending.delete(key);
@@ -99,7 +127,7 @@ export function createSnapshotStore(
         }
       })();
       prune(at);
-      return { id, replaced: Boolean(old) };
+      return { id, replaced: drop.length > 0 };
     },
     // Adds panel data to today's snapshot for the symbol. `unless(existing, snapshot)` can veto a replacement;
     // `variants` caps how many parts sharing the name's prefix (before ":") are kept.
@@ -107,7 +135,7 @@ export function createSnapshotStore(
       const at = now(),
         target = db
           .prepare(
-            "SELECT id,day,captured_at FROM builder_snapshots WHERE owner=? AND symbol=? ORDER BY captured_at DESC LIMIT 1",
+            "SELECT id,day,captured_at FROM builder_snapshots WHERE owner=? AND symbol=? ORDER BY captured_at DESC,rowid DESC LIMIT 1",
           )
           .get(owner, symbol);
       if (!target || (target.day !== marketDay(at) && at - target.captured_at > LATE_PART_WINDOW)) {
@@ -133,7 +161,7 @@ export function createSnapshotStore(
           `SELECT s.id,s.symbol,s.day,s.captured_at,s.summary,GROUP_CONCAT(p.part) AS parts,COALESCE(SUM(p.bytes),0) AS bytes
            FROM builder_snapshots s LEFT JOIN builder_snapshot_parts p ON p.snapshot_id=s.id
            WHERE s.owner=? AND (? IS NULL OR s.symbol=?) AND s.captured_at>=?
-           GROUP BY s.id ORDER BY s.captured_at DESC`,
+           GROUP BY s.id ORDER BY s.captured_at DESC,s.rowid DESC`,
         )
         .all(owner, symbol, symbol, now() - retentionDays * DAY)
         .map((r) => ({
