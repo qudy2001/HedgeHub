@@ -163,6 +163,26 @@ async function request(route, body) {
     throw new Error(`TradingAgents returned HTTP ${response.status}`);
   return response.json();
 }
+// What TradingAgents reports for each AI provider it can look up: remaining credit on a prepaid key, or this month's
+// spend. Providers with no key (or no billing source) are left out; a lookup that failed keeps its row, without the
+// upstream error text, so the sidebar can say the figure is missing instead of hiding the provider.
+export function billingRows(payload) {
+  return (Array.isArray(payload?.providers) ? payload.providers : [])
+    .filter((p) => p && p.provider && p.status !== "unavailable")
+    .map((p) => {
+      const amount = p.amount == null ? NaN : Number(p.amount);
+      const ok = p.status === "ok" && Number.isFinite(amount);
+      return {
+        provider: String(p.provider),
+        label: String(p.provider_label || p.provider),
+        kind: /credit|balance/i.test(`${p.label ?? ""} ${p.source ?? ""}`) ? "credit" : "spend",
+        status: ok ? "ok" : "error",
+        amount: ok ? amount : null,
+        currency: ok ? String(p.currency || "USD").toUpperCase() : null,
+        updatedAt: p.updated_at ?? null,
+      };
+    });
+}
 function applyTrackedItemEvidence(store, owner, strategyId, extracted, checkedAt) {
   // Never replace a user's tracked condition or silently convert AI completion to verification.
   for (const tracked of store.items(owner, strategyId)) {
@@ -398,5 +418,19 @@ export function createAgentService(store, { optionContext = null, language = nul
       ticking = false;
     }
   }
-  return { refresh, refreshSymbol, tick };
+  // TradingAgents caches its provider lookups (15 minutes by default), so this is safe to call on every sidebar refresh.
+  async function billing() {
+    if (!agentConfigured()) return { configured: false, providers: [] };
+    let summary;
+    try {
+      summary = await request("/billing/summary");
+    } catch (e) {
+      // A kept-alive connection TradingAgents has already closed fails once with a network error ("fetch failed");
+      // one more try gets a fresh connection. An HTTP error or a timeout is final.
+      if (!(e instanceof TypeError)) throw e;
+      summary = await request("/billing/summary");
+    }
+    return { configured: true, providers: billingRows(summary) };
+  }
+  return { refresh, refreshSymbol, tick, billing };
 }

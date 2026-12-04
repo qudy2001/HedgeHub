@@ -405,6 +405,11 @@ export function registerBuilderRoutes(
       res.json({ ok: true });
     }),
   );
+  // Remaining credit / this month's spend on the AI provider keys TradingAgents runs on (sidebar block).
+  app.get(
+    "/api/builder/agents/billing",
+    route(async (_req, res) => res.json(await agents.billing())),
+  );
   app.post(
     "/api/builder/strategies/:id/research",
     route(async (req, res) => {

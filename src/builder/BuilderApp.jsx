@@ -5,6 +5,7 @@ import { companySummary, reportHighlights } from "../../shared/agentReport.js";
 import { CONTENT_LANGUAGES, normalizeContentLanguage } from "../../shared/contentLanguage.js";
 import OptionChainView from "./OptionChainView.jsx";
 import TigerSubscriptions from "./TigerSubscriptions.jsx";
+import AiBilling from "./AiBilling.jsx";
 import { money, num, pct, pillTone } from "./format.js";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 const MacroHeatmapDashboard = lazy(() => import("../components/MacroHeatmapDashboard.jsx"));
@@ -3847,6 +3848,7 @@ function Workspace({ demo, user, logout, presentation }) {
                 }}
               />
               <TigerSubscriptions demo={demo} />
+              <AiBilling demo={demo} />
               <span className="eyebrow">ANALYSIS</span>
               <button
                 className={view === "backtests" ? "active" : ""}
