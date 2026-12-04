@@ -3777,13 +3777,15 @@ function refreshLiveState(options = {}) {
   liveRefreshPromise = refreshLiveStateOnce(options).finally(() => { liveRefreshPromise = null; });
   return liveRefreshPromise;
 }
-async function refreshLiveStateOnce({ includeOptions = true } = {}) {
+async function refreshLiveStateOnce({ includeOptions = true, quotesOnly = false } = {}) {
   const warnings = [];
   const polymarketIssues = [];
   // Event discovery runs alongside the quote fetch instead of delaying it.
-  const resolutionPromise = refreshPolymarketResolutions(getStrategyAssetContext().settingsAssets).catch((error) => {
-    polymarketIssues.push(`Polymarket event discovery failed: ${error.message}`);
-  });
+  const resolutionPromise = quotesOnly
+    ? null
+    : refreshPolymarketResolutions(getStrategyAssetContext().settingsAssets).catch((error) => {
+        polymarketIssues.push(`Polymarket event discovery failed: ${error.message}`);
+      });
   let { finderAssets, screenerAssets, quoteWatchlist } = getStrategyAssetContext();
 
   let quotes = liveState.quotes;
@@ -3815,6 +3817,20 @@ async function refreshLiveStateOnce({ includeOptions = true } = {}) {
   } catch (error) {
     warnings.push(`Quotes unavailable: ${error.message}`);
     quotes = liveState.quotes;
+  }
+
+  if (quotesOnly) {
+    // Nothing in a process without HTTP reads the Polymarket markets or option chains, so only the quotes
+    // (already saved above for the dashboard) are worth fetching there.
+    liveState.quotes = quotes;
+    liveState.lastAttempt = new Date().toISOString();
+    if (warnings.length) {
+      logWarn("Background quote refresh incomplete", { subsystem: "background-market-refresh", warnings });
+    } else {
+      liveState.lastUpdated = liveState.lastAttempt;
+    }
+    liveState.warnings = warnings;
+    return;
   }
 
   let polymarketMarkets = liveState.polymarketMarkets;
@@ -7437,7 +7453,9 @@ export function startBackgroundJobs() {
   }
 
   if (shouldRunBackgroundMarketRefresh()) {
-    initialLiveStateReadyPromise = refreshLiveState({ includeOptions: true })
+    // A process that serves no HTTP (the scanner container) keeps only the dashboard quotes up to date.
+    const backgroundRefreshOptions = { includeOptions: true, quotesOnly: !runtimeConfig.enableHttp };
+    initialLiveStateReadyPromise = refreshLiveState(backgroundRefreshOptions)
       .catch((error) => {
         logError("Initial market refresh failed", {
           subsystem: "background-market-refresh",
@@ -7450,7 +7468,7 @@ export function startBackgroundJobs() {
       });
 
     setInterval(() => {
-      refreshLiveState({ includeOptions: true }).catch((error) => {
+      refreshLiveState(backgroundRefreshOptions).catch((error) => {
         logError("Background market refresh failed", {
           subsystem: "background-market-refresh",
           error
