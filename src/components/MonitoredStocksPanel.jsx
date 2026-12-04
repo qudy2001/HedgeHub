@@ -46,7 +46,8 @@ export default function MonitoredStocksPanel({ selectedStock, onSelectStock, dem
     }
     const savedStock = localStorage.getItem('selectedMonitoredStock');
     if (savedStock) {
-      onSelectStock(savedStock);
+      // Flagged as a restore so the page stays on the view its address opened.
+      onSelectStock(savedStock, { restored: true });
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -53,6 +53,7 @@ import {
 import { demoWorkspace } from "./demo.js";
 import InteractiveChart from "./InteractiveChart.jsx";
 import HedgePriceSlider from "./HedgePriceSlider.jsx";
+import ModeSwitcher from "../components/ModeSwitcher.jsx";
 import "./builder.css";
 import "../styles/monitored-stocks.css";
 import "../styles/monitored-stocks-grid.css";
@@ -915,7 +916,7 @@ export default function BuilderApp({ presentation = null }) {
     }
   }
   if (!ready)
-    return <div className="studio-loading">Opening Strategy Studio…</div>;
+    return <div className="studio-loading">Opening HedgeHub…</div>;
   if (!auth)
     return (
       <div className="studio-login">
@@ -927,7 +928,7 @@ export default function BuilderApp({ presentation = null }) {
           onBootstrap={login}
         />
         <a href={`${basePath}?demo=1`}>Explore the interactive demo</a>
-        <a href="/">Classic dashboard</a>
+        <a href="/legacy">Legacy dashboard</a>
       </div>
     );
   return (
@@ -956,6 +957,7 @@ function Workspace({ demo, user, logout, presentation }) {
           "tracker",
           "backtests",
           "economy",
+          "stock-analysis",
         ]
       : ["tracker", "backtests", "economy", "stock-analysis"]
     ).includes(tail)
@@ -3786,10 +3788,8 @@ function Workspace({ demo, user, logout, presentation }) {
               </button>
             </nav>
             <span className="spacer" />
-            <span className="mode-label">
-              {demo ? "Interactive demo · Sample data" : "Strategy Studio"}
-            </span>
-            <a href="/">Classic UI ↗</a>
+            {demo ? <span className="mode-label">Interactive demo · Sample data</span> : null}
+            <ModeSwitcher />
             {!demo && user?.role === "admin" ? (
               <a href="/admin/users">Admin ↗</a>
             ) : null}
@@ -3834,14 +3834,15 @@ function Workspace({ demo, user, logout, presentation }) {
               <MonitoredStocksPanel
                 demo={demo}
                 selectedStock={selectedMonitoredStock}
-                onSelectStock={(stock) => {
+                onSelectStock={(stock, { restored = false } = {}) => {
                   setSelectedMonitoredStock(stock);
                   if (stock === null) {
                     navigate("workspace");
                   } else {
                     const r = rows.find((r) => r.symbol === stock);
                     if (r) setSelectedId(r.id);
-                    navigate("workspace");
+                    // Picking a stock opens the workspace; restoring last visit's stock on load does not.
+                    if (!restored) navigate("workspace");
                   }
                 }}
               />
@@ -3899,7 +3900,6 @@ function Workspace({ demo, user, logout, presentation }) {
                   Add metrics, rearrange panels, save your workspace.
                 </p>
                 <nav className="sidebar-links">
-                  <a href="/">Classic UI ↗</a>
                   {!demo && user?.role === "admin" ? <a href="/admin/users">Admin ↗</a> : null}
                   {!demo && user?.role === "admin" ? <a href="/admin/analysis-tasks">Analysis tasks ↗</a> : null}
                   <a

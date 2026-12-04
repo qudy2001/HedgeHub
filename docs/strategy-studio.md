@@ -1,6 +1,6 @@
 # Strategy Studio
 
-The new workspace is at `/builder`. The classic dashboard remains at `/`.
+The workspace is at `/builder` and is the home page: `/` opens it, and it appears as **Main** in the Main | Flex | Legacy switcher. The classic dashboard is now Legacy, at `/legacy`.
 
 - `/builder?demo=1`: interactive sample data, no account required. No provider or AI calls. Save layout persists demo settings/items in this browser. Demo scans support AAPL, MSFT and SPY and always use modeled pricing.
 - `/builder/tracker`: full checklist with five sentiment filters, evidence, history and manual review.

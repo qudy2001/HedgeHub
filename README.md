@@ -10,7 +10,7 @@ HedgeHub is a personal hedge-strategy workstation with:
 
 ## Strategy Studio
 
-The new dashboard is available at `/builder`, with an interactive sample at `/builder?demo=1`. The classic UI remains at `/`, and a Momentum-design UI is available at `/momentum`. All three are path-routed from the same build and served by the same process — see [src/main.jsx](src/main.jsx). See [Strategy Studio setup and data notes](docs/strategy-studio.md).
+HedgeHub has three interfaces, switched with the **Main | Flex | Legacy** control at the top right of each. **Main** is the Builder dashboard and the home page: `/` opens it at `/builder`, with an interactive sample at `/builder?demo=1`. **Flex** (formerly Momentum) is at `/flex`. **Legacy** (formerly the classic UI) is at `/legacy`. The admin pages stay at `/admin/*`. Older addresses (`/momentum/*`, `/watchlist`, `/paper-trading` and so on) still open the page they used to. All three are path-routed from the same build and served by the same process — see [src/main.jsx](src/main.jsx) and [src/appMode.js](src/appMode.js). See [Strategy Studio setup and data notes](docs/strategy-studio.md).
 
 ## Run
 

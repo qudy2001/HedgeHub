@@ -1,6 +1,7 @@
 import { useState } from "react";
 import MonitoredStocksPanel from "../components/MonitoredStocksPanel.jsx";
 import MonitoredStocksTileGrid from "../components/MonitoredStocksTileGrid.jsx";
+import ModeSwitcher from "../components/ModeSwitcher.jsx";
 import "../styles/monitored-stocks.css";
 import "../styles/monitored-stocks-grid.css";
 
@@ -229,10 +230,10 @@ export default function MomentumWorkspace(w) {
       className={`m-shell mds-typography mds-theme-stable-${layout.theme === "dark" ? "dark" : "light"}Webex`}
     >
       <header className="m-header">
-        <a href={`/momentum${w.demo ? "?demo=1" : ""}`} className="m-brand">
+        <a href={`/flex${w.demo ? "?demo=1" : ""}`} className="m-brand">
           <Icon name="chart" size={30} />
           <strong>HedgeHub</strong>
-          <span>Momentum</span>
+          <span>Flex</span>
         </a>
         <form className="m-search" onSubmit={searchStock}>
           <Icon name="search" />
@@ -247,6 +248,7 @@ export default function MomentumWorkspace(w) {
         <span className="m-mode">
           {w.demo ? "Interactive demo · Sample data" : "Research workspace"}
         </span>
+        <ModeSwitcher />
         <button
           aria-label="Toggle theme"
           onClick={() =>
@@ -260,7 +262,7 @@ export default function MomentumWorkspace(w) {
         <button
           className="m-avatar"
           title={w.demo ? "Use live data" : "Sign out"}
-          onClick={() => (w.demo ? location.assign("/momentum") : w.logout())}
+          onClick={() => (w.demo ? location.assign("/flex") : w.logout())}
         >
           {w.user.username.slice(0, 2).toUpperCase()}
         </button>
@@ -270,9 +272,9 @@ export default function MomentumWorkspace(w) {
           <MonitoredStocksPanel
             demo={w.demo}
             selectedStock={w.selectedMonitoredStock}
-            onSelectStock={(stock) => {
+            onSelectStock={(stock, { restored = false } = {}) => {
               w.setSelectedMonitoredStock?.(stock);
-              if (stock !== null) {
+              if (stock !== null && !restored) {
                 navigate("workspace");
               }
             }}
@@ -299,8 +301,6 @@ export default function MomentumWorkspace(w) {
             <Icon name="settings" />
             <span>Customize</span>
           </button>
-          <a href={`/builder${w.demo ? "?demo=1" : ""}`}>Studio ↗</a>
-          <a href="/">Classic ↗</a>
         </div>
       </nav>
       <main className="m-canvas">

@@ -4,6 +4,8 @@ import CompanyEventsPanel from "./components/CompanyEventsPanel.jsx";
 import EconomicCalendarPanel from "./components/EconomicCalendarPanel.jsx";
 import StrategyRail from "./components/StrategyRail.jsx";
 import TradingViewWidget from "./components/TradingViewWidget.jsx";
+import ModeSwitcher from "./components/ModeSwitcher.jsx";
+import { legacyPath, legacyRoute } from "./appMode.js";
 import { createMarketTimerContext } from "./marketTimers.js";
 import { getInitialTheme, THEME_STORAGE_KEY } from "./theme.js";
 
@@ -22,7 +24,7 @@ const TradingViewStrategyWorkspace = lazy(() => import("./components/TradingView
 const VolCrushEarningsWorkspace = lazy(() => import("./components/VolCrushEarningsWorkspace.jsx"));
 
 function readRoute() {
-  const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
+  const pathname = legacyRoute(window.location.pathname);
   const strategyMatch = pathname.match(/^\/strategies\/([^/]+)$/);
 
   if (pathname === "/paper-trading") {
@@ -89,19 +91,19 @@ function readRoute() {
 
 function buildPath(activeView, strategyId) {
   if (activeView === "paper") {
-    return "/paper-trading";
+    return legacyPath("/paper-trading");
   }
 
   if (activeView === "screening") {
-    return "/screening";
+    return legacyPath("/screening");
   }
 
   if (activeView === "watchlist") {
-    return "/watchlist";
+    return legacyPath("/watchlist");
   }
 
   if (activeView === "settings") {
-    return "/strategy-settings";
+    return legacyPath("/strategy-settings");
   }
 
   if (activeView === "admin-users") {
@@ -117,10 +119,10 @@ function buildPath(activeView, strategyId) {
   }
 
   if (activeView === "strategy" && strategyId) {
-    return `/strategies/${encodeURIComponent(strategyId)}`;
+    return legacyPath(`/strategies/${encodeURIComponent(strategyId)}`);
   }
 
-  return "/";
+  return legacyPath("/");
 }
 
 function isTimestampStale(timestamp, maxAgeMs) {
@@ -1152,6 +1154,7 @@ export default function App() {
             >
               {isSidebarVisible ? "Hide sidebar" : "Show sidebar"}
             </button>
+            <ModeSwitcher />
 	          <button
 	            type="button"
 	            className="theme-toggle"
