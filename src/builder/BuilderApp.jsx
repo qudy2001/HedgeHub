@@ -2961,15 +2961,19 @@ function Workspace({ demo, user, logout, presentation }) {
             : companySummary(agent?.suggestions, symbol);
         // One panel: the agent's valuation beside the rule-based option and price summary for the same stock.
         return (
+          <div className="valuation-shell">
           <div className="valuation-combined">
           <div className={`valuation ${highlights.rating || highlights.tags.length ? "has-insight" : ""}`}>
             <div className="valuation-main">
             {valuation ? (
               <>
                 <div className="target">
-                  {!metricHidden("valuation", "Target") && (
-                    <strong>{money(valuation.priceTarget)}</strong>
-                  )}
+                  {!metricHidden("valuation", "Target") &&
+                    (valuation.priceTarget ? (
+                      <strong>{money(valuation.priceTarget)}</strong>
+                    ) : (
+                      <strong className="no-target">No price target</strong>
+                    ))}
                   {!metricHidden("valuation", "Agent view") && (
                     <Badge>{valuation.rating ?? "Unrated"}</Badge>
                   )}
@@ -2978,9 +2982,11 @@ function Workspace({ demo, user, logout, presentation }) {
                   Agent price target · {sourceDate(valuation.asOf)}
                 </span>
                 <p>
-                  {valuation.priceTarget && dataset
-                    ? `${pct((valuation.priceTarget / dataset.spot - 1) * 100)} versus current stock price`
-                    : "No structured price target supplied."}
+                  {!valuation.priceTarget
+                    ? "The agents gave no number in this report. Re-run the research to get one."
+                    : dataset?.spot
+                      ? `${pct((valuation.priceTarget / dataset.spot - 1) * 100)} versus current stock price`
+                      : "Current stock price not loaded yet."}
                 </p>
                 <button
                   className="text-button"
@@ -3045,6 +3051,7 @@ function Workspace({ demo, user, logout, presentation }) {
             hidden={(label) => metricHidden("valuation", label)}
             language={contentLanguage}
           />
+          </div>
           </div>
         );
       }

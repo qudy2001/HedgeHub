@@ -822,6 +822,12 @@ body.studio-body:before {
   letter-spacing: -1.4px;
   line-height: 1.2;
 }
+/* A report without a price target says so in words; a 34px dash reads as a black bar. */
+.valuation .target > strong.no-target {
+  font-size: 16px;
+  letter-spacing: 0;
+  color: var(--s-muted);
+}
 .valuation p {
   margin: 8px 0;
 }
@@ -3029,7 +3035,7 @@ body.studio-body:before {
 /* Agent valuation: rating + keyword chips beside the price target */
 .valuation.has-insight {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 8px 28px;
   align-items: start;
 }
@@ -3132,7 +3138,7 @@ body.studio-body:before {
 }
 .summary-body {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 12px 28px;
   align-items: start;
 }
@@ -3186,7 +3192,12 @@ body.studio-body:before {
   line-height: 1.45;
 }
 
-/* Agent valuation and the option summary share one panel: valuation on the left, summary on the right */
+/* Agent valuation and the option summary share one panel: valuation on the left, summary on the right.
+   The panel can sit in a narrow column on a wide screen (Flex puts it in the 250px side column), so the two
+   halves stack by the panel's own width, not the window's. */
+.valuation-shell {
+  container-type: inline-size;
+}
 .valuation-combined {
   display: grid;
   grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr);
@@ -3197,7 +3208,7 @@ body.studio-body:before {
   border-left: 1px solid var(--s-line);
   padding-left: 28px;
 }
-@media (max-width: 900px) {
+@container (max-width: 680px) {
   .valuation-combined {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3206,6 +3217,41 @@ body.studio-body:before {
     padding-left: 0;
     border-top: 1px solid var(--s-line);
     padding-top: 14px;
+  }
+}
+
+/* In a very narrow panel the key levels have no room for a fourth column: each level's note drops under it. */
+@container (max-width: 380px) {
+  .summary-levels,
+  .summary-levels tbody {
+    display: block;
+  }
+  .summary-levels tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 50px;
+    align-items: baseline;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--s-line);
+  }
+  .summary-levels th,
+  .summary-levels td {
+    padding: 0;
+    border-bottom: 0;
+  }
+  .summary-levels td:last-child {
+    grid-column: 1 / -1;
+  }
+  .summary-levels td:last-child:empty {
+    display: none;
+  }
+  .summary-levels tr.spot {
+    background: var(--s-tint);
+    padding-left: 6px;
+  }
+  .summary-levels tr.spot th,
+  .summary-levels tr.spot td {
+    background: none;
+    padding-left: 0;
   }
 }
 

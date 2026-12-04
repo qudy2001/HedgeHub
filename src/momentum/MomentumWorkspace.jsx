@@ -61,10 +61,14 @@ export default function MomentumWorkspace(w) {
       </section>
     );
   };
-  const panelGroup = (ids) =>
+  // `follow` names a panel to draw right after another one, wherever the saved order puts that one.
+  const panelGroup = (ids, follow = {}) =>
     layout.order
       .filter((id) => ids.includes(id))
-      .map((id) => panel(id, { heading: id !== "tracking" }));
+      .flatMap((id) => [
+        panel(id, { heading: id !== "tracking" }),
+        follow[id] ? panel(follow[id]) : null,
+      ]);
   const save = () => w.save().catch((e) => w.setError(e.message));
   function searchStock(e) {
     e.preventDefault();
@@ -427,7 +431,9 @@ export default function MomentumWorkspace(w) {
               <MonitoredStocksTileGrid demo={w.demo} onSelectStock={w.setSelectedMonitoredStock} />
             ) : overview ? (
               <>
-                {panelGroup(["payoff", "tracking", "results"])}
+                {/* The agent valuation sits under the catalysts in the wide column: the side column made it one
+                    long strip. */}
+                {panelGroup(["payoff", "tracking", "results"], { tracking: "valuation" })}
                 <button
                   className="m-explore"
                   onClick={() => navigate("distributions")}
@@ -454,12 +460,16 @@ export default function MomentumWorkspace(w) {
                 </div>
                 {panel("results")}
                 {panel("tracking", { heading: false })}
+                {panel("valuation")}
               </>
             )}
             {view === "analytics" && (
-              <div className="m-analytics">
-                {panelGroup(["technicals", "options"])}
-              </div>
+              <>
+                {panel("valuation")}
+                <div className="m-analytics">
+                  {panelGroup(["technicals", "options"])}
+                </div>
+              </>
             )}
             {view === "distributions" && (
               <>
@@ -482,6 +492,7 @@ export default function MomentumWorkspace(w) {
               </>
             )}
             {view === "tracker" && trackerView()}
+            {view === "tracker" && panel("valuation")}
             {view === "backtests" && w.backtests()}
             {view === "stock-analysis" && w.stockAnalysis()}
             {view === "economy" && w.economy()}
@@ -577,7 +588,6 @@ export default function MomentumWorkspace(w) {
                 </section>
               )}
               {overview && panel("hedges")}
-              {panel("valuation")}
               {overview && (
                 <button
                   className="m-explore"
