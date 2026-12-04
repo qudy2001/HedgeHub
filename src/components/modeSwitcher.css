@@ -1,0 +1,114 @@
+/* The Main | Flex | Legacy switcher sits in three headers with three different palettes, so
+   it draws itself from the text colour around it; the rules at the end give the current mode
+   each page's own accent. Selectors carry two classes so a page's general link and select
+   rules don't restyle it. */
+.mode-switch {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.mode-switch .mode-switch__segments {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 999px;
+}
+.mode-switch .mode-switch__segments a {
+  padding: 4px 12px;
+  border-radius: 999px;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+  opacity: 0.7;
+}
+.mode-switch .mode-switch__segments a:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.mode-switch .mode-switch__segments a[aria-current] {
+  opacity: 1;
+  color: var(--mode-switch-active-fg, inherit);
+  background: var(--mode-switch-active-bg, color-mix(in srgb, currentColor 18%, transparent));
+}
+/* The class is doubled to outrank the app-wide themed rule for every select. */
+.mode-switch .mode-switch__select.mode-switch__select {
+  display: none;
+  width: auto;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+.mode-switch .mode-switch__select option {
+  color: initial;
+}
+@media (max-width: 900px) {
+  .mode-switch .mode-switch__segments {
+    display: none;
+  }
+  .mode-switch .mode-switch__select.mode-switch__select {
+    display: block;
+  }
+}
+
+/* Main: its green, which changes with the light and dark theme. */
+.studio .mode-switch {
+  --mode-switch-active-bg: var(--s-green);
+  --mode-switch-active-fg: var(--s-panel);
+}
+/* Flex: the header stays dark in both themes. */
+.momentum-ui .mode-switch {
+  --mode-switch-active-bg: #527795;
+  --mode-switch-active-fg: #fff;
+}
+/* Legacy: the theme button used to push itself to the right; the switcher now leads that group. */
+.app-toolbar .mode-switch {
+  --mode-switch-active-bg: #3c78c8;
+  --mode-switch-active-fg: #fff;
+  margin-left: auto;
+  color: var(--text);
+}
+.app-toolbar .mode-switch + .theme-toggle {
+  margin-left: 0;
+}
+/* Legacy's toolbar buttons are taller pills; match them. */
+.app-toolbar .mode-switch .mode-switch__segments a {
+  padding: 8px 14px;
+  font-size: 0.88rem;
+}
+.app-toolbar .mode-switch .mode-switch__select.mode-switch__select {
+  min-height: 40px;
+  padding: 0 10px;
+}
+/* Legacy on a phone: the toolbar is one tight row of pills. The user name, which was already squeezed
+   to nothing there, makes way for the menu; the pills are trimmed a little on the narrowest phones;
+   and the row wraps rather than cut off Log out if it still overflows. */
+@media (max-width: 600px) {
+  .app-toolbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .app-toolbar .app-userbar .app-userbar__label {
+    display: none;
+  }
+  .app-toolbar .mode-switch .mode-switch__select.mode-switch__select {
+    padding: 0 4px 0 8px;
+    font-size: 0.82rem;
+  }
+}
+@media (max-width: 400px) {
+  .app-root .app-toolbar .theme-toggle,
+  .app-root .app-toolbar .sidebar-toggle,
+  .app-root .app-toolbar .app-userbar button {
+    padding: 0 8px;
+  }
+}
