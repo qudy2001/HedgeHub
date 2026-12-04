@@ -32,8 +32,24 @@ import {
   MARKET_TOPIC_CATEGORY_LABELS,
   SUGGESTION_TABS,
   suggestionTab,
+  topicSentiment,
   topicToItem,
 } from "../../shared/marketTopics.js";
+import {
+  TOPIC_LIMIT,
+  TRACKER_COLUMN_LIMIT,
+  TRACKER_STANCES,
+  latestChecked,
+  linkLabel,
+  rankTopics,
+  sectionLabel,
+  stanceColumns,
+  stanceCounts,
+  topicCategoryCounts,
+  topicLinks,
+  topicPreview,
+  topicStanceCounts,
+} from "../../shared/catalystTracker.js";
 import { demoWorkspace } from "./demo.js";
 import InteractiveChart from "./InteractiveChart.jsx";
 import HedgePriceSlider from "./HedgePriceSlider.jsx";
@@ -404,6 +420,159 @@ function writeTrackerFolders(state) {
   try {
     localStorage.setItem(TRACKER_FOLDERS_KEY, JSON.stringify(state));
   } catch {}
+}
+const shortDate = (v) =>
+  v ? new Date(v).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
+// Share of bullish / neutral / bearish suggestions in a folder, readable while the folder is closed.
+function StanceBar({ counts }) {
+  if (!TRACKER_STANCES.some((stance) => counts[stance])) return null;
+  return (
+    <span
+      className="stance-bar"
+      title={`${counts.Bullish} bullish · ${counts.Neutral} neutral · ${counts.Bearish} bearish`}
+    >
+      <span className="stance-bar-track" aria-hidden="true">
+        {TRACKER_STANCES.map((stance) =>
+          counts[stance] ? (
+            <i key={stance} className={`stance-${stance.toLowerCase()}`} style={{ flexGrow: counts[stance] }} />
+          ) : null,
+        )}
+      </span>
+      <span className="positive">{counts.Bullish}</span>
+      <span className="neutral">{counts.Neutral}</span>
+      <span className="negative">{counts.Bearish}</span>
+    </span>
+  );
+}
+// One AI market topic (written through the MCP connector) in the tracker's pinned section: weight, title, what it
+// covers and the bull / bear scores on the row; the AI's full write-up and any links in it open underneath.
+const TOPICS_FOLDER = "__ai_topics";
+function TopicRow({ topic, tracked, onTrack, onOpenTracked }) {
+  const [open, setOpen] = useState(false);
+  const links = topicLinks(topic.summary);
+  const preview = topicPreview(topic.summary);
+  const meta = [
+    MARKET_TOPIC_CATEGORY_LABELS[topic.category] ?? topic.category,
+    (topic.symbols ?? []).join(" "),
+    preview.stage,
+    topic.updatedAt ? `updated ${shortDate(topic.updatedAt)}` : "",
+    links.length ? `${links.length} link${links.length === 1 ? "" : "s"}` : "",
+  ].filter(Boolean);
+  return (
+    <article className={`suggest-row ${tone(topicSentiment(topic))}${open ? " open" : ""}`}>
+      <button className="suggest-row-main" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span
+          className="suggest-weight"
+          title={`Weight ${topic.weight} of 100: how much this topic matters`}
+        >
+          {topic.weight}
+        </span>
+        <span className="suggest-row-text">
+          <strong>{topic.title}</strong>
+          <small>
+            {meta.join(" · ")} · <span className="positive">Bull {topic.bullishScore}</span>{" "}
+            <span className="negative">Bear {topic.bearishScore}</span>
+          </small>
+          {!open && preview.text ? <span className="suggest-preview">{preview.text}</span> : null}
+        </span>
+      </button>
+      {tracked ? (
+        <button className="suggest-track tracked" onClick={onOpenTracked} title="Open the tracked item">
+          Tracked ✓
+        </button>
+      ) : (
+        <button className="suggest-track" onClick={onTrack}>
+          + Track
+        </button>
+      )}
+      {open && (
+        <div className="suggest-row-detail">
+          <p className="topic-summary">{topic.summary}</p>
+          {links.length ? (
+            <ul className="suggest-links">
+              {links.map((url) => (
+                <li key={url}>
+                  <a href={url} target="_blank" rel="noopener noreferrer" title={url}>
+                    {linkLabel(url)} ↗
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      )}
+    </article>
+  );
+}
+// One AI suggestion in a tracker folder: weight, title and where it came from on the row; the description and
+// news links open underneath. Items written before the agents gave per-item detail fall back to the section's view.
+function SuggestionRow({ suggestion: s, tracked, onTrack, onOpenTracked }) {
+  const [open, setOpen] = useState(false);
+  const links = s.links ?? [];
+  const meta = [
+    sectionLabel(s.sourceSection),
+    s.targetDate ? `by ${s.targetDate}` : "",
+    s.agentStatus === "success" ? "AI: met" : s.agentStatus === "failed" ? "AI: failed" : "",
+    links.length ? `${links.length} link${links.length === 1 ? "" : "s"}` : "",
+  ].filter(Boolean);
+  return (
+    <article className={`suggest-row ${tone(s.sentiment)}${open ? " open" : ""}`}>
+      <button className="suggest-row-main" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span
+          className="suggest-weight"
+          title={
+            s.weight != null
+              ? `Weight ${s.weight} of 100: how much this would move the stock or the thesis`
+              : "No weight yet. This item was written before weights were added; run research again to get one."
+          }
+        >
+          {s.weight ?? "–"}
+        </span>
+        <span className="suggest-row-text">
+          <strong>{s.title}</strong>
+          {meta.length ? <small>{meta.join(" · ")}</small> : null}
+        </span>
+      </button>
+      {tracked ? (
+        <button className="suggest-track tracked" onClick={onOpenTracked} title="Open the tracked item">
+          Tracked ✓
+        </button>
+      ) : (
+        <button className="suggest-track" onClick={onTrack}>
+          + Track
+        </button>
+      )}
+      {open && (
+        <div className="suggest-row-detail">
+          {s.detail ? (
+            <p>{s.detail}</p>
+          ) : s.rationale ? (
+            <>
+              <small>
+                {sectionLabel(s.sourceSection) || "Section"} view, {s.sentiment.toLowerCase()}
+                {s.confidence != null ? ` (confidence ${num(s.confidence, 0)}%)` : ""}. This item has no
+                description of its own yet.
+              </small>
+              <p>{s.rationale}</p>
+            </>
+          ) : (
+            <p className="subtle">No description yet. Run research again to get one.</p>
+          )}
+          {links.length ? (
+            <ul className="suggest-links">
+              {links.map((url) => (
+                <li key={url}>
+                  <a href={url} target="_blank" rel="noopener noreferrer" title={url}>
+                    {linkLabel(url) || "Source"} ↗
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      )}
+    </article>
+  );
 }
 
 // "AI suggestions" dialog: AI market topics (written through the MCP connector) sorted into tabs, plus the
@@ -863,7 +1032,9 @@ function Workspace({ demo, user, logout, presentation }) {
   const [agentFilter, setAgentFilter] = useState("All"),
     [showResolved, setShowResolved] = useState(true),
     [trackerFolders, setTrackerFolders] = useState(readTrackerFolders),
-    [marketTopics, setMarketTopics] = useState([]),
+    [trackerShowAll, setTrackerShowAll] = useState({}),
+    [topicCategory, setTopicCategory] = useState("all"),
+    [marketTopics, setMarketTopics] = useState(() => sample?.marketTopics ?? []),
     [volDays, setVolDays] = useState(60),
     [past, setPast] = useState(30),
     [future, setFuture] = useState(30),
@@ -1270,8 +1441,9 @@ function Workspace({ demo, user, logout, presentation }) {
   useEffect(() => {
     document.documentElement.dataset.theme = layout.theme;
   }, [layout.theme]);
-  // AI market topics for the suggestions dialog; refetched each time the dialog opens.
-  const suggestionsOpen = modal?.type === "suggestions";
+  // AI market topics for the suggestions dialog and the tracker page; refetched each time either opens.
+  const suggestionsOpen = modal?.type === "suggestions",
+    trackerOpen = view === "tracker";
   useEffect(() => {
     if (demo) return;
     let live = true;
@@ -1281,7 +1453,7 @@ function Workspace({ demo, user, logout, presentation }) {
     return () => {
       live = false;
     };
-  }, [demo, suggestionsOpen]);
+  }, [demo, suggestionsOpen, trackerOpen]);
   useEffect(() => {
     if (demo) {
       try {
@@ -2958,6 +3130,16 @@ function Workspace({ demo, user, logout, presentation }) {
     const toggleFolder = (key) => saveFolders({ ...trackerFolders, [key]: !folderOpen(key) });
     const setAllFolders = (open) =>
       saveFolders({ ...trackerFolders, ...Object.fromEntries(folders.map((f) => [f.key, open])) });
+    // AI market topics, pinned above the ticker folders. A category the sentiment filter has emptied falls back to all.
+    const topicsOpen = trackerFolders[TOPICS_FOLDER] ?? true,
+      topicsShowAll = trackerShowAll[TOPICS_FOLDER] === true,
+      shownCategory = topicCategoryCounts(marketTopics, agentFilter).some(([c]) => c === topicCategory)
+        ? topicCategory
+        : "all",
+      topics = rankTopics(marketTopics, { category: shownCategory, filter: agentFilter }),
+      topicsUpdated = latestChecked(marketTopics.map((t) => ({ checkedAt: t.updatedAt })));
+    const trackedFor = (s) =>
+      items.find((i) => i.eventKey === s.eventKey && (i.symbol || "") === (s.symbol || ""));
     const trackSuggestion = (s) =>
       setModal({
         type: "item",
@@ -2998,30 +3180,22 @@ function Workspace({ demo, user, logout, presentation }) {
             + Add tracking item
           </button>
         </div>
-        <div className="panel">
-          <header className="panel-head">
-            <h2>Daily discovery</h2>
-            <button onClick={refreshAgent}>Refresh suggestions</button>
-          </header>
-          <p className="subtle">
+        <div className="tracker-status">
+          <span className="subtle">
+            {agent?.suggestions?.length
+              ? `${agent.suggestions.length} AI suggestion${agent.suggestions.length === 1 ? "" : "s"} in ${folders.filter((f) => f.suggestions.length).length} ticker folder${folders.filter((f) => f.suggestions.length).length === 1 ? "" : "s"}. `
+              : ""}
             {agentAvailable
               ? "TradingAgents checks saved strategies daily while the server is running."
               : "Set TRADINGAGENTS_URL on the server to enable daily AI research."}{" "}
             Sources and completion claims require review.
-          </p>
-          {agent?.error && <p className="negative">{agent.error}</p>}
-          {agent?.suggestions?.length ? (
-            <p className="subtle">
-              {agent.suggestions.length} suggestion
-              {agent.suggestions.length === 1 ? "" : "s"}, grouped into a
-              folder per ticker below.
-            </p>
-          ) : (
-            <Empty>
-              No AI suggestions yet. Add a manual topic or request research.
-            </Empty>
-          )}
+          </span>
+          <button onClick={refreshAgent}>Refresh suggestions</button>
         </div>
+        {agent?.error && <p className="negative">{agent.error}</p>}
+        {!agent?.suggestions?.length && (
+          <Empty>No AI suggestions yet. Add a manual topic or request research.</Empty>
+        )}
         <div className="tracker-controls">
           {["All", ...SENTIMENTS].map((s) => (
             <button
@@ -3043,10 +3217,94 @@ function Workspace({ demo, user, logout, presentation }) {
             Show resolved
           </label>
         </div>
+        {marketTopics.length > 0 && (
+          <section className="ticker-folder topics-folder">
+            <header className="ticker-folder-head">
+              <button
+                className="ticker-folder-toggle"
+                aria-expanded={topicsOpen}
+                onClick={() => saveFolders({ ...trackerFolders, [TOPICS_FOLDER]: !topicsOpen })}
+              >
+                <span className="ticker-folder-caret" aria-hidden="true">
+                  {topicsOpen ? "▾" : "▸"}
+                </span>
+                <strong>AI market topics</strong>
+                <small>
+                  {marketTopics.length} active
+                  {topicsUpdated ? ` · updated ${shortDate(topicsUpdated)}` : ""}
+                </small>
+                <StanceBar counts={topicStanceCounts(marketTopics)} />
+              </button>
+            </header>
+            {topicsOpen && (
+              <div className="ticker-folder-body">
+                <div className="topic-chips">
+                  {topicCategoryCounts(marketTopics, agentFilter).map(([category, count]) => (
+                    <button
+                      key={category}
+                      className={shownCategory === category ? "active" : ""}
+                      onClick={() => setTopicCategory(category)}
+                    >
+                      {category === "all" ? "All" : MARKET_TOPIC_CATEGORY_LABELS[category]}{" "}
+                      <small>{count}</small>
+                    </button>
+                  ))}
+                  <span className="subtle">
+                    Written by your AI desk through the MCP connector. Heaviest first; click a row for
+                    the full write-up.
+                  </span>
+                </div>
+                {topics.length ? (
+                  <div className="topic-rows">
+                    {(topicsShowAll ? topics : topics.slice(0, TOPIC_LIMIT)).map((topic) => {
+                      const tracked = items.find((i) => i.eventKey === `market topic ${topic.id}`);
+                      return (
+                        <TopicRow
+                          key={topic.id}
+                          topic={topic}
+                          tracked={Boolean(tracked)}
+                          onTrack={() =>
+                            setModal({
+                              type: "item",
+                              item: {
+                                ...topicToItem(topic, symbol),
+                                impactUntil: addDays(dateOnly(Date.now()), 30),
+                              },
+                            })
+                          }
+                          onOpenTracked={() => setModal({ type: "item", item: tracked })}
+                        />
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="subtle">No topics match the current filter.</p>
+                )}
+                {topics.length > TOPIC_LIMIT && (
+                  <button
+                    className="text-button"
+                    onClick={() =>
+                      setTrackerShowAll({ ...trackerShowAll, [TOPICS_FOLDER]: !topicsShowAll })
+                    }
+                  >
+                    {topicsShowAll ? `Show top ${TOPIC_LIMIT}` : `Show all ${topics.length}`}
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+        )}
         <div className="ticker-folders">
           {folders.map((f) => {
             const open = folderOpen(f.key);
             const isGeneral = f.key === GENERAL_FOLDER;
+            const updated = latestChecked(f.suggestions);
+            const columns = stanceColumns(f.suggestions, agentFilter);
+            const showAll = trackerShowAll[f.key] === true;
+            const hidden = columns.reduce(
+              (n, c) => n + Math.max(0, c.rows.length - TRACKER_COLUMN_LIMIT),
+              0,
+            );
             return (
               <section className="ticker-folder" key={f.key}>
                 <header className="ticker-folder-head">
@@ -3061,10 +3319,11 @@ function Workspace({ demo, user, logout, presentation }) {
                     <strong>{f.key}</strong>
                     <small>
                       {isGeneral ? "apply to every stock · " : ""}
-                      {f.suggestions.length} suggestion
-                      {f.suggestions.length === 1 ? "" : "s"} · {f.items.length}{" "}
-                      tracked
+                      {f.items.length} tracked · {f.suggestions.length} suggestion
+                      {f.suggestions.length === 1 ? "" : "s"}
+                      {updated ? ` · updated ${shortDate(updated)}` : ""}
                     </small>
+                    <StanceBar counts={stanceCounts(f.suggestions)} />
                   </button>
                   {!isGeneral && (
                     <button className="text-button" onClick={() => newItem(f.key)}>
@@ -3075,42 +3334,78 @@ function Workspace({ demo, user, logout, presentation }) {
                 {open && (
                   <div className="ticker-folder-body">
                     <section className="ticker-folder-section">
-                      <h3>Daily discovery</h3>
-                      {f.suggestions.length ? (
-                        <div className="suggestion-grid">
-                          {f.suggestions.map((s) => (
-                            <article key={s.id}>
-                              <strong>{s.title}</strong>
-                              <small>
-                                {s.symbol} · {s.sentiment}
-                              </small>
-                              <button onClick={() => trackSuggestion(s)}>
-                                + Track
-                              </button>
-                            </article>
-                          ))}
+                      <h3>Tracked items</h3>
+                      {f.items.length ? (
+                        <div className="tracker-columns">
+                          {["Bullish", "Neutral", "Bearish"].map((group) => {
+                            const groupItems = f.items.filter((i) =>
+                              i.sentiment.toLowerCase().includes(group.toLowerCase()),
+                            );
+                            return (
+                              <section key={group} className={`panel ${tone(group)}`}>
+                                <h2>
+                                  {group} <small>({groupItems.length})</small>
+                                </h2>
+                                {groupItems.map(trackedRow)}
+                              </section>
+                            );
+                          })}
                         </div>
                       ) : (
-                        <p className="subtle">No AI suggestions for {f.key} yet.</p>
+                        <p className="subtle">No tracked items to show for {f.key}.</p>
                       )}
                     </section>
                     <section className="ticker-folder-section">
-                      <h3>Tracked items</h3>
-                      <div className="tracker-columns">
-                        {["Bullish", "Neutral", "Bearish"].map((group) => {
-                          const groupItems = f.items.filter((i) =>
-                            i.sentiment.toLowerCase().includes(group.toLowerCase()),
-                          );
-                          return (
-                            <section key={group} className={`panel ${tone(group)}`}>
-                              <h2>
-                                {group} <small>({groupItems.length})</small>
-                              </h2>
-                              {groupItems.map(trackedRow)}
-                            </section>
-                          );
-                        })}
-                      </div>
+                      <h3>Daily discovery</h3>
+                      {f.suggestions.length ? (
+                        <>
+                          <p className="subtle suggest-hint">
+                            Heaviest first. The number is the item's weight (1–100); click a row for
+                            its description and news links.
+                          </p>
+                          <div className={`suggest-columns${columns.length === 1 ? " single" : ""}`}>
+                            {columns.map(({ stance, rows }) => (
+                              <section className="suggest-column" key={stance}>
+                                <h4 className={tone(stance)}>
+                                  {stance} <small>{rows.length}</small>
+                                </h4>
+                                {(showAll ? rows : rows.slice(0, TRACKER_COLUMN_LIMIT)).map((s) => {
+                                  const tracked = trackedFor(s);
+                                  return (
+                                    <SuggestionRow
+                                      key={s.id}
+                                      suggestion={s}
+                                      tracked={Boolean(tracked)}
+                                      onTrack={() => trackSuggestion(s)}
+                                      onOpenTracked={() => setModal({ type: "item", item: tracked })}
+                                    />
+                                  );
+                                })}
+                                {!rows.length && <p className="subtle">None.</p>}
+                                {!showAll && rows.length > TRACKER_COLUMN_LIMIT && (
+                                  <p className="subtle">
+                                    {rows.length - TRACKER_COLUMN_LIMIT} more
+                                  </p>
+                                )}
+                              </section>
+                            ))}
+                          </div>
+                          {hidden > 0 && (
+                            <button
+                              className="text-button"
+                              onClick={() =>
+                                setTrackerShowAll({ ...trackerShowAll, [f.key]: !showAll })
+                              }
+                            >
+                              {showAll
+                                ? `Show top ${TRACKER_COLUMN_LIMIT} per column`
+                                : `Show all ${columns.reduce((n, c) => n + c.rows.length, 0)}`}
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <p className="subtle">No AI suggestions for {f.key} yet.</p>
+                      )}
                     </section>
                   </div>
                 )}

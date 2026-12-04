@@ -84,6 +84,13 @@ export function extractAgent(run) {
           ].slice(0, 8);
           const key = suggestionKey(item.label);
           if (!key) continue;
+          // What the agents wrote for this one item (runs before these fields existed carry none of them): how much
+          // it matters (1-100, the scale AI market topics use), a few sentences of detail, and the news articles it
+          // rests on. `sources` stays the evidence list a tracked item is saved with, the item's own links first.
+          const weight = Number(item.weight);
+          const links = [
+            ...new Set((Array.isArray(item.source_urls) ? item.source_urls : []).map(safeUrl).filter(Boolean)),
+          ].slice(0, 5);
           const id = crypto
             .createHash("sha256")
             .update(symbol + ":" + key)
@@ -107,7 +114,14 @@ export function extractAgent(run) {
               category === "bullish" ? 2 : category === "bearish" ? -2 : 0,
             status: "monitoring",
             verified: false,
-            sources,
+            sources: [...new Set([...links, ...sources])].slice(0, 8),
+            links,
+            weight:
+              item.weight != null && Number.isFinite(weight)
+                ? Math.min(100, Math.max(1, Math.round(weight)))
+                : null,
+            detail: String(item.detail ?? "").trim().slice(0, 1500),
+            targetDate: item.target_date_text ? String(item.target_date_text).slice(0, 40) : null,
             sourceSection: section,
             sourceRun: run.id,
             checkedAt: summary.generated_at ?? run.requested_at,

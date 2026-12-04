@@ -158,9 +158,10 @@ export function demoWorkspace(settings = {}) {
     datasets,
     rows,
     items,
+    marketTopics: demoTopics(),
     agent: {
       status: "completed",
-      suggestions: [],
+      suggestions: demoSuggestions(),
       valuations: [
         {
           symbol: "AAPL",
@@ -173,4 +174,69 @@ export function demoWorkspace(settings = {}) {
       ],
     },
   };
+}
+
+// Illustrative AI suggestions for the demo's catalyst tracker: weighted items with a description and a link,
+// plus two written the old way (no weight or description of their own) so the fallback is visible too.
+function demoSuggestions() {
+  const checkedAt = new Date().toISOString();
+  const month = checkedAt.slice(0, 7);
+  return [
+    ["Bullish", "news_report", "Services revenue grows above 12% for a second quarter", 80, "Illustrative only. Services carry the highest margin in the mix, so a second quarter above 12% growth would support the multiple. A print below 10% would break the point.", true],
+    ["Bullish", "fundamentals_report", "Gross margin holds above 46% despite tariff costs", 55, "Illustrative only. Margin above 46% would show pricing is absorbing tariff costs; two quarters below 45% would say it is not.", false],
+    ["Bullish", "sentiment_report", "Buyback pace maintained through the quarter", 25, "Illustrative only. A steady buyback supports the share price on weak days, but it does not change the growth story.", false],
+    ["Neutral", "news_report", "Rate decision leaves long-duration growth multiples unchanged", 45, "Illustrative only. A hold keeps the valuation debate where it is. A surprise in either direction would move every large-cap growth name together.", true],
+    ["Neutral", "sentiment_report", "Retail and institutional positioning stay close together", null, "", false],
+    ["Bearish", "news_report", "New tariff round covers the main assembly region", 75, "Illustrative only. A tariff on the main assembly region would hit hardware margin within a quarter. An exemption or delay would retire the risk.", true],
+    ["Bearish", "fundamentals_report", "Valuation above the five-year average with slowing unit growth", 50, "Illustrative only. A premium multiple needs growth to hold; a miss on units leaves little room before the multiple compresses.", false],
+    ["Bearish", "sentiment_report", "Regulatory ruling on app store fees goes against the company", null, "", false],
+  ].map(([sentiment, sourceSection, title, weight, detail, linked], i) => ({
+    id: "demo-suggestion-" + i,
+    eventKey: title.toLowerCase(),
+    title,
+    symbol: "AAPL",
+    template: "",
+    condition: title,
+    resolution: "Review the cited evidence against this condition.",
+    sentiment,
+    points: sentiment === "Bullish" ? 2 : sentiment === "Bearish" ? -2 : 0,
+    status: "monitoring",
+    verified: false,
+    sources: linked ? ["https://example.com/illustrative-article"] : [],
+    links: linked ? ["https://example.com/illustrative-article"] : [],
+    weight,
+    detail,
+    targetDate: month,
+    sourceSection,
+    sourceRun: "demo",
+    checkedAt,
+    agentStatus: "pending",
+    agentResolved: false,
+    rationale: "Illustrative section view, not a current market assessment.",
+    confidence: sentiment === "Neutral" ? 60 : 45,
+    history: [],
+    impactUntil: null,
+  }));
+}
+
+// Illustrative AI market topics for the demo's tracker page (the live ones are written through the MCP connector).
+function demoTopics() {
+  const updatedAt = new Date().toISOString();
+  return [
+    ["US market risk regime", 90, 40, 72, "general", [], "Illustrative only. Regime: cautious. High long-end yields keep pressure on growth multiples while earnings hold up.\nVerified: nothing in this demo is current market data.\nNext: rate decision and inflation print."],
+    ["AAPL: overall outlook", 80, 66, 48, "ticker", ["AAPL"], "As of today by Claude. Stage: standing. Next check: tomorrow.\nStatus: neutral to bullish. Services growth offsets a soft hardware cycle; tariffs are the main open risk.\nSources: illustrative, see https://example.com/illustrative-article"],
+    ["Oil and gold", 60, 45, 60, "commodity", [], "Illustrative only. Oil eases on supply; gold steady. Lower energy helps the inflation path but is not proof of it."],
+    ["Social: retail mood on large-cap tech", 35, 58, 40, "social", ["AAPL", "MSFT"], "Illustrative only. Retail discussion leans constructive after a calm week; no sample was taken for this demo."],
+  ].map(([title, weight, bullishScore, bearishScore, category, symbols, summary], i) => ({
+    id: 900 + i,
+    title,
+    weight,
+    bullishScore,
+    bearishScore,
+    category,
+    symbols,
+    summary,
+    status: "active",
+    updatedAt,
+  }));
 }
