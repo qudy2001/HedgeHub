@@ -137,7 +137,7 @@ volume × last price × multiplier ≥ $100K
 |---|---|
 | 🟩 Green, above the zero line | Call open interest |
 | 🟥 Red, below the zero line | Put open interest |
-| 🟪 Purple dots and segments | Unusual volume: far more trading than normal in that contract, usually a sign of institutions or whales. It does not say whether they were buying or selling |
+| 🟪 Purple dots and segments | Unusual volume: far more trading than normal in that contract, usually a sign of institutions or whales. |
 
 **Right: volume distribution.** The same strike ranges, showing the session's traded volume.
 
