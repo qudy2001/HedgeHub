@@ -111,6 +111,14 @@ More: [scanner-architecture.md](../../scanner-architecture.md), [volatility-regi
 
 <img src="../../images/product/main-payoff-hedges.png" alt="Polymarket Hedge payoff heatmap, hedge choices panel with Macro Breakout and Calendar Spread marked Planned, and scanned results, on live data" width="100%">
 
+**The percentage in each cell** is the chance that the stock price touches that row's price at some point between today and that column's date.
+
+- The row at today's price always reads 100%, because the price is already there.
+- The further a row is from today's price, the smaller the number.
+- Reading a row left to right, the number only goes up: more days give the price more time to get there.
+
+Example: the cell showing `US$1,427 35%` under 23 Dec means that if the stock is at US$690.35 on 23 Dec, the modelled profit is US$1,427, and there is about a 35% chance the price touches US$690.35 by then. The percentages come from simulated price paths based on implied volatility, so they are estimates.
+
 The two planned choices are described in the [roadmap](ROADMAP.md).
 
 ## Distributions
