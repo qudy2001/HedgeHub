@@ -129,7 +129,7 @@ volume × last price × multiplier ≥ $100K
 - **Stock volume layer** puts each bar's whole volume in the strike range that holds its close.
 - **Capital flow lanes** split net flow by order size under the Volume panel.
 
-<img src="../../images/product/main-distributions.png" alt="Open interest and volume distribution panels" width="100%">
+<img src="../../images/product/main-distributions.png" alt="Open interest and volume distribution panels with the stock volume layer and capital flow lanes, on live data" width="100%">
 
 ## Pricing maths
 

@@ -129,7 +129,7 @@ N = 股价 × 手数 × 100      worst = 股价跌 10%、20%、30% 时的最低�
 - **股票成交量图层**把每根 K 线的全部成交量归入其收盘价所在的行权价区间。
 - **资金流按订单大小分条**，显示在成交量面板下方。
 
-<img src="../../../images/product/main-distributions.png" alt="未平仓量和成交量分布面板" width="100%">
+<img src="../../../images/product/main-distributions.png" alt="未平仓量和成交量分布面板，含股票成交量图层和资金流分条（实时数据）" width="100%">
 
 ## 期权定价与希腊字母
 

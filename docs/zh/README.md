@@ -14,7 +14,7 @@
 
 <img src="../images/product/main-workspace.png" alt="HedgeHub Main 工作区：AI 追踪、AI 估值、关键价位和期权分布" width="100%">
 
-<sub>演示模式下的 Main 工作区。本仓库所有产品截图用的都是内置的示例数据。产品界面目前只有英文，所以产品截图是英文的；拓扑截图分中英文两套。</sub>
+<sub>演示模式下的 Main 工作区。本仓库的产品截图用的是内置的示例数据；只有未平仓量、成交量和资金流面板显示的是实时市场数据。产品界面目前只有英文，所以产品截图是英文的；拓扑截图分中英文两套。</sub>
 
 </div>
 
@@ -105,7 +105,7 @@ Docker Compose 服务和后台任务，以及它们读写的数据库和文件�
 
 ### 未平仓量、成交量和资金流
 
-<img src="../images/product/main-distributions.png" alt="按行权价展示的未平仓量和成交量分布，带异常成交量标记" width="100%">
+<img src="../images/product/main-distributions.png" alt="按行权价区间展示的未平仓量和成交量分布，带异常成交量标记、股票成交量图层和资金净流入分条" width="100%">
 
 ### AI 催化剂追踪
 

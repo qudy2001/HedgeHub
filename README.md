@@ -14,7 +14,7 @@
 
 <img src="docs/images/product/main-workspace.png" alt="HedgeHub Main workspace showing AI tracking, agent valuation, key levels and option distributions" width="100%">
 
-<sub>Main workspace in demo mode. Every product screenshot in this repository uses the built-in sample data.</sub>
+<sub>Main workspace in demo mode. Product screenshots in this repository use the built-in sample data, except the open interest, volume and capital flow panels, which show live market data.</sub>
 
 </div>
 
@@ -105,7 +105,7 @@ Pick a candidate and see its modelled profit and loss across price and date, nex
 
 ### Open interest, volume and capital flow
 
-<img src="docs/images/product/main-distributions.png" alt="Open interest and volume distribution by strike with unusual-volume marks" width="100%">
+<img src="docs/images/product/main-distributions.png" alt="Open interest and volume distribution by strike range with unusual-volume marks, the stock volume layer and net capital flow lanes" width="100%">
 
 ### AI catalyst tracker
 
