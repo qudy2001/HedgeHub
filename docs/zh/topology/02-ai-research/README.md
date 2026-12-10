@@ -44,7 +44,7 @@
 
 ## TradingAgents
 
-<img src="../../../images/zh/topology/tradingagents.png" alt="拓扑卡片：TradingAgents 的 12 个角色和 5 个阶段" width="100%">
+<img src="../../../images/zh/topology/section-tradingagents.png" alt="拓扑卡片：TradingAgents 的 12 个角色和 5 个阶段" width="100%">
 
 一套多角色的股票研究流程，12 个角色、5 个阶段，参照机构投研与交易的分工：证据收集、多空辩论、交易计划、风险评审、最终评级。
 

@@ -6,7 +6,7 @@
 
 > **请先看这里。** 拓扑把这一栏画成了做完之后的样子。目前代码里只有**波动率与夏普比率**。其余七张卡片尚在计划中，示例面板里的数字是示意值，不是产品的实际输出。每一项的工作内容见[后续安排](ROADMAP.md)。
 
-<img src="../../../images/zh/topology/quant-engine.png" alt="拓扑：量化引擎的八张卡片" width="100%">
+<img src="../../../images/zh/topology/section-quant-engine.png" alt="拓扑：量化引擎的八张卡片" width="100%">
 
 | # | 指标 | 回答的问题 | 状态 |
 |---|---|---|---|

@@ -6,7 +6,7 @@ The right column of the topology: the pages people use and the interfaces other 
 
 Everything shown in this section of the topology is built.
 
-<img src="../../images/en/topology/outputs-pages.png" alt="Topology cards: Main, Flex, Legacy, paper trading, admin and external interfaces" width="560">
+<img src="../../images/en/topology/section-outputs.png" alt="Topology cards: Main, Flex, Legacy, paper trading, admin and external interfaces" width="100%">
 
 | Output | Address | What it is |
 |---|---|---|
@@ -66,7 +66,7 @@ A scanner candidate can be promoted to a paper trade. The live portfolio streams
 
 ## Greeks reference
 
-<img src="../../images/en/topology/greeks.png" alt="Topology card: Greeks reference table with formulas" width="560">
+<img src="../../images/en/topology/section-greeks.png" alt="Topology card: Greeks reference table with formulas" width="100%">
 
 | Greek | Question it answers | In HedgeHub |
 |---|---|---|

@@ -4,6 +4,8 @@
 
 The third column of the topology: how raw data becomes ranked hedge candidates. Seven cards, each one a method.
 
+<img src="../../images/en/topology/section-logic.png" alt="Logic" width="100%">
+
 | Card | Used by | Status |
 |---|---|---|
 | [Builder scan and score](#builder-scan-and-score) | Main, Flex | Built |

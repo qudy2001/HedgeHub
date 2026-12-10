@@ -36,7 +36,7 @@ The whole system is drawn as one map. Data flows left to right: sources, AI rese
 
 <sub>Click the image for the full map including the quant engine band. The interactive, zoomable version is [docs/hedgehub-system-map.html](docs/hedgehub-system-map.html) (download and open in a browser).</sub>
 
-Each part of the map has its own page with the topology close-up, an explanation and product screenshots.
+Each part of the map is shown on its own below, re-arranged to fit the page, and has its own page with an explanation and product screenshots. The small map at the top right of each image shows where the part sits on the full topology. Click any image to see it full size.
 
 | # | Section | What it covers | Status |
 |---|---|---|---|
@@ -46,6 +46,54 @@ Each part of the map has its own page with the topology close-up, an explanation
 | 4 | [Logic](docs/topology/04-logic/README.md) | Builder score, covered-income score, scanner intelligence, IV rank, hedge choices, distributions, pricing | Built. Two hedge choices are planned: [roadmap](docs/topology/04-logic/ROADMAP.md) |
 | 5 | [Outputs](docs/topology/05-outputs/README.md) | Main, Flex and Legacy interfaces, paper trading, admin, MCP and API, Greeks reference | Built |
 | 6 | [Quant engine](docs/topology/06-quant-engine/README.md) | Volatility and Sharpe, beta, covariance, skew and kurtosis, entropy, calibration, text similarity, backtest practice | Volatility and Sharpe are built. The other seven are planned: [roadmap](docs/topology/06-quant-engine/ROADMAP.md) |
+
+### Data sources
+
+Six groups of external feeds: market data, prediction markets, strategies and calendars, macro, social and manual input. [Read more →](docs/topology/01-data-sources/README.md)
+
+<img src="docs/images/en/topology/section-data-sources.png" alt="Data sources" width="100%">
+
+### AI research · Daily desk
+
+Four AI platforms each own a research lane and write market topics back through the MCP server. [Read more →](docs/topology/02-ai-research/README.md)
+
+<img src="docs/images/en/topology/section-ai-daily-desk.png" alt="AI research · Daily desk" width="100%">
+
+### AI research · TradingAgents
+
+Twelve roles in five stages, from evidence gathering to the final rating. [Read more →](docs/topology/02-ai-research/README.md#tradingagents)
+
+<img src="docs/images/en/topology/section-tradingagents.png" alt="AI research · TradingAgents" width="100%">
+
+### Runtime and storage
+
+The Docker Compose services and background jobs, and the databases and files they read and write. [Read more →](docs/topology/03-runtime-storage/README.md)
+
+<img src="docs/images/en/topology/section-runtime-storage.png" alt="Runtime and storage" width="100%">
+
+### Logic
+
+How raw data becomes ranked hedge candidates: scoring, volatility, hedge choices, distributions and pricing. [Read more →](docs/topology/04-logic/README.md)
+
+<img src="docs/images/en/topology/section-logic.png" alt="Logic" width="100%">
+
+### Outputs
+
+The three interfaces, paper trading, admin, and the MCP and API interfaces. [Read more →](docs/topology/05-outputs/README.md)
+
+<img src="docs/images/en/topology/section-outputs.png" alt="Outputs" width="100%">
+
+### Greeks
+
+What each Greek measures and where HedgeHub uses it. [Read more →](docs/topology/05-outputs/README.md#greeks-reference)
+
+<img src="docs/images/en/topology/section-greeks.png" alt="Greeks" width="100%">
+
+### Quant engine
+
+Eight risk measures. Volatility and Sharpe are built; the other seven are planned and their example panels show sample numbers. [Read more →](docs/topology/06-quant-engine/README.md)
+
+<img src="docs/images/en/topology/section-quant-engine.png" alt="Quant engine" width="100%">
 
 ## Product tour
 

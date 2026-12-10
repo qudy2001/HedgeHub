@@ -6,7 +6,7 @@
 
 拓扑在这一部分展示的内容都已完成。产品界面目前只有英文。
 
-<img src="../../../images/zh/topology/outputs-pages.png" alt="拓扑卡片：Main、Flex、Legacy、模拟交易、管理后台和对外接口" width="560">
+<img src="../../../images/zh/topology/section-outputs.png" alt="拓扑卡片：Main、Flex、Legacy、模拟交易、管理后台和对外接口" width="100%">
 
 | 输出 | 地址 | 说明 |
 |---|---|---|
@@ -66,7 +66,7 @@ Legacy 没有演示模式，需要登录并接入实时数据。
 
 ## 希腊字母对应表
 
-<img src="../../../images/zh/topology/greeks.png" alt="拓扑卡片：希腊字母对应表和公式" width="560">
+<img src="../../../images/zh/topology/section-greeks.png" alt="拓扑卡片：希腊字母对应表和公式" width="100%">
 
 | 希腊字母 | 回答的问题 | 在 HedgeHub 里 |
 |---|---|---|

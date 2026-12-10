@@ -4,6 +4,8 @@
 
 拓扑的第三列：原始数据如何变成排好序的对冲候选方案。共七张卡片，每张是一种计算方法。
 
+<img src="../../../images/zh/topology/section-logic.png" alt="计算逻辑" width="100%">
+
 | 卡片 | 用在哪里 | 状态 |
 |---|---|---|
 | [Builder 扫描与评分](#builder-扫描与评分) | Main、Flex | 已完成 |

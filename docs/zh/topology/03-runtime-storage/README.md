@@ -4,6 +4,8 @@
 
 拓扑的中心。图上每一条连线都经过 HedgeHub 运行环境，它读写下方的存储层。
 
+<img src="../../../images/zh/topology/section-runtime-storage.png" alt="运行环境与存储" width="100%">
+
 拓扑在这一部分展示的内容都已完成。
 
 ## 运行环境

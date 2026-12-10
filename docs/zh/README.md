@@ -36,7 +36,7 @@
 
 <sub>点击图片查看包含量化引擎一栏的完整拓扑。可缩放的交互版本是 [docs/hedgehub-system-map.zh.html](../hedgehub-system-map.zh.html)（下载后用浏览器打开）。</sub>
 
-拓扑的每个部分都有单独的页面，包含拓扑局部截图、讲解和产品截图。
+下面把拓扑的每个部分单独展示，并按页面宽度重新排版；每个部分另有单独的页面，包含讲解和产品截图。每张图右上角的小地图标出这一部分在完整拓扑中的位置。点击图片可查看原图。
 
 | # | 部分 | 内容 | 状态 |
 |---|---|---|---|
@@ -46,6 +46,54 @@
 | 4 | [计算逻辑](topology/04-logic/README.md) | Builder 评分、备兑收益评分、扫描器智能层、IV 排名、对冲策略清单、分布图、定价 | 已完成。两种对冲策略尚在计划中：[后续安排](topology/04-logic/ROADMAP.md) |
 | 5 | [输出](topology/05-outputs/README.md) | Main、Flex、Legacy 三套界面，模拟交易，管理后台，MCP 与 API，希腊字母对应表 | 已完成 |
 | 6 | [量化引擎](topology/06-quant-engine/README.md) | 波动率与夏普比率、beta、协方差、偏度与峰度、熵、概率校准、文本相似度、回测实践 | 波动率与夏普比率已完成，其余七项尚在计划中：[后续安排](topology/06-quant-engine/ROADMAP.md) |
+
+### 数据源
+
+六组外部数据：行情、预测市场、策略与日历、宏观、社交数据和人工输入。 [详细讲解 →](topology/01-data-sources/README.md)
+
+<img src="../images/zh/topology/section-data-sources.png" alt="数据源" width="100%">
+
+### AI 研究 · 每日研究台
+
+四个 AI 平台各负责一条研究线，通过 MCP 服务把市场话题写回系统。 [详细讲解 →](topology/02-ai-research/README.md)
+
+<img src="../images/zh/topology/section-ai-daily-desk.png" alt="AI 研究 · 每日研究台" width="100%">
+
+### AI 研究 · TradingAgents
+
+12 个角色、5 个阶段，从证据收集到最终评级。 [详细讲解 →](topology/02-ai-research/README.md#tradingagents)
+
+<img src="../images/zh/topology/section-tradingagents.png" alt="AI 研究 · TradingAgents" width="100%">
+
+### 运行环境与存储
+
+Docker Compose 服务和后台任务，以及它们读写的数据库和文件。 [详细讲解 →](topology/03-runtime-storage/README.md)
+
+<img src="../images/zh/topology/section-runtime-storage.png" alt="运行环境与存储" width="100%">
+
+### 计算逻辑
+
+原始数据如何变成排好序的对冲候选：评分、波动率、对冲策略、分布图和定价。 [详细讲解 →](topology/04-logic/README.md)
+
+<img src="../images/zh/topology/section-logic.png" alt="计算逻辑" width="100%">
+
+### 输出
+
+三套界面、模拟交易、管理后台，以及 MCP 与 API 接口。 [详细讲解 →](topology/05-outputs/README.md)
+
+<img src="../images/zh/topology/section-outputs.png" alt="输出" width="100%">
+
+### 希腊字母
+
+每个希腊字母衡量什么，HedgeHub 在哪里用到它。 [详细讲解 →](topology/05-outputs/README.md#希腊字母对应表)
+
+<img src="../images/zh/topology/section-greeks.png" alt="希腊字母" width="100%">
+
+### 量化引擎
+
+八项风险指标。波动率与夏普比率已完成；其余七项尚在计划中，示例面板里是示意数字。 [详细讲解 →](topology/06-quant-engine/README.md)
+
+<img src="../images/zh/topology/section-quant-engine.png" alt="量化引擎" width="100%">
 
 ## 产品一览
 

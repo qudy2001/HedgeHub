@@ -4,6 +4,8 @@
 
 The left column of the topology. Everything HedgeHub knows about the outside world enters here. Six groups of sources feed the runtime, each over its own labelled arrow on the map.
 
+<img src="../../images/en/topology/section-data-sources.png" alt="Data sources" width="100%">
+
 | Source group | What arrives | Status |
 |---|---|---|
 | [Market data](#market-data) | Quotes, option chains, price bars, IV history, capital flow | Built |

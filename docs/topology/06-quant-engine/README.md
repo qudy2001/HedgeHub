@@ -6,7 +6,7 @@ The band along the bottom of the topology. Eight measures, each answering one qu
 
 > **Read this first.** The topology shows this band as the finished design. Today only **Volatility and Sharpe ratio** is in the code. The other seven cards are planned, and the numbers in their example panels are sample numbers, not output from the product. The work for each is described in the [roadmap](ROADMAP.md).
 
-<img src="../../images/en/topology/quant-engine.png" alt="Topology band: the eight quant engine cards" width="100%">
+<img src="../../images/en/topology/section-quant-engine.png" alt="Topology band: the eight quant engine cards" width="100%">
 
 | # | Measure | Question it answers | Status |
 |---|---|---|---|

@@ -44,7 +44,7 @@ In the product, the topics appear at the top of the AI catalyst tracker, heavies
 
 ## TradingAgents
 
-<img src="../../images/en/topology/tradingagents.png" alt="Topology card: TradingAgents workflow with 12 roles in 5 stages" width="100%">
+<img src="../../images/en/topology/section-tradingagents.png" alt="Topology card: TradingAgents workflow with 12 roles in 5 stages" width="100%">
 
 A multi-agent equity research workflow with 12 roles in 5 stages. It follows the division of work in institutional research: evidence gathering, bull and bear debate, trade plan, risk review, final rating.
 

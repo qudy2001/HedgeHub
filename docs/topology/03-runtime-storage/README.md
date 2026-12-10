@@ -4,6 +4,8 @@
 
 The centre of the topology. Every arrow on the map passes through the HedgeHub runtime, which reads and writes the storage layer below it.
 
+<img src="../../images/en/topology/section-runtime-storage.png" alt="Runtime and storage" width="100%">
+
 Everything shown in this section of the topology is built.
 
 ## Runtime
