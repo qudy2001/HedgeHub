@@ -1,21 +1,12 @@
-import crypto from "node:crypto";
 import http from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { createTokenMatcher, parseAccessTokens } from "./accessTokens.js";
 import { createServer } from "./server.js";
 
 const PORT = Number(process.env.MCP_HTTP_PORT ?? 8790);
 const HOST = process.env.MCP_HTTP_HOST ?? "127.0.0.1";
-const TOKEN = String(process.env.MCP_ACCESS_TOKEN ?? "").trim();
-
-if (TOKEN.length < 24) {
-  throw new Error("MCP_ACCESS_TOKEN is required and must be at least 24 characters (try: openssl rand -hex 24)");
-}
-
-const tokenBuf = Buffer.from(TOKEN);
-function tokenMatches(candidate) {
-  const buf = Buffer.from(String(candidate ?? ""));
-  return buf.length === tokenBuf.length && crypto.timingSafeEqual(buf, tokenBuf);
-}
+// One token, or several separated by commas (one per AI platform).
+const tokenMatches = createTokenMatcher(parseAccessTokens(process.env.MCP_ACCESS_TOKEN));
 
 // Connector UIs differ: some only take a URL, some take a bearer token.
 // Accept either /mcp/<token> or "Authorization: Bearer <token>" on /mcp.
