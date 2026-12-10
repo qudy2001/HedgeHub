@@ -131,6 +131,27 @@ volume × last price × multiplier ≥ $100K
 
 <img src="../../images/product/main-distributions.png" alt="Open interest and volume distribution panels with the stock volume layer and capital flow lanes, on live data" width="100%">
 
+**Left: open interest distribution.** Each bar is one strike range.
+
+| Colour | Meaning |
+|---|---|
+| 🟩 Green, above the zero line | Call open interest |
+| 🟥 Red, below the zero line | Put open interest |
+| 🟪 Purple dots and segments | Unusual volume: far more trading than normal in that contract, usually a sign of institutions or whales. It does not say whether they were buying or selling |
+
+**Right: volume distribution.** The same strike ranges, showing the session's traded volume.
+
+| Colour | Meaning |
+|---|---|
+| 🟩 Green, above the zero line | Call volume |
+| 🟥 Red, below the zero line | Put volume |
+| 🟪 Purple dots and segments | Unusual volume, as on the left |
+| Pale violet bars (right-hand scale) | Stock volume: how many shares changed hands around that price |
+| 🟦 Blue, in the two lanes underneath | Net capital inflow |
+| 🟧 Orange, in the two lanes underneath | Net capital outflow |
+
+The upper lane is net capital flow for all order sizes; the lower lane is large orders only, bought minus sold.
+
 ## Pricing maths
 
 <img src="../../images/en/topology/logic-pricing.png" alt="Topology card: Black-Scholes pricing, Greeks, scenario P&L and expected value" width="780">

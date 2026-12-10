@@ -115,6 +115,27 @@ Pick a candidate and see its modelled profit and loss across price and date, nex
 
 <img src="docs/images/product/main-distributions.png" alt="Open interest and volume distribution by strike range with unusual-volume marks, the stock volume layer and net capital flow lanes" width="100%">
 
+**Left: open interest distribution.** Each bar is one strike range.
+
+| Colour | Meaning |
+|---|---|
+| 🟩 Green, above the zero line | Call open interest |
+| 🟥 Red, below the zero line | Put open interest |
+| 🟪 Purple dots and segments | Unusual volume: far more trading than normal in that contract, usually a sign of institutions or whales. It does not say whether they were buying or selling |
+
+**Right: volume distribution.** The same strike ranges, showing the session's traded volume.
+
+| Colour | Meaning |
+|---|---|
+| 🟩 Green, above the zero line | Call volume |
+| 🟥 Red, below the zero line | Put volume |
+| 🟪 Purple dots and segments | Unusual volume, as on the left |
+| Pale violet bars (right-hand scale) | Stock volume: how many shares changed hands around that price |
+| 🟦 Blue, in the two lanes underneath | Net capital inflow |
+| 🟧 Orange, in the two lanes underneath | Net capital outflow |
+
+The upper lane is net capital flow for all order sizes; the lower lane is large orders only, bought minus sold.
+
 ### AI catalyst tracker
 
 Market topics written by the AI desk, plus tracked catalysts sorted into bullish, neutral and bearish. Each tracked item adds or removes points from the score only after it is reviewed.
