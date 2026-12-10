@@ -11,7 +11,7 @@ The left column of the topology. Everything HedgeHub knows about the outside wor
 | [Market data](#market-data) | Quotes, option chains, price bars, IV history, capital flow | Built |
 | [Prediction markets](#prediction-markets) | Polymarket event odds | Built |
 | [Strategies and calendars](#strategies-and-calendars) | TradingView strategy finder, economic and earnings calendars | Built |
-| [Macro](#macro) | Global M2 money supply | Built for US, Euro area, Japan, China. Four regions are estimates: [roadmap](ROADMAP.md) |
+| [Macro](#macro) | Global M2 money supply | Built for US, Euro area, Japan, China, UK, India and part of Other Asia. Rest of World is an estimate: [roadmap](ROADMAP.md) |
 | [Social](#social) | X and Reddit discussion | Built, off by default |
 | [Manual](#manual-input) | Watchlist, catalysts, evidence review | Built |
 
@@ -58,9 +58,12 @@ Global M2 is rebuilt from official sources and converted to US dollars:
 | Euro area | ECB BSI via DBnomics | EUR millions × USD/EUR |
 | Japan | Bank of Japan | ¥100M ÷ JPY/USD |
 | China | PBoC via NBS | ¥100M ÷ CNY/USD |
+| UK | Bank of England `LPMVWYH` (M2 on the euro-area definition) | GBP millions × USD/GBP |
+| India | IMF broad money, compiled from Reserve Bank of India returns | INR ÷ INR/USD |
+| Other Asia | Hong Kong (HKMA M2), Taiwan (CBC M2), Thailand and Malaysia (IMF broad money) | Each converted at its own FX, summed over months all four have reported |
 | FX | FRED daily H.10 | |
 
-Sources are checked hourly and refreshed daily. The UK, India, Other Asia and Rest of World are still estimates. See the [roadmap](ROADMAP.md).
+Sources are checked hourly and refreshed daily. The UK publishes M4 and India M3 as their headline measures; the series above are the closest official figures to M2. Other Asia does not include Korea, Singapore or Indonesia. Rest of World is an estimate and is marked `est.` on the heatmap, as is any tile whose source cannot be reached. See the [roadmap](ROADMAP.md).
 
 ## Social
 

@@ -4,20 +4,25 @@
 
 What the topology shows for this section that is not finished. Nothing here has a committed date.
 
-## 1. Real M2 for the remaining four regions
+## 1. Finish the M2 regions
 
-**Today.** The global M2 heatmap uses official figures for the US, Euro area, Japan and China. The UK, India, Other Asia and Rest of World are estimates.
+**Today.** The global M2 heatmap uses official figures for the US, Euro area, Japan, China, the UK and India. Other Asia is the sum of Hong Kong, Taiwan, Thailand and Malaysia. Rest of World is an estimate and is marked `est.` on the heatmap.
+
+**Decisions already made.**
+
+- UK: the Bank of England publishes its own estimate of M2 on the euro-area definition, so the tile uses that instead of M4.
+- India: the tile uses the IMF's broad money figure, compiled from Reserve Bank of India returns. It is the closest official series to M3 that can be read without a login.
+- Different release dates: a regional total only covers months that every member has reported.
 
 **Planned work.**
 
-| Region | Candidate source | Open question |
+| Region | What is missing | Open question |
 |---|---|---|
-| UK | Bank of England monetary statistics | The UK publishes M4, not M2. Decide whether to show M4 or a derived M2 equivalent. |
-| India | Reserve Bank of India | India's headline measure is M3. Same decision as the UK. |
-| Other Asia | National central banks through DBnomics | Which countries make up the group, and how to handle different release dates. |
-| Rest of World | To be decided | May stay an estimate, labelled as one. |
+| Other Asia | Korea, Singapore and Indonesia | Korea's IMF series stops in October 2025, Singapore is not in the IMF set, and FRED has no rupiah rate. The Bank of Korea and MAS interfaces need a registered key. |
+| Rest of World | A measured figure | Could be built from IMF broad money for the larger remaining economies. It would still be a partial sum, so it may stay an estimate. |
+| China | History beyond 13 months | The mirror used for PBoC data keeps a rolling year, so 2-year and 5-year changes show n/a. |
 
-**Done when.** Each region either shows an official figure with its source and date, or is clearly labelled as an estimate on the heatmap itself.
+**Done when.** Other Asia covers the three missing economies, and Rest of World either shows a measured figure with its coverage stated or stays marked as an estimate.
 
 ## 2. Social feeds
 

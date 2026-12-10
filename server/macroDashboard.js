@@ -439,6 +439,7 @@ function buildM2Tile(tile) {
     valueUsd: Math.round(live.valueUsd),
     changePct: monthSeries ? round((changeUsd / monthSeries[0]) * 100) : null,
     changeUsd: round(changeUsd),
+    ...(live.detail ? { detail: live.detail } : {}),
     quality: "live",
     source: live.source,
     dataAsOf: live.asOf,
@@ -538,7 +539,7 @@ export function buildMacroDashboardPayload() {
       "Tile sparklines are normalized lookback proxies anchored to the current USD value for each pool.",
       "Stocks and crypto use market-cap style estimates; ETFs use AUM; bonds, FX, commodities, money, and balance sheets use outstanding-value or reserve proxies.",
       "Most tiles use curated baseline estimates inside the app, with the live watchlist and strategy data acting as the real-time overlay.",
-      "M2 tiles for the US, Euro Area, Japan and China use official central-bank series converted to USD at each month's FX; UK, India, Other Asia and Rest of World M2 are static estimates with no measured change.",
+      "M2 tiles use official series converted to USD at each month's FX: central banks for the US, Euro Area, Japan, China, UK, Hong Kong and Taiwan, and IMF broad money for India, Thailand and Malaysia. Other Asia is Hong Kong, Taiwan, Thailand and Malaysia only. Rest of World M2 is a static estimate, marked est., with no measured change; any tile whose source is unreachable is marked the same way.",
       "The gross total intentionally includes overlap across money, debt, and asset pools so you can compare scale, not calculate net wealth."
     ]
   };

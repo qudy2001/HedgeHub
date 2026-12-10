@@ -4,13 +4,21 @@
 //   Euro   ECB BSI M2 outstanding via DBnomics, monthly, EUR millions
 //   Japan  Bank of Japan time-series API (MD02 M2 average), monthly, 100 million yen
 //   China  PBoC M2 via NBS on DBnomics, monthly, 100 million yuan (the mirror keeps ~13 months)
-// FX is FRED daily H.10 (DEXUSEU, DEXJPUS, DEXCHUS).
+//   UK     Bank of England LPMVWYH, the UK estimate of the euro-area M2 definition, monthly, GBP millions
+//          (the UK's own headline measure is M4; this series is the one comparable with the Euro tile)
+//   India  IMF depository corporations survey broad money (compiled from RBI returns), monthly, rupees.
+//          India's headline measure is M3; the IMF figure is the same idea on the IMF's standard definition.
+//   Other Asia  Hong Kong (HKMA M2), Taiwan (CBC M2, daily average), Thailand and Malaysia (IMF broad money),
+//          summed over the months all four have reported. Korea, Singapore and Indonesia are not included:
+//          no keyless official feed is current for them.
+// Rest of World has no measurable source and stays a labelled estimate.
+// FX is FRED daily H.10 (DEXUSEU, DEXJPUS, DEXCHUS, DEXUSUK, DEXINUS, DEXHKUS, DEXTAUS, DEXTHUS, DEXMAUS).
 
 const FETCH_TIMEOUT_MS = 30000;
 const HISTORY_START = "2020-09-01";
 
-async function getText(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+async function getText(url, headers) {
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 
   if (!response.ok) {
     throw new Error(`${url} responded ${response.status}`);
@@ -83,6 +91,138 @@ async function fetchBojM2() {
   })).filter((row) => Number.isFinite(row.value));
 }
 
+const MONTH_NUMBERS = { Jan: "01", Feb: "02", Mar: "03", Apr: "04", May: "05", Jun: "06", Jul: "07", Aug: "08", Sep: "09", Oct: "10", Nov: "11", Dec: "12" };
+
+// Bank of England database CSV: "DATE,CODE" then rows like "31 Oct 2026,3253656".
+export function parseBoeCsv(text) {
+  return text
+    .trim()
+    .split(/\r?\n/)
+    .slice(1)
+    .map((line) => {
+      const [date, raw] = line.split(",");
+      const [, month, year] = (date ?? "").trim().split(" ");
+      return { ym: `${year}-${MONTH_NUMBERS[month]}`, value: Number(raw) };
+    })
+    .filter((row) => /^\d{4}-\d{2}$/.test(row.ym) && Number.isFinite(row.value) && row.value > 0);
+}
+
+async function fetchBoeSeries(code) {
+  const text = await getText(
+    `https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp?csv.x=yes&Datefrom=01/Sep/2020&Dateto=now&SeriesCodes=${code}&CSVF=TN&UsingCodes=Y&VPD=Y&VFD=N`
+  );
+  const rows = parseBoeCsv(text);
+
+  if (!rows.length) {
+    throw new Error(`Bank of England series ${code} returned no rows`);
+  }
+
+  return rows;
+}
+
+// IMF SDMX CSV. Only the leading columns are read; they never contain commas.
+// Returns { [country]: [{ym, value}] } in national currency units, oldest first.
+export function parseImfCsv(text) {
+  const lines = text.trim().split(/\r?\n/);
+  const header = lines[0].split(",");
+  const column = (name) => header.indexOf(name);
+  const [country, period, value] = [column("COUNTRY"), column("TIME_PERIOD"), column("OBS_VALUE")];
+  const byCountry = {};
+
+  if (country < 0 || period < 0 || value < 0) {
+    return byCountry;
+  }
+
+  for (const line of lines.slice(1)) {
+    const cells = line.split(",");
+    const match = /^(\d{4})-M(\d{2})$/.exec(cells[period] ?? "");
+    const amount = Number(cells[value]);
+
+    if (match && cells[value] !== "" && Number.isFinite(amount)) {
+      (byCountry[cells[country]] ??= []).push({ ym: `${match[1]}-${match[2]}`, value: amount });
+    }
+  }
+
+  for (const rows of Object.values(byCountry)) {
+    rows.sort((a, b) => a.ym.localeCompare(b.ym));
+  }
+
+  return byCountry;
+}
+
+// Broad money liabilities from the IMF depository corporations survey, not seasonally adjusted.
+async function fetchImfBroadMoney(countries) {
+  const text = await getText(
+    `https://api.imf.org/external/sdmx/2.1/data/IMF.STA,MFS_DC/${countries.join("+")}.DCORP_L_BM.XDC.M?startPeriod=2020-09`,
+    { Accept: "application/vnd.sdmx.data+csv" }
+  );
+  const byCountry = parseImfCsv(text);
+
+  for (const code of countries) {
+    if (!byCountry[code]?.length) {
+      throw new Error(`IMF broad money for ${code} returned no rows`);
+    }
+  }
+
+  return byCountry;
+}
+
+async function fetchHkmaM2() {
+  const json = await getJson(
+    "https://api.hkma.gov.hk/public/market-data-and-statistics/monthly-statistical-bulletin/money/supply-adjusted?pagesize=100&sortby=end_of_month&sortorder=desc"
+  );
+  const records = json?.result?.records;
+
+  if (!Array.isArray(records) || !records.length) {
+    throw new Error("HKMA money supply response had no records");
+  }
+
+  return records
+    .map((record) => ({ ym: record.end_of_month, value: Number(record.m2_total) }))
+    .filter((row) => Number.isFinite(row.value) && row.value > 0)
+    .sort((a, b) => a.ym.localeCompare(b.ym));
+}
+
+// CBC px table: each row is [period, value, growth, value, growth, ...] in the order of structure.Table1.
+export function parseCbcM2(json) {
+  const columns = json?.data?.structure?.Table1 ?? [];
+  const index = columns.findIndex((item) => /[MＭ][2２]/.test(item?.data ?? ""));
+
+  if (index < 0) {
+    throw new Error("CBC money table has no M2 column");
+  }
+
+  return (json.data.dataSets ?? [])
+    .map((row) => ({ ym: String(row[0]).replace("M", "-"), value: Number(row[1 + index * 2]) }))
+    .filter((row) => /^\d{4}-\d{2}$/.test(row.ym) && row.ym >= "2020-09" && Number.isFinite(row.value) && row.value > 0);
+}
+
+async function fetchCbcM2() {
+  return parseCbcM2(await getJson("https://cpx.cbc.gov.tw/API/DataAPI/Get?FileName=EF15M01"));
+}
+
+// Adds member series month by month, keeping only months every member has reported,
+// so the total never mixes one economy's October with another's July.
+export function sumCommonMonths(memberSeries) {
+  const totals = new Map();
+
+  memberSeries.forEach((series) => {
+    series.forEach((point) => {
+      const entry = totals.get(point.ym) ?? { usd: 0, count: 0 };
+      entry.usd += point.usd;
+      entry.count += 1;
+      totals.set(point.ym, entry);
+    });
+  });
+
+  return [...totals.entries()]
+    .filter(([, entry]) => entry.count === memberSeries.length)
+    .map(([ym, entry]) => ({ ym, usd: entry.usd }))
+    .sort((a, b) => a.ym.localeCompare(b.ym));
+}
+
+const perUsd = (scale) => (local, localPerUsd) => (local * scale) / localPerUsd;
+
 // levels: [{ym, value}] in local currency; toUsd(localValue, rate) converts.
 // Each point uses the last FX print of its own month, so the headline value and
 // every period change are priced at the same date as the M2 observation.
@@ -100,12 +240,12 @@ function buildUsdMonthly(levels, fx, toUsd) {
   return points;
 }
 
-function finish(id, source, monthly) {
+function finish(id, source, monthly, detail) {
   if (monthly.length < 2) {
     throw new Error(`${id}: not enough observations`);
   }
 
-  return { id, source, asOf: monthly.at(-1).ym, valueUsd: monthly.at(-1).usd, monthly };
+  return { id, source, asOf: monthly.at(-1).ym, valueUsd: monthly.at(-1).usd, monthly, ...(detail ? { detail } : {}) };
 }
 
 const loaders = {
@@ -128,6 +268,47 @@ const loaders = {
   "m2-china": async () => {
     const [levels, fx] = await Promise.all([fetchDbnomicsSeries("NBS/M_A0D01/A0D0101"), fetchDailyFx("DEXCHUS")]);
     return finish("m2-china", "PBoC M2 via NBS, FX FRED", buildUsdMonthly(levels, fx, (hundredMillionCny, cnyPerUsd) => (hundredMillionCny * 1e8) / cnyPerUsd));
+  },
+  "m2-uk": async () => {
+    const [levels, fx] = await Promise.all([fetchBoeSeries("LPMVWYH"), fetchDailyFx("DEXUSUK")]);
+    return finish(
+      "m2-uk",
+      "Bank of England M2 (euro-area definition), FX FRED",
+      buildUsdMonthly(levels, fx, (gbpMillions, usdPerGbp) => gbpMillions * 1e6 * usdPerGbp),
+      "Bank of England estimate of M2 on the euro-area definition, in USD. The UK's own headline measure is M4."
+    );
+  },
+  "m2-india": async () => {
+    const [imf, fx] = await Promise.all([fetchImfBroadMoney(["IND"]), fetchDailyFx("DEXINUS")]);
+    return finish(
+      "m2-india",
+      "IMF broad money from RBI returns, FX FRED",
+      buildUsdMonthly(imf.IND, fx, perUsd(1)),
+      "IMF-standard broad money compiled from Reserve Bank of India returns, in USD. Closest to India's M3."
+    );
+  },
+  "m2-other-asia": async () => {
+    const [hk, tw, imf, hkd, twd, thb, myr] = await Promise.all([
+      fetchHkmaM2(),
+      fetchCbcM2(),
+      fetchImfBroadMoney(["THA", "MYS"]),
+      fetchDailyFx("DEXHKUS"),
+      fetchDailyFx("DEXTAUS"),
+      fetchDailyFx("DEXTHUS"),
+      fetchDailyFx("DEXMAUS")
+    ]);
+    const monthly = sumCommonMonths([
+      buildUsdMonthly(hk, hkd, perUsd(1e6)),
+      buildUsdMonthly(tw, twd, perUsd(1e6)),
+      buildUsdMonthly(imf.THA, thb, perUsd(1)),
+      buildUsdMonthly(imf.MYS, myr, perUsd(1))
+    ]);
+    return finish(
+      "m2-other-asia",
+      "HKMA, CBC Taiwan and IMF (Thailand, Malaysia), FX FRED",
+      monthly,
+      "Hong Kong, Taiwan, Thailand and Malaysia combined, in USD. Korea, Singapore and Indonesia are not included."
+    );
   }
 };
 

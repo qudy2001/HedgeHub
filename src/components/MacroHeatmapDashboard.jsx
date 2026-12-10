@@ -483,7 +483,7 @@ function HeatmapTile({ tile, layout, lookback, theme, onSelect }) {
             className={`macro-tile__change ${tile.changePct == null ? "" : tile.changePct >= 0 ? "positive" : "negative"}`}
             style={{ fontSize: typeScale.changeSize }}
           >
-            {formatPercent(tile.changePct)}
+            {tile.quality === "estimate" ? "est." : formatPercent(tile.changePct)}
           </span>
         ) : null}
       </div>
