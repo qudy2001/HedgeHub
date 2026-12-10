@@ -82,7 +82,7 @@ Legacy 没有演示模式，需要登录并接入实时数据。下面的截图�
 
 <img src="../../../images/zh/topology/section-greeks.png" alt="拓扑卡片：希腊字母对应表和公式" width="100%">
 
-| 希腊字母 | 回答的问题 | 在 HedgeHub 里 |
+| 希腊字母 | 衡量的内容 | 在 HedgeHub 里 |
 |---|---|---|
 | Δ Delta | 股价变动 1 美元，期权价格变动多少 | 决定对冲的数量：一张 delta 为 −0.40 的合约大约抵消 40 股。Delta Hedge 选项和情景盈亏都从它算起 |
 | Γ Gamma | delta 本身变化得有多快 | 情景盈亏的第二项，也是 Delta Hedge 扫描在跨式流动性之外关注的指标 |
