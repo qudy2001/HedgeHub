@@ -14,7 +14,7 @@
 
 <img src="../images/product/main-workspace.png" alt="HedgeHub Main 工作区：AI 追踪、AI 估值、关键价位和期权分布" width="100%">
 
-<sub>演示模式下的 Main 工作区。本仓库的产品截图用的是内置的示例数据；只有盈亏热力图以及未平仓量、成交量和资金流面板显示的是实时市场数据。产品界面目前只有英文，所以产品截图是英文的；拓扑截图分中英文两套。</sub>
+<sub>演示模式下的 Main 工作区。本仓库的产品截图用的是内置的示例数据；只有盈亏热力图、未平仓量、成交量和资金流面板，以及 Legacy 和管理后台页面显示的是实时数据。产品界面目前只有英文，所以产品截图是英文的；拓扑截图分中英文两套。</sub>
 
 </div>
 
@@ -40,7 +40,7 @@
 
 | # | 部分 | 内容 | 状态 |
 |---|---|---|---|
-| 1 | [数据源](topology/01-data-sources/README.md) | 老虎证券、Yahoo、Stooq、CoinGecko、Polymarket、TradingView、全球 M2、社交数据、人工输入 | 已完成。四个地区的 M2 仍是估算值：[后续安排](topology/01-data-sources/ROADMAP.md) |
+| 1 | [数据源](topology/01-data-sources/README.md) | 老虎证券、Yahoo、Stooq、CoinGecko、Polymarket、TradingView、全球 M2、社交数据、人工输入 | 已完成。世界其他地区的 M2 是估算值，亚洲其他地区只覆盖一部分：[后续安排](topology/01-data-sources/ROADMAP.md) |
 | 2 | [AI 研究](topology/02-ai-research/README.md) | 四个 AI 平台的每日研究台、MCP 服务、TradingAgents 12 角色流程 | 已完成 |
 | 3 | [运行环境与存储](topology/03-runtime-storage/README.md) | Docker Compose 服务、后台任务、PostgreSQL + TimescaleDB、SQLite 文件 | 已完成 |
 | 4 | [计算逻辑](topology/04-logic/README.md) | Builder 评分、备兑收益评分、扫描器智能层、IV 排名、对冲策略清单、分布图、定价 | 已完成。两种对冲策略尚在计划中：[后续安排](topology/04-logic/ROADMAP.md) |
@@ -164,6 +164,14 @@ docker compose up -d
 
 管理页面在 `/admin/*`。
 
+**Legacy：宏观热力图**
+
+<img src="../images/product/legacy-macro-heatmap.png" alt="Legacy 全球风险市场宏观热力图" width="100%">
+
+**管理后台：每日研究台状态**
+
+<img src="../images/product/admin-daily-desk-status.png" alt="管理后台每日研究台状态，四个 AI 平台的分工" width="100%">
+
 ## 文档
 
 以下技术文档目前只有英文。
@@ -184,7 +192,7 @@ docker compose up -d
 
 拓扑上有几处已经设计好但还没做完，每处都有一份后续安排：
 
-- [数据源后续安排](topology/01-data-sources/ROADMAP.md)：英国、印度、亚洲其他地区和世界其他地区的真实 M2 数据。
+- [数据源后续安排](topology/01-data-sources/ROADMAP.md)：把韩国、新加坡和印度尼西亚纳入亚洲其他地区的 M2，以及世界其他地区的实测数据。
 - [计算逻辑后续安排](topology/04-logic/ROADMAP.md)：Macro Breakout 和 Calendar Spread 两种对冲策略，以及定价模型的局限。
 - [量化引擎后续安排](topology/06-quant-engine/ROADMAP.md)：八项量化指标中的七项。
 

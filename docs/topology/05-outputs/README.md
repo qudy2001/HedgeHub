@@ -47,7 +47,13 @@ A monitored-stock rail with selectable tiles, the agent valuation panel and the 
 - Scanners: Covered Income, Delta Hedge, Vol Crush, TradingView Finder.
 - Entry research with six views and saved snapshots. See [entry-research.md](../../entry-research.md).
 
-Legacy has no demo mode, so it needs a signed-in session and live data.
+Legacy has no demo mode, so it needs a signed-in session and live data. The screenshots below are from a live session.
+
+<img src="../../images/product/legacy-macro-heatmap.png" alt="Legacy macro heatmap: Global Risk Markets, with stocks, bonds, commodities, forex and crypto sized by value" width="100%">
+
+<img src="../../images/product/legacy-money-supply.png" alt="Legacy macro heatmap: money supply and official reserves, with M2 and M1 by region and central bank balance sheets" width="100%">
+
+<img src="../../images/product/legacy-tradingview-finder.png" alt="Legacy TradingView Finder: scan filters, current market regime and ranked option strategies" width="100%">
 
 ## Paper trading
 
@@ -57,6 +63,14 @@ A scanner candidate can be promoted to a paper trade. The live portfolio streams
 
 - Analysis tasks with 12 schedule templates and the Daily desk status panel.
 - Catalysts calendar and user management.
+
+The Daily desk status panel shows what each AI platform last wrote in its lane and when:
+
+<img src="../../images/product/admin-daily-desk-status.png" alt="Admin Daily desk status: Gemini, Grok, Claude and ChatGPT lanes with their topics, weights and stances" width="100%">
+
+The schedule templates produce a prompt to paste into a scheduled task on each platform:
+
+<img src="../../images/product/admin-schedule-templates.png" alt="Admin AI schedule templates: template list, fields and the prompt to paste" width="100%">
 
 ## External interfaces
 

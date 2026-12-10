@@ -47,7 +47,13 @@ Main 支持手机和 iPad，可添加到主屏幕：
 - 扫描器：Covered Income、Delta Hedge、Vol Crush、TradingView Finder。
 - 入场研究，共六个视图，可保存快照。见 [entry-research.md](../../../entry-research.md)（英文）。
 
-Legacy 没有演示模式，需要登录并接入实时数据。
+Legacy 没有演示模式，需要登录并接入实时数据。下面的截图来自实时会话。
+
+<img src="../../../images/product/legacy-macro-heatmap.png" alt="Legacy 宏观热力图：全球风险市场，股票、债券、商品、外汇和加密货币按规模排布" width="100%">
+
+<img src="../../../images/product/legacy-money-supply.png" alt="Legacy 宏观热力图：货币供应与官方储备，含各地区 M2、M1 和央行资产负债表" width="100%">
+
+<img src="../../../images/product/legacy-tradingview-finder.png" alt="Legacy TradingView Finder：扫描筛选项、当前市场状态和排序后的期权策略" width="100%">
 
 ## 模拟交易
 
@@ -57,6 +63,14 @@ Legacy 没有演示模式，需要登录并接入实时数据。
 
 - 分析任务（12 个定时模板）和每日研究台状态面板。
 - 催化剂日历和用户管理。
+
+每日研究台状态面板显示每个 AI 平台在自己分工里最近写了什么、什么时候写的：
+
+<img src="../../../images/product/admin-daily-desk-status.png" alt="管理后台每日研究台状态：Gemini、Grok、Claude、ChatGPT 四条分工及各自的专题、权重和立场" width="100%">
+
+定时模板会生成一段提示词，粘贴到各平台的定时任务里即可：
+
+<img src="../../../images/product/admin-schedule-templates.png" alt="管理后台 AI 定时模板：模板列表、可填字段和待粘贴的提示词" width="100%">
 
 ## 对外接口
 

@@ -14,7 +14,7 @@
 
 <img src="docs/images/product/main-workspace.png" alt="HedgeHub Main workspace showing AI tracking, agent valuation, key levels and option distributions" width="100%">
 
-<sub>Main workspace in demo mode. Product screenshots in this repository use the built-in sample data, except the payoff heatmap and the open interest, volume and capital flow panels, which show live market data.</sub>
+<sub>Main workspace in demo mode. Product screenshots in this repository use the built-in sample data, except the payoff heatmap, the open interest, volume and capital flow panels, and the Legacy and Admin pages, which show live data.</sub>
 
 </div>
 
@@ -40,7 +40,7 @@ Each part of the map is shown on its own below, re-arranged to fit the page, and
 
 | # | Section | What it covers | Status |
 |---|---|---|---|
-| 1 | [Data sources](docs/topology/01-data-sources/README.md) | Tiger, Yahoo, Stooq, CoinGecko, Polymarket, TradingView, global M2, social feeds, manual input | Built. Four M2 regions are still estimates: [roadmap](docs/topology/01-data-sources/ROADMAP.md) |
+| 1 | [Data sources](docs/topology/01-data-sources/README.md) | Tiger, Yahoo, Stooq, CoinGecko, Polymarket, TradingView, global M2, social feeds, manual input | Built. Rest of World M2 is an estimate and Other Asia is partial: [roadmap](docs/topology/01-data-sources/ROADMAP.md) |
 | 2 | [AI research](docs/topology/02-ai-research/README.md) | Daily desk on four AI platforms, MCP server, TradingAgents 12-role workflow | Built |
 | 3 | [Runtime and storage](docs/topology/03-runtime-storage/README.md) | Docker Compose services, background jobs, PostgreSQL + TimescaleDB, SQLite files | Built |
 | 4 | [Logic](docs/topology/04-logic/README.md) | Builder score, covered-income score, scanner intelligence, IV rank, hedge choices, distributions, pricing | Built. Two hedge choices are planned: [roadmap](docs/topology/04-logic/ROADMAP.md) |
@@ -164,6 +164,14 @@ Switch with the **Main | Flex | Legacy** control at the top right. All three are
 
 Admin pages are at `/admin/*`.
 
+**Legacy: macro heatmap**
+
+<img src="docs/images/product/legacy-macro-heatmap.png" alt="Legacy macro heatmap of global risk markets" width="100%">
+
+**Admin: Daily desk status**
+
+<img src="docs/images/product/admin-daily-desk-status.png" alt="Admin Daily desk status with the four AI platform lanes" width="100%">
+
 ## Documentation
 
 | Topic | Document |
@@ -182,7 +190,7 @@ Admin pages are at `/admin/*`.
 
 The topology shows a few things that are designed but not finished. Each has a roadmap page:
 
-- [Data sources roadmap](docs/topology/01-data-sources/ROADMAP.md): real M2 figures for the UK, India, Other Asia and Rest of World.
+- [Data sources roadmap](docs/topology/01-data-sources/ROADMAP.md): Korea, Singapore and Indonesia in the Other Asia M2 figure, and a measured Rest of World.
 - [Logic roadmap](docs/topology/04-logic/ROADMAP.md): the Macro Breakout and Calendar Spread hedge choices, and pricing limits.
 - [Quant engine roadmap](docs/topology/06-quant-engine/ROADMAP.md): seven of the eight quant measures.
 
