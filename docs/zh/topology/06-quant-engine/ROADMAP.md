@@ -31,9 +31,9 @@ $$\sigma=\sqrt{\frac{252}{n-1}\sum_{i=1}^{n}(r_i-\bar r)^2},\qquad r_i=\ln\frac{
 
 ## 1. 市场 beta 与特异收益
 
-$$r_i=\beta_i f_m+s_i,\qquad \beta_i=\frac{\operatorname{Cov}(r_i,r_m)}{\operatorname{Var}(r_m)}$$
+$$r_i=\beta_i f_m+s_i,\qquad \beta_i=\frac{\mathrm{Cov}(r_i,r_m)}{\mathrm{Var}(r_m)}$$
 
-$$\operatorname{Var}(r_i)=\beta_i^2\operatorname{Var}(f_m)+\operatorname{Var}(s_i)$$
+$$\mathrm{Var}(r_i)=\beta_i^2\mathrm{Var}(f_m)+\mathrm{Var}(s_i)$$
 
 - **现状。** 扫描器直接采用数据源给的 `beta1y`，没有自己算，也没有把风险拆成市场部分和特异部分。
 - **做法。** 用已存的日线对 SPY 做时间序列回归，得到 beta、市场方差占比（即 R²）和特异波动率。
@@ -43,7 +43,7 @@ $$\operatorname{Var}(r_i)=\beta_i^2\operatorname{Var}(f_m)+\operatorname{Var}(s_
 
 ## 2. 协方差矩阵与组合方差
 
-$$\operatorname{Var}(r_p)=\mathbf{x}^{T}\left(\mathbf{B}\mathbf{F}\mathbf{B}^{T}+\mathbf{S}\right)\mathbf{x}$$
+$$\mathrm{Var}(r_p)=\mathbf{x}^{T}\left(\mathbf{B}\mathbf{F}\mathbf{B}^{T}+\mathbf{S}\right)\mathbf{x}$$
 
 x 为持仓权重，B 为 beta，F 为因子方差，S 为特异方差的对角矩阵。
 

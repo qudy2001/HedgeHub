@@ -31,9 +31,9 @@ $$\sigma=\sqrt{\frac{252}{n-1}\sum_{i=1}^{n}(r_i-\bar r)^2},\qquad r_i=\ln\frac{
 
 ## 1. Market beta and specific return
 
-$$r_i=\beta_i f_m+s_i,\qquad \beta_i=\frac{\operatorname{Cov}(r_i,r_m)}{\operatorname{Var}(r_m)}$$
+$$r_i=\beta_i f_m+s_i,\qquad \beta_i=\frac{\mathrm{Cov}(r_i,r_m)}{\mathrm{Var}(r_m)}$$
 
-$$\operatorname{Var}(r_i)=\beta_i^2\operatorname{Var}(f_m)+\operatorname{Var}(s_i)$$
+$$\mathrm{Var}(r_i)=\beta_i^2\mathrm{Var}(f_m)+\mathrm{Var}(s_i)$$
 
 - **Today.** Scanners take `beta1y` straight from the data provider. Nothing is computed in-house and risk is not split into market and specific parts.
 - **Work.** Regress stored daily returns on SPY to get beta, the market share of variance (R²) and specific volatility.
@@ -43,7 +43,7 @@ $$\operatorname{Var}(r_i)=\beta_i^2\operatorname{Var}(f_m)+\operatorname{Var}(s_
 
 ## 2. Covariance matrix and portfolio variance
 
-$$\operatorname{Var}(r_p)=\mathbf{x}^{T}\left(\mathbf{B}\mathbf{F}\mathbf{B}^{T}+\mathbf{S}\right)\mathbf{x}$$
+$$\mathrm{Var}(r_p)=\mathbf{x}^{T}\left(\mathbf{B}\mathbf{F}\mathbf{B}^{T}+\mathbf{S}\right)\mathbf{x}$$
 
 x is position weights, B betas, F factor variance, S the diagonal matrix of specific variances.
 
