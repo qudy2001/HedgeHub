@@ -12,6 +12,8 @@ import { normalizeTopicSymbols } from "./marketTopics.js";
 export const HEDGEHUB_MCP_TOOLS = [
   "list_market_topics",
   "upsert_market_topic",
+  "submit_topic_analysis",
+  "list_topic_analysis",
   "get_next_analysis_task",
   "complete_analysis_task"
 ];
@@ -21,6 +23,11 @@ export const TEMPLATE_GROUPS = [
     id: "desk",
     label: "Daily desk",
     blurb: "Using several AI platforms? One daily task each, every platform in its own lane, with topics followed from new to resolved."
+  },
+  {
+    id: "radar",
+    label: "Topic radar",
+    blurb: "The deep run behind the Topic Radar panel: a structured analysis snapshot per topic, for social media or news."
   },
   { id: "core", label: "Core", blurb: "Start here: work through HedgeHub's task queue and sweep your topics once a week." },
   { id: "market", label: "Market-wide", blurb: "Macro, rates, indices and the calendar." },
@@ -788,8 +795,115 @@ const DESK_TEMPLATES = [
   })
 ];
 
+// ---- topic radar -----------------------------------------------------------------------------------------------
+// One template, two readings: social media (written for Grok in Expert mode, the only platform with first-hand X data)
+// or news (any platform with web search). It does not keep topics alive - the daily runs do that - it files a
+// structured snapshot per topic through submit_topic_analysis, and the Topic Radar panel is drawn from the series.
+const RADAR_FOCUS = {
+  social: {
+    label: "SOCIAL MEDIA (X)",
+    scope: "every topic in category social",
+    sources:
+      "X is your primary source: X search, trending topics, cashtags, high-reach accounts, Spaces and Articles. Use web search only to check the facts behind a claim.",
+    attention: "how much of the equity conversation on X this topic holds now",
+    risk: "coordinated or bot-like posting, paid or undisclosed promotion, pump patterns in illiquid names, unsourced screenshots",
+    voices: "the accounts driving it, by handle",
+    newTitle: '"Social: <theme>", category social, symbols = the tickers involved'
+  },
+  news: {
+    label: "NEWS",
+    scope: 'every topic titled "News:" or "Event:", then the highest-weight topics in category general, commodity, forex and ticker',
+    sources:
+      "Use web search and open the primary pages: filings, regulators, company statements, exchanges, official data and reputable newswires. Take dates from the page itself, not from a search snippet.",
+    attention: "how much of the market news flow this topic holds now",
+    risk: "a single unnamed source, recycled or promotional coverage, a headline the article body does not support",
+    voices: "the outlets and reporters driving it",
+    newTitle: '"News: <subject>", category general (or category ticker with symbols when it is about specific stocks)'
+  }
+};
+
+const RADAR_TEMPLATE = {
+  id: "topic-radar",
+  group: "radar",
+  title: "Topic radar: deep analysis snapshots",
+  summary:
+    "The detailed read behind the Topic Radar panel. Researches each social or news topic in depth and files a structured snapshot: attention, sentiment, evidence, key voices, links to other topics and the outlook.",
+  needsWeb: true,
+  queueable: false,
+  schedule: () => at("07:15", WEEKDAYS, "after the daily social and news runs, before the US open"),
+  tips: [
+    "Written for Grok in Expert mode with Focus on social media. For news topics set Focus to News and run it on any platform with web search.",
+    "It adds detail to the topics your other tasks keep; it only creates a topic for a theme nothing covers yet.",
+    "Refresh the HedgeHub connector's tools on the platform first: this prompt needs submit_topic_analysis and list_topic_analysis.",
+    "Run it by hand once and read the report before you schedule it: whether a scheduled run may call a custom connector differs by platform."
+  ],
+  variables: [
+    pick("focus", "Focus", "social", [
+      ["social", "Social media (X)"],
+      ["news", "News"]
+    ]),
+    pick("platform", "AI platform", "grok", [
+      ["grok", "Grok"],
+      ["chatgpt", "ChatGPT"],
+      ["claude", "Claude"],
+      ["gemini", "Gemini"],
+      ["other", "Other"]
+    ], { help: "Recorded on every snapshot, so the panel can say who filed it." }),
+    tickers("tickers", "Always include these tickers", "TSLA, NVDA", 10, { optional: true, help: "Topics covering them are analysed on every run." }),
+    num("maxTopics", "Topics analysed per run", 6, 1, 12),
+    num("maxNew", "New topics per run", 2, 1, 3),
+    pick("linkedTopics", "Linked themes HedgeHub does not have yet", "mark", [
+      ["mark", "Show as grey nodes only"],
+      ["research", "Create and analyse them"]
+    ], { help: "A link may point at a theme with no topic yet. Creating them counts toward the new topics per run." })
+  ],
+  cap: (v) => v.maxNew,
+  body: (v) => {
+    const f = RADAR_FOCUS[v.focus];
+    return [
+      `TOPIC RADAR - DEEP ANALYSIS - ${f.label}`,
+      "This is the deep run behind my Topic Radar panel. For each topic in scope you research it in depth and file one structured snapshot with submit_topic_analysis. HedgeHub keeps every snapshot, so the series becomes the topic's history. A snapshot never changes a topic's weight, scores or summary. Besides the tools named above, this run uses two more from the same connector: submit_topic_analysis and list_topic_analysis.",
+      "",
+      "STEP 1: SCOPE",
+      `- From the list you loaded take ${f.scope}, highest weight first, at most ${v.maxTopics} topics.${
+        v.tickers.length ? ` Always include the topics covering ${joinList(v.tickers)}.` : ""
+      } Skip topics whose summary says resolved.`,
+      "- For each one call list_topic_analysis with its exact title: the newest snapshot is your last run (attention, net sentiment, stage, version). An empty list means this is its first snapshot.",
+      "",
+      `STEP 2: RESEARCH (${lookback})`,
+      `${f.sources} Separate what a primary source confirms from what is only claimed. Never invent a number, handle, quote, link or date: leave the field out instead.`,
+      "",
+      "STEP 3: FILE ONE SNAPSHOT PER TOPIC (submit_topic_analysis)",
+      `- title: the topic's exact title. platform "${v.platform}". sourceType "${v.focus}".`,
+      `- attention 0-100: ${f.attention} (0 silent, 50 a regular talking point, 80+ dominating). attentionBasis "observed" only if you counted posts or articles in this run, otherwise "estimated". Keep the scale consistent with your last snapshot.`,
+      "- netSentiment -100 to 100: the lean toward the stocks covered (positive = bullish), discounted for how reliable the voices are.",
+      `- manipulationRisk low, medium or high: ${f.risk}.`,
+      "- stage: new, developing, active, fading or resolved (standing for a permanent dashboard topic).",
+      '- outlook, your call for the next 5 trading days, direction only: attention "rising", "steady" or "fading"; sentiment "improving" (more bullish), "steady" or "worsening"; conviction low, medium or high; reason in one sentence. HedgeHub blends it with its own trend model, so do not stretch it.',
+      "- analysis (max 3000 characters): what is being said and by whom, what is confirmed, what changed since your last snapshot, and what would change the view.",
+      "- confirmed and unconfirmed: up to 6 each, as text, source, date (YYYY-MM-DD) and url. A viral post is evidence that people are talking, not that the claim is true.",
+      `- voices: up to 6, ${f.voices} - name, kind ("account" or "outlet"), url, note. Only ones you saw in this run.`,
+      "- events: up to 5 dated events (date, label) that moved the topic or are scheduled.",
+      '- relations: up to 6 links to another topic or to a ticker - target, targetType ("topic" or "ticker"), direction ("supports" or "opposes"), strength 1-100, reason in one sentence, sources. For a topic in the list use its exact title. A theme that is not in HedgeHub yet may be linked too: give it a short, specific name, and my panel shows it as a grey, unresearched node. Only links you can explain.',
+      "- Versions are yours to decide and name; HedgeHub only numbers them. On a topic's first snapshot send versionTitle (max 60 characters) naming the current thesis. After that, whenever you judge that the core claim has changed since your last snapshot - a rumour became a confirmed date, the event happened, the thesis flipped - send newVersion true with a new versionTitle and a versionReason saying what changed. Otherwise leave all three out and the current version continues.",
+      '- predecessors: when this topic grew out of others - title and relation ("merged" when that topic was folded into this one, "split" when this one was split off from it).',
+      "",
+      `STEP 4: NEW THEMES (at most ${v.maxNew})`,
+      `When your research shows a theme that nothing in the list covers and that is clearly moving, create it with upsert_market_topic following TOPIC RULES - title ${f.newTitle} - and file its first snapshot. Do not upsert topics that already exist: their summaries belong to my daily runs, and your detail goes in the snapshot. The re-save rule in TOPIC RULES does not apply to this run.`,
+      v.linkedTopics === "research"
+        ? "Themes you linked in relations that are not in HedgeHub yet come first: create each one and file its first snapshot, within the same limit."
+        : "Do not create a topic just because you linked to it.",
+      "",
+      "STEP 5: CHECK",
+      "Call list_topic_analysis again for each topic you filed and confirm the newest snapshot is today's; retry a missing one once. If submit_topic_analysis is rejected, read the message, fix that field and send it again once.",
+      'In the report add one line per snapshot: "title - attention, net sentiment, stage, version, outlook".'
+    ].join("\n");
+  }
+};
+
 export const AI_SCHEDULE_TEMPLATES = [
   ...DESK_TEMPLATES,
+  RADAR_TEMPLATE,
   {
     id: "queue-runner",
     group: "core",

@@ -12,6 +12,8 @@ server.registerTool(
   "list_market_topics",
   {
     title: "List market hot topics",
+    // Reads only. Without this hint a client files the tool under "write" and may ask for approval on every call.
+    annotations: { readOnlyHint: true },
     description:
       "List the market hot topics HedgeHub tracks, with weight, bullish/bearish rating, category, tickers, status and summary. " +
       "Every filter is optional; with none, all topics are returned, archived ones included. " +
@@ -116,6 +118,141 @@ server.registerTool(
   async ({ taskId, result }) => {
     const payload = await callHedgeHub("POST", `/api/gpt/analysis-tasks/${taskId}/complete`, { result });
     return { content: [{ type: "text", text: JSON.stringify(payload.results.task, null, 2) }] };
+  }
+);
+
+// ---- Topic analysis snapshots (Topic Radar) ----
+// The value lists and size limits repeat shared/topicSnapshots.js in the main app (this package is built on its own);
+// tests/mcpTopicAnalysis.test.js fails if the two drift apart.
+const evidenceItem = z.object({
+  text: z.string().min(1).max(300).describe("One fact or claim, in a sentence"),
+  source: z.string().max(120).optional().describe("Who said or published it"),
+  date: z.string().optional().describe("YYYY-MM-DD"),
+  url: z.string().max(500).optional().describe("Full http(s) link, only one you actually opened")
+});
+
+server.registerTool(
+  "submit_topic_analysis",
+  {
+    title: "File a structured analysis snapshot for a topic",
+    description:
+      "File one detailed, structured analysis of an existing market topic for HedgeHub's Topic Radar panel: attention, " +
+      "net sentiment, stage, outlook, evidence, key voices, dated events and links to other topics or tickers. " +
+      "HedgeHub keeps every snapshot, so the series is the topic's history. It does not change the topic's weight, " +
+      "scores or summary (use upsert_market_topic for those), and the topic must already exist. " +
+      "Leave a field out rather than guess: never invent numbers, handles, quotes, links or dates.",
+    inputSchema: {
+      title: z.string().min(1).describe("Exact title of an existing topic, as list_market_topics returns it"),
+      platform: z
+        .enum(["grok", "chatgpt", "claude", "gemini", "other"])
+        .optional()
+        .describe('Which AI is filing this. Default "other".'),
+      sourceType: z.enum(["social", "news"]).describe('"social" for a read of social media, "news" for a read of news coverage'),
+      attention: z
+        .number()
+        .int()
+        .min(0)
+        .max(100)
+        .describe("Attention index: how much of the conversation or coverage this topic holds now. 0 silent, 50 a regular talking point, 80+ dominating"),
+      attentionBasis: z
+        .enum(["observed", "estimated"])
+        .optional()
+        .describe('"observed" only if you counted posts or articles in this run, otherwise "estimated" (the default)'),
+      netSentiment: z
+        .number()
+        .int()
+        .min(-100)
+        .max(100)
+        .describe("Lean of the discussion toward the stocks covered: -100 fully bearish, 0 balanced, +100 fully bullish"),
+      manipulationRisk: z
+        .enum(["low", "medium", "high"])
+        .optional()
+        .describe('How likely the attention is engineered (coordinated or bot-like posting, paid promotion, single unnamed source). Default "low"'),
+      stage: z
+        .enum(["standing", "new", "developing", "active", "fading", "resolved"])
+        .describe("Where the topic is in its life cycle"),
+      analysis: z.string().min(1).max(4000).describe("The detailed read: what is being said and by whom, what is confirmed, what changed since your last snapshot, what would change the view"),
+      outlook: z
+        .object({
+          attention: z.enum(["rising", "steady", "fading"]),
+          sentiment: z.enum(["improving", "steady", "worsening"]).describe("improving = turning more bullish, worsening = more bearish"),
+          conviction: z.enum(["low", "medium", "high"]),
+          reason: z.string().min(1).max(300)
+        })
+        .optional()
+        .describe("Your call for the next 5 trading days. Direction only: HedgeHub works out the size itself"),
+      confirmed: z.array(evidenceItem).max(6).optional().describe("Facts backed by a primary source"),
+      unconfirmed: z.array(evidenceItem).max(6).optional().describe("Claims that are only talk so far"),
+      voices: z
+        .array(
+          z.object({
+            name: z.string().min(1).max(120).describe("Handle or outlet name, exactly as seen"),
+            kind: z.enum(["account", "outlet"]),
+            url: z.string().max(500).optional(),
+            note: z.string().max(300).optional().describe("What they said or why they matter")
+          })
+        )
+        .max(6)
+        .optional()
+        .describe("Accounts or outlets driving the topic. Only ones you saw in this run"),
+      events: z
+        .array(z.object({ date: z.string().describe("YYYY-MM-DD"), label: z.string().min(1).max(120) }))
+        .max(5)
+        .optional()
+        .describe("Dated events that moved the topic or are scheduled"),
+      relations: z
+        .array(
+          z.object({
+            target: z.string().min(1).max(240).describe("Exact title of another topic from list_market_topics, a short specific name for a theme HedgeHub does not hold yet (shown as an unresearched node), or a ticker"),
+            targetType: z.enum(["topic", "ticker"]),
+            direction: z.enum(["supports", "opposes"]).describe("supports = moves with or reinforces the target; opposes = works against it"),
+            strength: z.number().int().min(1).max(100),
+            reason: z.string().min(1).max(300).describe("One sentence on why they are linked"),
+            sources: z.array(z.string().min(1).max(300)).max(3).optional().describe("Headlines or posts behind the link, with source and date")
+          })
+        )
+        .max(8)
+        .optional()
+        .describe("Links to other topics or tickers. Only links you can explain in one sentence"),
+      newVersion: z
+        .boolean()
+        .optional()
+        .describe("true when, in your judgement, the topic's core claim has changed since your last snapshot (a rumour became a confirmed date, the event happened, the thesis flipped). Versions are yours to decide and name; HedgeHub only numbers them"),
+      versionTitle: z.string().max(60).optional().describe("Short name of the version: send it on a topic's first snapshot, and with newVersion (required there)"),
+      versionReason: z.string().max(300).optional().describe("What changed the core claim. Required with newVersion"),
+      predecessors: z
+        .array(z.object({ title: z.string().min(1).max(240), relation: z.enum(["merged", "split"]) }))
+        .max(5)
+        .optional()
+        .describe('Topics this one grew out of: "merged" = that topic was folded into this one, "split" = this one was split off from it')
+    }
+  },
+  async (input) => {
+    const body = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
+    const payload = await callHedgeHub("POST", "/api/gpt/market-topics/analysis", body);
+    return { content: [{ type: "text", text: JSON.stringify(payload.results.snapshot, null, 2) }] };
+  }
+);
+
+server.registerTool(
+  "list_topic_analysis",
+  {
+    title: "Read a topic's recent analysis snapshots",
+    annotations: { readOnlyHint: true },
+    description:
+      "Return the most recent analysis snapshots filed for one topic, newest first, each with attentionChange (attention " +
+      "minus the snapshot before it). Call it before analysing a topic: the latest snapshot is your last run, and its " +
+      "version tells you whether the core claim has changed since. An empty list means no snapshot has been filed yet.",
+    inputSchema: {
+      title: z.string().min(1).describe("Exact title of an existing topic"),
+      limit: z.number().int().min(1).max(30).optional().describe("How many snapshots to return. Default 3")
+    }
+  },
+  async ({ title, limit }) => {
+    const query = new URLSearchParams({ title });
+    if (limit !== undefined) query.set("limit", String(limit));
+    const payload = await callHedgeHub("GET", `/api/gpt/market-topics/analysis?${query.toString()}`);
+    return { content: [{ type: "text", text: JSON.stringify(payload.results.snapshots, null, 2) }] };
   }
 );
 

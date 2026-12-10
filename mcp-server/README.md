@@ -1,10 +1,12 @@
 # HedgeHub MCP server
 
-Tools: `list_market_topics`, `upsert_market_topic`, `get_next_analysis_task`, `complete_analysis_task`.
+Tools: `list_market_topics`, `upsert_market_topic`, `submit_topic_analysis`, `list_topic_analysis`, `get_next_analysis_task`, `complete_analysis_task`.
 
 `upsert_market_topic` takes an optional `category` (`general`, `commodity`, `forex`, `ticker`, `social`) and `symbols` (tickers, required for `ticker`). They decide where the topic appears in the Builder's AI suggestions: **General** (general, commodity, forex), **Ticker** (topics mentioning the selected stock), **Social**, or **Other tickers**. Omitted fields keep an existing topic's values; new topics default to `general`. After upgrading, refresh the connector's tools in ChatGPT (or reconnect in Claude) so the client sees the new parameters.
 
 `list_market_topics` takes optional filters: `status` (`active`, `archived` or `all`; default `all`, so existing prompts keep working), `category` and `symbol` (one ticker). A topic that goes 30 days without an update is archived and drops out of the suggestions, so the scheduled-task templates below ask for `status: "active"`. A client that has not refreshed the connector's tools still gets every topic.
+
+`submit_topic_analysis` files one structured analysis snapshot for an existing topic (matched by title, like an upsert): source type (`social` or `news`), attention index 0-100, net sentiment -100..100, manipulation risk, stage, an optional outlook (direction only), the detailed analysis text, confirmed and unconfirmed evidence, key voices, dated events, links to other topics or tickers, and predecessors. Every snapshot is kept in `market_topic_snapshots` (migration `013`), so the series is the topic's history for the Topic Radar panel. A snapshot never changes the topic's own weight, scores or summary, so it does not feed position scoring, and it does not reset the 30-day archive clock. Versions are the AI's call: it names version 1 on the first snapshot (`versionTitle`) and opens the next one whenever it judges the core claim has changed, by sending `newVersion: true` with a `versionTitle` and a `versionReason`; HedgeHub only numbers them. A link may name a topic HedgeHub holds (stored with its id) or a theme it does not hold yet (stored with `targetId: null`, to be drawn as a grey, unresearched node); a topic cannot link to itself. `list_topic_analysis` returns a topic's latest snapshots (default 3, up to 30), newest first, each with `attentionChange`. `list_market_topics` and `list_topic_analysis` are marked read-only (`readOnlyHint`), so a client lists them as read tools instead of write tools. Both snapshot tools need `DB_TYPE=postgres`. The "Topic radar" template in Admin -> Analysis tasks is the prompt that uses them. After upgrading, refresh the connector's tools on each AI platform so the two new tools appear.
 
 `complete_analysis_task` saves the write-up on the task. Admin -> Analysis tasks -> "Recent runs" lists the latest 50 tasks (pending, claimed and done) with their prompt, topic and an expandable result; admins can also read them from `GET /api/admin/analysis-tasks` (optional `limit`, up to 200). The list needs `DB_TYPE=postgres`; on SQLite it is empty.
 
@@ -56,6 +58,7 @@ URL: `https://mcp.yourdomain.com/mcp/<MCP_ACCESS_TOKEN>`
 Choose "No authentication" where asked; the token in the URL is the secret. Clients that can send headers may use `https://mcp.yourdomain.com/mcp` with `Authorization: Bearer <MCP_ACCESS_TOKEN>` instead.
 
 Notes:
+- `MCP_ACCESS_TOKEN` may hold several tokens separated by commas, for example one per AI platform; each gives the same access, and one can be replaced or removed without disconnecting the others. A new token also gives a platform a new connector URL, which helps when it keeps showing an old tool list.
 - The write tools (`upsert_market_topic`, `complete_analysis_task`) are reachable through this URL. Treat it like a password and rotate `MCP_ACCESS_TOKEN` if it leaks (`docker compose up -d mcp` picks up the new value).
 - If the tunnel can't connect (UDP 7844 blocked), set `CLOUDFLARED_PROTOCOL=http2`.
 - Running the HTTP server outside Docker: `npm run start:http` (127.0.0.1:8790).

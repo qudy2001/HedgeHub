@@ -9,6 +9,7 @@ import AiBilling from "./AiBilling.jsx";
 import { money, num, pct, pillTone } from "./format.js";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 const MacroHeatmapDashboard = lazy(() => import("../components/MacroHeatmapDashboard.jsx"));
+const TopicRadar = lazy(() => import("./TopicRadar.jsx"));
 import MonitoredStocksPanel from "../components/MonitoredStocksPanel.jsx";
 import MonitoredStocksTileGrid from "../components/MonitoredStocksTileGrid.jsx";
 import AuthScreen from "../components/AuthScreen.jsx";
@@ -252,6 +253,7 @@ function Icon({ name = "chart", size = 18 }) {
     menu: "M4 6h16M4 12h16M4 18h16",
     check: "M5 12l5 5L20 6",
     home: "M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5",
+    radar: "M12 3a9 9 0 109 9M12 8a4 4 0 104 4M12 12l7-7",
   };
   return (
     <svg
@@ -958,9 +960,10 @@ function Workspace({ demo, user, logout, presentation }) {
           "tracker",
           "backtests",
           "economy",
+          "radar",
           "stock-analysis",
         ]
-      : ["tracker", "backtests", "economy", "stock-analysis"]
+      : ["tracker", "backtests", "economy", "radar", "stock-analysis"]
     ).includes(tail)
       ? tail
       : "workspace";
@@ -3873,6 +3876,13 @@ function Workspace({ demo, user, logout, presentation }) {
                 <Icon name="trend" />
                 Economy
               </button>
+              <button
+                className={view === "radar" ? "active" : ""}
+                onClick={() => navigate("radar")}
+              >
+                <Icon name="radar" />
+                Topic radar
+              </button>
               <span className="eyebrow">YOUR WORKSPACE</span>
               {/* Only items that switch page; panels on the workspace page are reached by scrolling. */}
               {[
@@ -4072,6 +4082,10 @@ function Workspace({ demo, user, logout, presentation }) {
                 backtests()
               ) : view === "economy" ? (
                 economy()
+              ) : view === "radar" ? (
+                <Suspense fallback={<div className="studio-loading">Loading topic radar…</div>}>
+                  <TopicRadar demo={demo} theme={layout.theme} isAdmin={!demo && user?.role === "admin"} />
+                </Suspense>
               ) : view === "stock-analysis" ? (
                 stockAnalysis()
               ) : selectedMonitoredStock === null ? (

@@ -78,6 +78,9 @@ export const updateMarketTopic = (...args) => backend.updateMarketTopic(...args)
 export const recordMarketTopicHistory = (...args) => backend.recordMarketTopicHistory(...args);
 export const listMarketTopicHistory = (...args) => backend.listMarketTopicHistory(...args);
 export const maintainMarketTopics = (...args) => backend.maintainMarketTopics(...args);
+export const createMarketTopicSnapshot = (...args) => backend.createMarketTopicSnapshot(...args);
+export const listMarketTopicSnapshots = (...args) => backend.listMarketTopicSnapshots(...args);
+export const listRecentMarketTopicSnapshots = (...args) => backend.listRecentMarketTopicSnapshots(...args);
 export const listAnalysisTaskDefinitions = (...args) => backend.listAnalysisTaskDefinitions(...args);
 export const createAnalysisTaskDefinition = (...args) => backend.createAnalysisTaskDefinition(...args);
 export const updateAnalysisTaskDefinition = (...args) => backend.updateAnalysisTaskDefinition(...args);

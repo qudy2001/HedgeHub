@@ -92,6 +92,8 @@ import {
   recordMarketTopicHistory,
   createMarketTopic,
   updateMarketTopic,
+  createMarketTopicSnapshot,
+  listMarketTopicSnapshots,
   listAnalysisTaskDefinitions,
   createAnalysisTaskDefinition,
   updateAnalysisTaskDefinition,
@@ -138,6 +140,7 @@ import {
 import { scanTradingViewStrategyFinder } from "./providers/tradingViewStrategyFinder.js";
 import { HEDGE_SCAN_IDS, HEDGE_SCAN_STRATEGIES, isVanillaTradingViewRow, summarizeRows } from "../shared/hedgeScan.js";
 import { filterMarketTopics, parseMarketTopicFilters, sanitizeMarketTopicInput } from "../shared/marketTopics.js";
+import { linkSnapshotTopics, sanitizeTopicSnapshotInput, withAttentionChange } from "../shared/topicSnapshots.js";
 import { fetchOptionChain, fetchQuotes } from "./providers/marketData.js";
 import {
   blackScholesCall,
@@ -5966,6 +5969,93 @@ app.post("/api/gpt/market-topics", requireApiKey, (request, response) => {
       errorMessage: error.message
     });
     response.status(500).json({ error: error.message });
+  }
+});
+
+// ---- Topic analysis snapshots (Topic Radar) -----------------------------------------------------------------
+// The AI files one structured snapshot per topic per deep-analysis run and can read its earlier ones back. A snapshot
+// is filed against an existing topic, found by title the same way an upsert finds it; it never changes that topic.
+function sendGptError(request, response, usageEntry, statusCode, message) {
+  recordGptApiUsage({ ...usageEntry, statusCode, responseTimeMs: getRequestDurationMs(request), errorMessage: message });
+  response.status(statusCode).json({ error: message });
+}
+
+// Looks the topic up by title; answers the request itself (and returns null) when there is no such topic.
+function findTopicForSnapshot(request, response, usageEntry, title) {
+  const wanted = String(title ?? "").trim();
+  if (!wanted) {
+    sendGptError(request, response, usageEntry, 400, "title is required");
+    return null;
+  }
+  let topic = null;
+  try {
+    topic = findMarketTopicByTitle(wanted);
+  } catch (error) {
+    sendGptError(request, response, usageEntry, 500, error.message);
+    return null;
+  }
+  if (!topic) {
+    sendGptError(
+      request,
+      response,
+      usageEntry,
+      404,
+      `No topic is titled "${wanted}". Use an exact title from list_market_topics, or create the topic first with upsert_market_topic.`
+    );
+  }
+  return topic;
+}
+
+app.post("/api/gpt/market-topics/analysis", requireApiKey, (request, response) => {
+  const usageEntry = buildGptUsageEntry(request);
+  const topic = findTopicForSnapshot(request, response, usageEntry, request.body?.title);
+  if (!topic) return;
+
+  let input;
+  try {
+    input = linkSnapshotTopics(sanitizeTopicSnapshotInput(request.body ?? {}), listMarketTopics(), topic);
+  } catch (error) {
+    sendGptError(request, response, usageEntry, 400, error.message);
+    return;
+  }
+
+  try {
+    const snapshot = createMarketTopicSnapshot(topic.id, input);
+    recordGptApiUsage({ ...usageEntry, statusCode: 201, responseTimeMs: getRequestDurationMs(request) });
+    response.status(201).json({
+      requestId: crypto.randomUUID(),
+      generatedAt: new Date().toISOString(),
+      meta: { authenticatedUserId: request.user.id, authenticatedUsername: request.user.username },
+      results: { topic: { id: topic.id, title: topic.title }, snapshot }
+    });
+  } catch (error) {
+    sendGptError(request, response, usageEntry, 500, error.message);
+  }
+});
+
+app.get("/api/gpt/market-topics/analysis", requireApiKey, (request, response) => {
+  const usageEntry = buildGptUsageEntry(request);
+  const rawLimit = request.query.limit;
+  const limit = rawLimit === undefined || rawLimit === "" ? 3 : Number(rawLimit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 30) {
+    sendGptError(request, response, usageEntry, 400, "limit must be a whole number between 1 and 30");
+    return;
+  }
+  const topic = findTopicForSnapshot(request, response, usageEntry, request.query.title);
+  if (!topic) return;
+
+  try {
+    // One extra row, so the oldest snapshot returned still knows how far attention moved from the one before it.
+    const snapshots = withAttentionChange(listMarketTopicSnapshots(topic.id, limit + 1)).slice(0, limit);
+    recordGptApiUsage({ ...usageEntry, statusCode: 200, responseTimeMs: getRequestDurationMs(request) });
+    response.json({
+      requestId: crypto.randomUUID(),
+      generatedAt: new Date().toISOString(),
+      meta: { authenticatedUserId: request.user.id, authenticatedUsername: request.user.username, limit },
+      results: { topic: { id: topic.id, title: topic.title, status: topic.status }, snapshots }
+    });
+  } catch (error) {
+    sendGptError(request, response, usageEntry, 500, error.message);
   }
 });
 

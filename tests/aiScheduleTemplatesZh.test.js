@@ -59,7 +59,7 @@ test("every Chinese prompt renders, is written in Chinese and stays within a pas
       // (The queue runner is mostly tool names, hence a bar well below what the prose-heavy prompts reach.)
       assert.ok(han / text.length > 0.4, `${template.id} (${mode}) is only ${Math.round((han / text.length) * 100)}% Chinese`);
     }
-    const limit = template.group === "desk" ? 5600 : 3200;
+    const limit = ["desk", "radar"].includes(template.group) ? 5600 : 3200;
     assert.ok(render(template.id).length <= limit, `${template.id} is ${render(template.id).length} characters`);
   }
   // The English prompts are untouched by the Chinese pack.

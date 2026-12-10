@@ -2241,6 +2241,97 @@ export function listMarketTopicHistory(topicId, limit = 60) {
   `);
 }
 
+// ---- Topic analysis snapshots (Topic Radar) -----------------------------------------------------------------
+const MARKET_TOPIC_SNAPSHOT_COLUMNS = `
+  id,
+  topic_id AS "topicId",
+  recorded_at AS "recordedAt",
+  platform,
+  source_type AS "sourceType",
+  attention,
+  attention_basis AS "attentionBasis",
+  net_sentiment AS "netSentiment",
+  manipulation_risk AS "manipulationRisk",
+  stage,
+  version,
+  version_title AS "versionTitle",
+  version_reason AS "versionReason",
+  attention_outlook AS "attentionOutlook",
+  sentiment_outlook AS "sentimentOutlook",
+  outlook_conviction AS "outlookConviction",
+  outlook_reason AS "outlookReason",
+  analysis,
+  detail`;
+
+// Stores one snapshot (already validated by shared/topicSnapshots.js). The version is numbered here: a topic's first
+// snapshot opens version 1, and a later one opens the next version only when the AI says the core claim has changed.
+// Within a version the title is carried forward; the reason stays on the row that opened it.
+export function createMarketTopicSnapshot(topicId, data) {
+  const opens = `(latest.version IS NULL OR ${data.newVersion ? "TRUE" : "FALSE"})`;
+  return mutateJson(
+    `
+      INSERT INTO market_topic_snapshots (
+        topic_id, platform, source_type, attention, attention_basis, net_sentiment, manipulation_risk, stage,
+        version, version_title, version_reason,
+        attention_outlook, sentiment_outlook, outlook_conviction, outlook_reason, analysis, detail
+      )
+      SELECT
+        t.id,
+        ${quoteLiteral(data.platform)},
+        ${quoteLiteral(data.sourceType)},
+        ${Number(data.attention)},
+        ${quoteLiteral(data.attentionBasis)},
+        ${Number(data.netSentiment)},
+        ${quoteLiteral(data.manipulationRisk)},
+        ${quoteLiteral(data.stage)},
+        COALESCE(latest.version, 0) + CASE WHEN ${opens} THEN 1 ELSE 0 END,
+        CASE
+          WHEN ${opens} THEN COALESCE(${quoteLiteral(data.versionTitle ?? null)}, 'Initial version')
+          ELSE latest.version_title
+        END,
+        CASE WHEN ${opens} THEN ${quoteLiteral(data.versionReason ?? null)} ELSE NULL END,
+        ${quoteLiteral(data.outlook?.attention ?? null)},
+        ${quoteLiteral(data.outlook?.sentiment ?? null)},
+        ${quoteLiteral(data.outlook?.conviction ?? null)},
+        ${quoteLiteral(data.outlook?.reason ?? null)},
+        ${quoteLiteral(data.analysis)},
+        ${quoteLiteral(JSON.stringify(data.detail ?? {}))}::jsonb
+      FROM market_topics t
+      LEFT JOIN LATERAL (
+        SELECT version, version_title
+        FROM market_topic_snapshots
+        WHERE topic_id = t.id
+        ORDER BY recorded_at DESC, id DESC
+        LIMIT 1
+      ) latest ON TRUE
+      WHERE t.id = ${Number(topicId)}
+      RETURNING ${MARKET_TOPIC_SNAPSHOT_COLUMNS}
+    `,
+    false
+  );
+}
+
+// Newest first.
+export function listMarketTopicSnapshots(topicId, limit = 30) {
+  return queryJson(`
+    SELECT ${MARKET_TOPIC_SNAPSHOT_COLUMNS}
+    FROM market_topic_snapshots
+    WHERE topic_id = ${Number(topicId)}
+    ORDER BY recorded_at DESC, id DESC
+    LIMIT ${Math.min(Math.max(Number(limit) || 30, 1), 500)}
+  `);
+}
+
+// Every topic's snapshots of the last `days` days, oldest first: what the Topic Radar page is drawn from.
+export function listRecentMarketTopicSnapshots(days = 100) {
+  return queryJson(`
+    SELECT ${MARKET_TOPIC_SNAPSHOT_COLUMNS}
+    FROM market_topic_snapshots
+    WHERE recorded_at >= NOW() - INTERVAL '${Math.min(Math.max(Math.trunc(Number(days)) || 100, 1), 400)} days'
+    ORDER BY recorded_at ASC, id ASC
+  `);
+}
+
 // Lifecycle: 30 days without an update -> archived (hidden from suggestions); 180 days archived -> deleted.
 export function maintainMarketTopics() {
   const archived = mutateJson(

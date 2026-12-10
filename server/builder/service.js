@@ -29,9 +29,11 @@ import {
   fetchEconomicCalendarWindow,
 } from "../providers/tradingViewCalendars.js";
 import { curatedCatalysts } from "../researchCatalysts.js";
-import { getCalendarCache, upsertCalendarCache, getLatestIvRankDaily, listMarketTopics, listMarketTopicHistory, listMonitoredStocks } from "../db.js";
+import { getCalendarCache, upsertCalendarCache, getLatestIvRankDaily, listMarketTopics, listMarketTopicHistory, listMarketTopicSnapshots, listRecentMarketTopicSnapshots, listMonitoredStocks } from "../db.js";
 import { createScanQueue } from "./scanQueue.js";
 import { TOPIC_ITEM_KEY, refreshItemFromTopic } from "../../shared/marketTopics.js";
+import { withAttentionChange } from "../../shared/topicSnapshots.js";
+import { RADAR_FETCH_DAYS, radarPayload } from "../../shared/topicRadar.js";
 const defaultData = async (symbol, s, { needsChain = true } = {}) => {
   const from = addDays(dateOnly(Date.now()), Math.max(1, s.dte - 21)),
     to = addDays(dateOnly(Date.now()), s.dte + 21);
@@ -335,6 +337,38 @@ export function registerBuilderRoutes(
       } catch (error) {
         if (!/DB_TYPE=postgres/.test(String(error.message))) throw error;
         res.json({ available: false, topics: [] });
+      }
+    }),
+  );
+  // The Topic Radar page: every topic that has analysis snapshots, with its series. `topicIndex` lists all topics
+  // by id and title, so a link to a topic that has no snapshot yet can still be named. Postgres only.
+  app.get(
+    "/api/builder/topic-radar",
+    route((req, res) => {
+      try {
+        const topics = listMarketTopics();
+        res.json({
+          available: true,
+          generatedAt: new Date().toISOString(),
+          days: RADAR_FETCH_DAYS,
+          topics: radarPayload(topics, listRecentMarketTopicSnapshots(RADAR_FETCH_DAYS)),
+          topicIndex: topics.map((topic) => ({ id: topic.id, title: topic.title, status: topic.status })),
+        });
+      } catch (error) {
+        if (!/DB_TYPE=postgres/.test(String(error.message))) throw error;
+        res.json({ available: false, generatedAt: new Date().toISOString(), days: RADAR_FETCH_DAYS, topics: [], topicIndex: [] });
+      }
+    }),
+  );
+  // Structured analysis snapshots of one topic, newest first, for the Topic Radar panel. Postgres only.
+  app.get(
+    "/api/builder/market-topics/:id/snapshots",
+    route((req, res) => {
+      try {
+        res.json({ available: true, snapshots: withAttentionChange(listMarketTopicSnapshots(Number(req.params.id), 120)) });
+      } catch (error) {
+        if (!/DB_TYPE=postgres/.test(String(error.message))) throw error;
+        res.json({ available: false, snapshots: [] });
       }
     }),
   );

@@ -51,8 +51,9 @@ test("every template renders with its defaults and produces clean, pasteable ASC
       assert.ok(result.ok, `${template.id} (${mode}): ${JSON.stringify(result.errors)}`);
       assert.doesNotMatch(result.text, /undefined|NaN|\[object|\$\{|\{\{/, `${template.id} (${mode}) has a template leftover`);
       assert.match(result.text, /^[\x09\x0a\x20-\x7e]+$/, `${template.id} (${mode}) has non-ASCII characters`);
-      // The desk prompts carry the lane map and the lifecycle rules, so they are allowed to run longer.
-      const limit = template.group === "desk" && mode === "schedule" ? 9500 : 7000;
+      // The desk prompts carry the lane map and the lifecycle rules, and the radar prompt the snapshot field guide,
+      // so they are allowed to run longer.
+      const limit = ["desk", "radar"].includes(template.group) && mode === "schedule" ? 9500 : 7000;
       assert.ok(result.text.length < limit, `${template.id} (${mode}) is ${result.text.length} characters`);
     }
   }
@@ -406,4 +407,73 @@ test("daily desk: the lanes run in order, the overall view last", () => {
   assert.equal(minutes("desk-chatgpt", { session: "close" }), 16 * 60 + 45);
   const london = scheduleHint(desk("desk-chatgpt"), resolveTemplateValues(desk("desk-chatgpt")).values, { timeZone: "Europe/London", now });
   assert.match(london.text, /^Weekdays at 13:30 \(08:30 ET, last, so it reads the other three lanes\)$/);
+});
+
+// ---- topic radar: the deep run that files analysis snapshots ---------------------------------------------------
+test("topic radar: both readings name only values HedgeHub accepts, in English and in Chinese", async () => {
+  const snapshots = await import("../shared/topicSnapshots.js");
+  assert.deepEqual(AI_SCHEDULE_TEMPLATES.filter((template) => template.group === "radar").map((template) => template.id), ["topic-radar"]);
+
+  // Every value the AI has to choose itself is spelled out, and every lowercase word in quotes is a real value.
+  const spelledOut = [
+    ...snapshots.SNAPSHOT_ATTENTION_BASES,
+    ...snapshots.SNAPSHOT_RISK_LEVELS,
+    ...snapshots.SNAPSHOT_STAGES,
+    ...snapshots.ATTENTION_OUTLOOKS,
+    ...snapshots.SENTIMENT_OUTLOOKS,
+    ...snapshots.OUTLOOK_CONVICTIONS,
+    ...snapshots.VOICE_KINDS,
+    ...snapshots.RELATION_TARGET_TYPES,
+    ...snapshots.RELATION_DIRECTIONS,
+    ...snapshots.LINEAGE_RELATIONS
+  ];
+  const accepted = new Set([...spelledOut, ...snapshots.SNAPSHOT_PLATFORMS, ...snapshots.SNAPSHOT_SOURCE_TYPES, "active"]);
+  const fields = ["title", "platform", "sourceType", "attention", "attentionBasis", "netSentiment", "manipulationRisk", "stage", "outlook", "analysis"];
+  const lists = ["confirmed", "unconfirmed", "voices", "events", "relations", "predecessors", "newVersion", "versionTitle", "versionReason"];
+
+  for (const language of ["en", "zh"]) {
+    const template = getTemplate("topic-radar", language);
+    for (const focus of ["social", "news"]) {
+      for (const platform of snapshots.SNAPSHOT_PLATFORMS) {
+        const { ok, text } = renderTemplate(template, { ...defaultTemplateValues(template), focus, platform });
+        const at = `${language}/${focus}/${platform}`;
+        assert.equal(ok, true, at);
+        assert.match(text, /submit_topic_analysis/, at);
+        assert.match(text, /list_topic_analysis/, at);
+        assert.ok(text.includes(`"${platform}"`) && text.includes(`"${focus}"`), `${at}: platform and sourceType are given`);
+        for (const word of [...fields, ...lists]) assert.match(text, new RegExp(`\\b${word}\\b`), `${at}: ${word}`);
+        for (const value of spelledOut) assert.match(text, new RegExp(`\\b${value}\\b`), `${at}: ${value}`);
+        const quotedWords = [...text.matchAll(/"([a-z]+)"/g)].map((match) => match[1]);
+        assert.deepEqual(quotedWords.filter((word) => !accepted.has(word)), [], at);
+      }
+    }
+    const social = renderTemplate(template, { ...defaultTemplateValues(template), focus: "social" }).text;
+    const news = renderTemplate(template, { ...defaultTemplateValues(template), focus: "news" }).text;
+    assert.match(social, /X search|X 搜索/);
+    assert.doesNotMatch(news, /X search|X 搜索/);
+    assert.match(news, /newswires|通讯社/);
+  }
+
+  // The prompt's own limits stay inside what the validation allows, and the write cap is the new-topic cap.
+  const radar = getTemplate("topic-radar");
+  const text = render(radar, { maxNew: 3, maxTopics: 4, tickers: "tsla" }).text;
+  assert.match(text, /at most 4 topics\./);
+  assert.match(text, /Always include the topics covering TSLA\./);
+  assert.match(text, /Write at most 3 topics in this run/);
+  assert.ok(Number(text.match(/analysis \(max (\d+) characters\)/)[1]) <= snapshots.SNAPSHOT_LIMITS.analysis);
+  assert.ok(Number(text.match(/versionTitle \(max (\d+) characters\)/)[1]) <= snapshots.SNAPSHOT_LIMITS.versionTitle);
+  assert.ok(Number(text.match(/relations: up to (\d+) links/)[1]) <= snapshots.SNAPSHOT_LIMITS.relations);
+  assert.doesNotMatch(render(radar, { tickers: "" }).text, /Always include the topics covering/);
+  // Versions are the AI's call, from the first snapshot on.
+  assert.match(text, /Versions are yours to decide and name; HedgeHub only numbers them\./);
+  assert.match(text, /On a topic's first snapshot send versionTitle/);
+  // Themes linked without a topic: marked only by default, created and analysed when switched on.
+  assert.match(text, /A theme that is not in HedgeHub yet may be linked too/);
+  assert.match(text, /Do not create a topic just because you linked to it\./);
+  const researched = render(radar, { linkedTopics: "research" }).text;
+  assert.match(researched, /Themes you linked in relations that are not in HedgeHub yet come first/);
+  assert.doesNotMatch(researched, /Do not create a topic just because/);
+  assert.equal(resolveTemplateValues(radar, { linkedTopics: "everything" }).values.linkedTopics, "mark");
+  // A snapshot run must not rewrite the summaries the daily runs own.
+  assert.match(text, /Do not upsert topics that already exist/);
 });

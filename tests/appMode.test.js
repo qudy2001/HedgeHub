@@ -48,3 +48,8 @@ test("Legacy pages read and write their address under /legacy", () => {
   assert.equal(legacyPath("/"), "/legacy");
   assert.equal(legacyPath("/strategies/strategy-2"), "/legacy/strategies/strategy-2");
 });
+
+test("the topic radar page is kept when switching between Main and Flex", () => {
+  assert.equal(switchHref("flex", "/builder/radar", ""), "/flex/radar");
+  assert.equal(switchHref("builder", "/flex/radar", "?demo=1"), "/builder/radar?demo=1");
+});

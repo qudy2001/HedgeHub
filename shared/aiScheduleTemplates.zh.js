@@ -368,8 +368,76 @@ const PULSE_SLOTS = {
   calendar: { category: "general", title: (m) => `${m.label}日历: 数据与财报`, scope: () => "今天和本周要公布的数据，以及最重要的几份财报，注明时间和一致预期" }
 };
 
+// ---- topic radar -----------------------------------------------------------------------------------------------
+// Field names and the values the connector accepts stay English; everything the analyst reads is Chinese. Length
+// limits are given as "不超过 N 个汉字" here, so that "最多 N 字" stays the summary limit and nothing else.
+const RADAR_FOCUS = {
+  social: {
+    label: "社交媒体（X）",
+    scope: "所有 category social 的话题",
+    sources: "X 是你的第一信息源：X 搜索、热门趋势、带 $ 的股票标签、影响力大的账号、Spaces 和长文。联网搜索只用来核实说法背后的事实。",
+    attention: "这个话题目前在 X 的股票讨论里占多大分量",
+    risk: "有组织或疑似机器人的刷帖、付费或未披露的推广、小盘股的拉高出货套路、没有出处的截图",
+    voices: "带动讨论的账号，写账号名",
+    newTitle: `${quote(`${PREFIX.social} <热点>`)}，category social，symbols 填涉及的股票代码`
+  },
+  news: {
+    label: "新闻",
+    scope: `所有标题以 ${quote(PREFIX.news)} 或 ${quote(PREFIX.event)} 开头的话题，其次是 category general、commodity、forex 和 ticker 里 weight 最高的话题`,
+    sources: `联网搜索并打开原始页面：公告、监管文件、公司声明、交易所、官方数据和可靠的通讯社。日期以页面本身为准，不要用搜索摘要里的。${MEDIA_RULE}`,
+    attention: "这个话题目前在市场新闻里占多大分量",
+    risk: "只有一个匿名来源、反复转载或带推广性质的报道、标题和正文对不上",
+    voices: "带动报道的媒体和记者",
+    newTitle: `${quote(`${PREFIX.news} <主题>`)}，category general（涉及具体个股时用 category ticker 并填 symbols）`
+  }
+};
+
+const radarBody = (v) => {
+  const f = RADAR_FOCUS[v.focus];
+  return [
+    `话题雷达：${f.label}深度分析`,
+    "这是话题雷达面板背后的深度分析。范围内的每个话题都要深入研究一遍，然后用 submit_topic_analysis 提交一份结构化快照。HedgeHub 会保留每一份快照，连起来就是这个话题的历史。快照不会改动话题的 weight、分数和 summary。除了上面提到的工具，本次还要用到同一个连接器里的 submit_topic_analysis 和 list_topic_analysis。",
+    "",
+    "第一步：确定范围",
+    `- 从拿到的列表里选出${f.scope}，按 weight 从高到低，最多取 ${v.maxTopics} 个。${
+      v.tickers.length ? `涉及 ${joinList(v.tickers)} 的话题每次都要包括。` : ""
+    }摘要里已注明“${STAGE.resolved}”的话题跳过。`,
+    "- 每个话题先用它的原标题调用 list_topic_analysis：最新的一份快照就是你上一次的结论，包括 attention、netSentiment、stage 和 version。返回为空，说明这是它的第一份快照。",
+    "",
+    "第二步：研究（过去 24 小时，周一看过去 72 小时）",
+    `${f.sources}把原始出处能证实的内容和仅仅是说法的内容分开。数字、账号、引语、链接和日期一律不编，拿不准的字段宁可不填。`,
+    "",
+    "第三步：每个话题提交一份快照（submit_topic_analysis）",
+    "- 快照里的文字内容（analysis、text、note、label、reason 等）都用简体中文写；字段名和下面带引号的取值保持英文原样。",
+    `- title：话题的原标题，一字不改。platform 填 ${quote(v.platform)}，sourceType 填 ${quote(v.focus)}。`,
+    `- attention（0-100）：${f.attention}，0 是无人提起，50 是常被谈到，80 以上是占据主导。attentionBasis：本次确实数过帖子或报道的数量才填 "observed"，否则填 "estimated"。打分尺度要和上一份快照保持一致。`,
+    "- netSentiment（-100 到 100）：讨论对相关股票偏多还是偏空，正数偏多；发声的人越不可靠，折扣打得越大。",
+    `- manipulationRisk（low、medium 或 high）：热度是否有人为制造的成分，例如${f.risk}。`,
+    "- stage：new、developing、active、fading 或 resolved，长期保留的看板话题用 standing。",
+    '- outlook：你对未来 5 个交易日的判断，只给方向，不给幅度。attention 填 "rising"、"steady" 或 "fading"；sentiment 填 "improving"（更偏多）、"steady" 或 "worsening"（更偏空）；conviction 填 low、medium 或 high；reason 用一句话说明理由。HedgeHub 会把它和自己的趋势模型融合，所以不要夸大。',
+    "- analysis（不超过 1500 个汉字）：谁在说、说了什么、哪些已经证实、和上一份快照相比有什么变化、出现什么情况会改变判断。",
+    "- confirmed 和 unconfirmed：已证实的事实和未证实的说法，各不超过 6 条，每条包含 text、source、date（YYYY-MM-DD）和 url。帖子疯传只说明有人在谈，不说明内容属实。",
+    `- voices：不超过 6 个，${f.voices}，每个包含 name、kind（"account" 或 "outlet"）、url 和 note。只写本次亲眼看到的。`,
+    "- events：不超过 5 个带日期的事件，每个包含 date 和 label，可以是已经推动话题的事，也可以是已经排定的日程。",
+    '- relations：不超过 6 条，指向另一个话题或一只股票，每条包含 target、targetType（"topic" 或 "ticker"）、direction（"supports" 表示同向或相互印证，"opposes" 表示相反）、strength（1-100）、一句话的 reason，以及 sources。列表里已有的话题用原标题；HedgeHub 里还没有的题材也可以关联，给它起一个简短、具体的名字，面板上会显示为灰色的未研究节点。只写你讲得清理由的关联。',
+    "- 版本由你来判断和命名，HedgeHub 只负责编号。话题的第一份快照要填 versionTitle（不超过 30 个汉字），概括当前的核心论点。此后只要你判断核心论点相比上一份快照变了（传言变成了确定的日期、事件已经发生、结论反转），就把 newVersion 设为 true，并填新的 versionTitle 和说明变化原因的 versionReason。没有变化时这三项都不填，当前版本继续沿用。",
+    '- predecessors：这个话题由别的话题演变而来时才填，每条包含 title 和 relation（"merged" 表示那个话题并入了本话题，"split" 表示本话题是从它分拆出来的）。',
+    "",
+    `第四步：新热点（最多 ${v.maxNew} 个）`,
+    `研究中发现列表里没有覆盖、而且明显正在发酵的题材时，按话题规则用 upsert_market_topic 新建，标题用 ${f.newTitle}，然后提交它的第一份快照。已有的话题本次不要用 upsert_market_topic 改写：它们的摘要由我的每日任务维护，你的细节写进快照；话题规则里“超过 14 天要重新保存”的要求不适用于本次任务。`,
+    v.linkedTopics === "research"
+      ? "你在 relations 里关联过、但 HedgeHub 里还没有的题材优先处理：逐个新建并提交第一份快照，数量算在上面的上限里。"
+      : "不要仅仅因为关联到某个题材就为它新建话题。",
+    "",
+    "第五步：核对",
+    "对每个提交过快照的话题再调用一次 list_topic_analysis，确认最新一份是今天的；缺了就重试一次。submit_topic_analysis 被拒绝时，看清提示，改正对应字段后再提交一次。",
+    "运行报告里每份快照加一行，格式为“标题 - attention，netSentiment，stage，version，outlook”。"
+  ].join("\n");
+};
+
 const BODIES = {
   ...DESK_BODIES,
+  "topic-radar": radarBody,
   "queue-runner": (v) =>
     [
       "处理任务队列",
