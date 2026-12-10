@@ -1,0 +1,145 @@
+<div align="center">
+
+# HedgeHub
+
+**期权与对冲工作台：实时期权链、对冲方案评分、AI 研究和预测市场概率，全部跑在一套自托管的服务上。**
+
+[English](../../README.md) · **中文**
+
+![Node](https://img.shields.io/badge/Node-Express-3c873a)
+![React](https://img.shields.io/badge/React-18-61dafb)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20TimescaleDB-336791)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ed)
+![MCP](https://img.shields.io/badge/MCP-server-a78bfa)
+
+<img src="../images/product/main-workspace.png" alt="HedgeHub Main 工作区：AI 追踪、AI 估值、关键价位和期权分布" width="100%">
+
+<sub>演示模式下的 Main 工作区。本仓库所有产品截图用的都是内置的示例数据。产品界面目前只有英文，所以产品截图是英文的；拓扑截图分中英文两套。</sub>
+
+</div>
+
+## 它能做什么
+
+- **用真实报价给对冲方案评分。** 从实时期权链生成 7 种策略（领口、保护性看跌、备兑看涨等），买入按卖价、卖出按买价，再按保护、成本、上行和流动性四项打出 0 到 100 分。
+- **显示期权市场的持仓位置。** 按行权价和到期日展示未平仓量、成交量、异常成交量标记，以及按订单大小划分的资金流。
+- **运行一个 AI 研究台。** 四个 AI 平台各负责一条研究线，通过 MCP 服务把市场话题写回系统。TradingAgents 的 12 个角色协作给出评级、目标价和依据。
+- **把期权价格和事件概率放在一起比较。** Polymarket 的市场会匹配到股票的价格门槛，用于门槛对冲和概率错配检查。
+- **始终有人把关。** AI 写的内容在人工核对之前都不算证据。
+
+不需要账号和数据源也能试用：启动应用后打开 `/builder?demo=1`。
+
+## 系统拓扑
+
+整个系统画在一张图上。数据从左往右流动：数据源、AI 研究与运行环境、计算逻辑、输出。量化引擎一栏在最下方。
+
+<a href="../images/zh/topology/overview-full.png"><img src="../images/zh/topology/overview.png" alt="HedgeHub 系统拓扑：数据源、AI 研究、运行环境与存储、计算逻辑、输出" width="100%"></a>
+
+<sub>点击图片查看包含量化引擎一栏的完整拓扑。可缩放的交互版本是 [docs/hedgehub-system-map.zh.html](../hedgehub-system-map.zh.html)（下载后用浏览器打开）。</sub>
+
+拓扑的每个部分都有单独的页面，包含拓扑局部截图、讲解和产品截图。
+
+| # | 部分 | 内容 | 状态 |
+|---|---|---|---|
+| 1 | [数据源](topology/01-data-sources/README.md) | 老虎证券、Yahoo、Stooq、CoinGecko、Polymarket、TradingView、全球 M2、社交数据、人工输入 | 已完成。四个地区的 M2 仍是估算值：[后续安排](topology/01-data-sources/ROADMAP.md) |
+| 2 | [AI 研究](topology/02-ai-research/README.md) | 四个 AI 平台的每日研究台、MCP 服务、TradingAgents 12 角色流程 | 已完成 |
+| 3 | [运行环境与存储](topology/03-runtime-storage/README.md) | Docker Compose 服务、后台任务、PostgreSQL + TimescaleDB、SQLite 文件 | 已完成 |
+| 4 | [计算逻辑](topology/04-logic/README.md) | Builder 评分、备兑收益评分、扫描器智能层、IV 排名、对冲策略清单、分布图、定价 | 已完成。两种对冲策略尚在计划中：[后续安排](topology/04-logic/ROADMAP.md) |
+| 5 | [输出](topology/05-outputs/README.md) | Main、Flex、Legacy 三套界面，模拟交易，管理后台，MCP 与 API，希腊字母对应表 | 已完成 |
+| 6 | [量化引擎](topology/06-quant-engine/README.md) | 波动率与夏普比率、beta、协方差、偏度与峰度、熵、概率校准、文本相似度、回测实践 | 波动率与夏普比率已完成，其余七项尚在计划中：[后续安排](topology/06-quant-engine/ROADMAP.md) |
+
+## 产品一览
+
+### 盈亏热力图与对冲选项
+
+选中一个候选方案，查看它在不同股价和日期下的模型盈亏，旁边是产生这些方案的对冲选项。
+
+<img src="../images/product/main-payoff-hedges.png" alt="期权盈亏热力图和对冲选项面板" width="100%">
+
+### 未平仓量、成交量和资金流
+
+<img src="../images/product/main-distributions.png" alt="按行权价展示的未平仓量和成交量分布，带异常成交量标记" width="100%">
+
+### AI 催化剂追踪
+
+AI 研究台写入的市场话题，以及按看多、中性、看空归类的追踪项。追踪项只有在人工核对后才会给评分加分或减分。
+
+<img src="../images/product/main-ai-tracker.png" alt="AI 催化剂追踪页面：市场话题和追踪项" width="100%">
+
+### Flex 界面
+
+同样的数据，布局更紧凑：左侧是股票栏，扫描页会解释每个候选方案为什么排在这个位置。
+
+<img src="../images/product/flex-scanner.png" alt="Flex 扫描页：期权扫描结果和评分拆解" width="100%">
+
+### 回测
+
+<img src="../images/product/main-backtests.png" alt="每只股票的回测结果：权益曲线、回撤、胜率和夏普比率" width="100%">
+
+### 手机和平板
+
+Main 界面支持手机和 iPad，可以添加到主屏幕。
+
+<img src="../images/product/mobile-main.png" alt="手机上的 Main 工作区" width="300">
+
+## 快速开始
+
+```bash
+npm install
+npm run dev
+```
+
+- 前端：`http://localhost:5173`
+- 后端：`http://localhost:8787`
+- 示例数据，无需登录：`http://localhost:5173/builder?demo=1`
+
+Docker：
+
+```bash
+cp .env.compose.example .env
+docker compose pull
+docker compose up -d
+```
+
+老虎行情桥接、TradingAgents 和 MCP 服务都是可选的 Compose profile。不启用时，报价会回落到 Yahoo 和 Polymarket，AI 面板会显示"未配置"。完整步骤、数据库模式、镜像发布和 Nginx 示例见[部署指南](deployment.md)。
+
+回归测试：`npm test`。
+
+## 三套界面
+
+通过右上角的 **Main | Flex | Legacy** 切换。三套界面来自同一次构建，由同一个进程提供。
+
+| 界面 | 地址 | 适合做什么 |
+|---|---|---|
+| Main | `/builder`（也是 `/`） | 对冲评分、盈亏热力图、分布图、AI 追踪、回测 |
+| Flex | `/flex` | 同样的数据，以股票栏为主的紧凑布局 |
+| Legacy | `/legacy` | 宏观热力图、早期扫描器、入场研究、模拟交易 |
+
+管理页面在 `/admin/*`。
+
+## 文档
+
+以下技术文档目前只有英文。
+
+| 主题 | 文档 |
+|---|---|
+| 部署、数据库模式、镜像发布 | [部署指南（中文）](deployment.md) |
+| Strategy Studio 配置与数据说明 | [strategy-studio.md](../strategy-studio.md) |
+| 数据库结构与迁移 | [database.md](../database.md) |
+| 扫描器架构 | [scanner-architecture.md](../scanner-architecture.md) |
+| 评分体系 | [scoring-system.md](../scoring-system.md) |
+| 波动率环境 | [volatility-regime.md](../volatility-regime.md) |
+| 入场研究与老虎数据 | [entry-research.md](../entry-research.md) |
+| 界面架构 | [ui-architecture.md](../ui-architecture.md) |
+| GPT 策略查询 API（OpenAPI） | [gpt-strategy-query-openapi.json](../gpt-strategy-query-openapi.json) |
+
+## 尚未完成的部分
+
+拓扑上有几处已经设计好但还没做完，每处都有一份后续安排：
+
+- [数据源后续安排](topology/01-data-sources/ROADMAP.md)：英国、印度、亚洲其他地区和世界其他地区的真实 M2 数据。
+- [计算逻辑后续安排](topology/04-logic/ROADMAP.md)：Macro Breakout 和 Calendar Spread 两种对冲策略，以及定价模型的局限。
+- [量化引擎后续安排](topology/06-quant-engine/ROADMAP.md)：八项量化指标中的七项。
+
+## 免责声明
+
+HedgeHub 是个人研究工具。评分是启发式打分，不是盈利概率。模型价格是估算值，不能代替市场报价。本项目的任何内容都不构成投资建议。

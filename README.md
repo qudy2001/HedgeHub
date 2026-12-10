@@ -1,18 +1,87 @@
+<div align="center">
+
 # HedgeHub
 
-HedgeHub is a personal hedge-strategy workstation with:
+**An options and hedging workstation: live option chains, scored hedge candidates, AI research lanes and prediction-market odds on one self-hosted stack.**
 
-- a React frontend tuned for dense market monitoring, with classic, Momentum, and Strategy Studio UI variants
-- an Express backend for live quote refresh and strategy analytics
-- SQLite compatibility through `better-sqlite3`
-- PostgreSQL 16 + TimescaleDB bootstrap for historical-data migration, including OHLC and option IV history
-- TradingView widgets for market context and calendars
+**English** · [中文](docs/zh/README.md)
 
-## Strategy Studio
+![Node](https://img.shields.io/badge/Node-Express-3c873a)
+![React](https://img.shields.io/badge/React-18-61dafb)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20TimescaleDB-336791)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ed)
+![MCP](https://img.shields.io/badge/MCP-server-a78bfa)
 
-HedgeHub has three interfaces, switched with the **Main | Flex | Legacy** control at the top right of each. **Main** is the Builder dashboard and the home page: `/` opens it at `/builder`, with an interactive sample at `/builder?demo=1`. **Flex** (formerly Momentum) is at `/flex`. **Legacy** (formerly the classic UI) is at `/legacy`. The admin pages stay at `/admin/*`. Older addresses (`/momentum/*`, `/watchlist`, `/paper-trading` and so on) still open the page they used to. All three are path-routed from the same build and served by the same process — see [src/main.jsx](src/main.jsx) and [src/appMode.js](src/appMode.js). See [Strategy Studio setup and data notes](docs/strategy-studio.md).
+<img src="docs/images/product/main-workspace.png" alt="HedgeHub Main workspace showing AI tracking, agent valuation, key levels and option distributions" width="100%">
 
-## Run
+<sub>Main workspace in demo mode. Every product screenshot in this repository uses the built-in sample data.</sub>
+
+</div>
+
+## What it does
+
+- **Scores hedges from real quotes.** Seven option templates (collar, protective put, covered call and more) are built from the live chain, bought at the ask and sold at the bid, then scored 0 to 100 on protection, cost, upside and liquidity.
+- **Shows where the option market is positioned.** Open interest, volume, unusual-volume marks and order-size capital flow by strike and expiry.
+- **Runs an AI research desk.** Four AI platforms each own a research lane and write market topics back through an MCP server. A 12-role TradingAgents workflow produces a rating, a price target and the evidence behind it.
+- **Compares option prices with event odds.** Polymarket markets are matched to a stock's price thresholds for threshold hedges and probability-mismatch checks.
+- **Keeps a person in the loop.** Nothing an AI writes counts as evidence until someone reviews it.
+
+Try it without any account or data feed: start the app and open `/builder?demo=1`.
+
+## System topology
+
+The whole system is drawn as one map. Data flows left to right: sources, AI research and runtime, logic, outputs. The quant engine band sits underneath.
+
+<a href="docs/images/en/topology/overview-full.png"><img src="docs/images/en/topology/overview.png" alt="HedgeHub system topology: data sources, AI research, runtime and storage, logic, outputs" width="100%"></a>
+
+<sub>Click the image for the full map including the quant engine band. The interactive, zoomable version is [docs/hedgehub-system-map.html](docs/hedgehub-system-map.html) (download and open in a browser).</sub>
+
+Each part of the map has its own page with the topology close-up, an explanation and product screenshots.
+
+| # | Section | What it covers | Status |
+|---|---|---|---|
+| 1 | [Data sources](docs/topology/01-data-sources/README.md) | Tiger, Yahoo, Stooq, CoinGecko, Polymarket, TradingView, global M2, social feeds, manual input | Built. Four M2 regions are still estimates: [roadmap](docs/topology/01-data-sources/ROADMAP.md) |
+| 2 | [AI research](docs/topology/02-ai-research/README.md) | Daily desk on four AI platforms, MCP server, TradingAgents 12-role workflow | Built |
+| 3 | [Runtime and storage](docs/topology/03-runtime-storage/README.md) | Docker Compose services, background jobs, PostgreSQL + TimescaleDB, SQLite files | Built |
+| 4 | [Logic](docs/topology/04-logic/README.md) | Builder score, covered-income score, scanner intelligence, IV rank, hedge choices, distributions, pricing | Built. Two hedge choices are planned: [roadmap](docs/topology/04-logic/ROADMAP.md) |
+| 5 | [Outputs](docs/topology/05-outputs/README.md) | Main, Flex and Legacy interfaces, paper trading, admin, MCP and API, Greeks reference | Built |
+| 6 | [Quant engine](docs/topology/06-quant-engine/README.md) | Volatility and Sharpe, beta, covariance, skew and kurtosis, entropy, calibration, text similarity, backtest practice | Volatility and Sharpe are built. The other seven are planned: [roadmap](docs/topology/06-quant-engine/ROADMAP.md) |
+
+## Product tour
+
+### Payoff heatmap and hedge choices
+
+Pick a candidate and see its modelled profit and loss across price and date, next to the hedge choices that produced it.
+
+<img src="docs/images/product/main-payoff-hedges.png" alt="Option payoff heatmap with hedge choices panel" width="100%">
+
+### Open interest, volume and capital flow
+
+<img src="docs/images/product/main-distributions.png" alt="Open interest and volume distribution by strike with unusual-volume marks" width="100%">
+
+### AI catalyst tracker
+
+Market topics written by the AI desk, plus tracked catalysts sorted into bullish, neutral and bearish. Each tracked item adds or removes points from the score only after it is reviewed.
+
+<img src="docs/images/product/main-ai-tracker.png" alt="AI catalyst tracker with market topics and tracked items" width="100%">
+
+### Flex interface
+
+The same data in a denser layout, with a stock rail and a scanner view that explains why a candidate ranks where it does.
+
+<img src="docs/images/product/flex-scanner.png" alt="Flex scanner with scanned option results and score breakdown" width="100%">
+
+### Backtests
+
+<img src="docs/images/product/main-backtests.png" alt="Backtest results per stock with equity curve, drawdown, win rate and Sharpe" width="100%">
+
+### Phone and tablet
+
+The Main interface works on a phone or iPad and installs to the home screen.
+
+<img src="docs/images/product/mobile-main.png" alt="Main workspace on a phone" width="300">
+
+## Quick start
 
 ```bash
 npm install
@@ -21,24 +90,9 @@ npm run dev
 
 - frontend: `http://localhost:5173`
 - backend: `http://localhost:8787`
+- sample data, no sign-in: `http://localhost:5173/builder?demo=1`
 
-Production build:
-
-```bash
-npm run build
-npm start
-```
-
-Service scripts:
-
-```bash
-./scripts/startup.sh
-./scripts/startup.sh --local-db
-./scripts/restart.sh
-./scripts/shutdown.sh
-```
-
-Docker / NAS deployment:
+Docker:
 
 ```bash
 cp .env.compose.example .env
@@ -46,188 +100,44 @@ docker compose pull
 docker compose up -d
 ```
 
-The default compose stack now includes:
+The Tiger market-data bridge, TradingAgents and the MCP server are optional Compose profiles. Without them, quotes fall back to Yahoo and Polymarket and the AI panels report themselves as unconfigured. Full instructions, database modes, image publishing and the Nginx example are in the [deployment guide](docs/deployment.md).
 
-- `postgres` using `timescale/timescaledb:latest-pg16`
-- `web` for the Express API and built React frontend
-- `scanner` for background refresh and scanner persistence jobs
-- deterministic SQL bootstrap from `db/init/`
-- persistent Postgres data in the `postgres_data` volume
+Run the regression tests with `npm test`.
 
-- app: `http://localhost:8787` by default, or the host port set in `.env`
-- frontend data flow: browser -> `web` API -> PostgreSQL
-- scanner data flow: `scanner` worker -> PostgreSQL
-- image source: set `HEDGEHUB_IMAGE` in `.env`, for example `ghcr.io/qudy2001/hedgehub-postgresql:latest`
-- persistent data: `data/` for SQLite and `dashboards/` for saved layouts
-- persistent PostgreSQL data: Docker volume `postgres_data`
-- logs: use `docker compose logs -f web` or `docker compose logs -f scanner`
-- default dashboard layouts are seeded automatically on first boot if the dashboards volume starts empty
+## Three interfaces
 
-Optional integrations (both off by default, enabled with Docker Compose profiles):
+Switch with the **Main | Flex | Legacy** control at the top right. All three are served from the same build and process.
 
-```bash
-# Tiger market-data bridge — routes stock/option quotes through Tiger
-# instead of Yahoo/Polymarket. Set MARKET_DATA_PROVIDER=tiger,
-# TIGER_BRIDGE_TOKEN, and TIGER_CONFIG_FILE in .env first.
-docker compose --profile tiger up -d
+| Interface | Address | Best for |
+|---|---|---|
+| Main | `/builder` (also `/`) | Hedge scoring, payoff heatmap, distributions, AI tracker, backtests |
+| Flex | `/flex` | The same data in a denser, rail-based layout |
+| Legacy | `/legacy` | Macro heatmap, the original scanners, entry research, paper trading |
 
-# TradingAgents AI research — powers the "Research with TradingAgents"
-# feature in Strategy Studio. After it's up, open http://localhost:8000,
-# log in with TRADINGAGENTS_WEB_ADMIN_PASSWORD, and issue an API token from
-# its UI; set that token as TRADINGAGENTS_TOKEN in .env, then restart web/scanner.
-docker compose --profile tradingagents up -d
+Admin pages are at `/admin/*`.
 
-# Both together:
-docker compose --profile tiger --profile tradingagents up -d
-```
+## Documentation
 
-Without `MARKET_DATA_PROVIDER=tiger` set, quotes/option chains fall back to Yahoo/Polymarket automatically — the Tiger bridge container never needs to run. Without `TRADINGAGENTS_TOKEN` set, the TradingAgents research panel reports itself as unconfigured rather than erroring.
+| Topic | Document |
+|---|---|
+| Deployment, database modes, image publishing | [docs/deployment.md](docs/deployment.md) |
+| Strategy Studio setup and data notes | [docs/strategy-studio.md](docs/strategy-studio.md) |
+| Database schema and migration | [docs/database.md](docs/database.md) |
+| Scanner architecture | [docs/scanner-architecture.md](docs/scanner-architecture.md) |
+| Scoring system | [docs/scoring-system.md](docs/scoring-system.md) |
+| Volatility regime | [docs/volatility-regime.md](docs/volatility-regime.md) |
+| Entry research and Tiger data | [docs/entry-research.md](docs/entry-research.md) |
+| UI architecture | [docs/ui-architecture.md](docs/ui-architecture.md) |
+| GPT strategy query API (OpenAPI) | [docs/gpt-strategy-query-openapi.json](docs/gpt-strategy-query-openapi.json) |
 
-If you want to keep your current local data when moving to the NAS, copy these folders with the project:
+## What is not built yet
 
-- `data/`
-- `dashboards/`
+The topology shows a few things that are designed but not finished. Each has a roadmap page:
 
-For NAS setups that prefer absolute bind mounts, update these values in `.env`:
+- [Data sources roadmap](docs/topology/01-data-sources/ROADMAP.md): real M2 figures for the UK, India, Other Asia and Rest of World.
+- [Logic roadmap](docs/topology/04-logic/ROADMAP.md): the Macro Breakout and Calendar Spread hedge choices, and pricing limits.
+- [Quant engine roadmap](docs/topology/06-quant-engine/ROADMAP.md): seven of the eight quant measures.
 
-- `HEDGEHUB_IMAGE`
-- `HEDGEHUB_DATA_DIR`
-- `HEDGEHUB_DASHBOARDS_DIR`
+## Disclaimer
 
-GitHub image publishing:
-
-- a GitHub Actions workflow at `.github/workflows/docker-publish.yml` builds multi-arch images for `linux/amd64` and `linux/arm64`
-- pushes on `main`, `master`, `codex/livedata`, tags starting with `v`, and manual runs
-- publishes to GitHub Container Registry as `ghcr.io/<owner>/<repo>`
-- the `codex/livedata` branch still publishes the legacy `ghcr.io/qudy2001/hedgehub-livedata` line
-- the `codex/postgresql` branch publishes the PostgreSQL line at `ghcr.io/qudy2001/hedgehub-postgresql`
-- if the package stays private, the NAS must log in first with `docker login ghcr.io`
-
-Nginx reverse proxy:
-
-- a ready-to-copy example config lives at `deploy/nginx/hedgehub.conf.example`
-- replace `hedgehub.example.com` with your real hostname
-- replace `192.168.1.50:8787` with your NAS IP and exposed HedgeHub port
-- replace the certificate paths with the certs already installed on your Nginx host
-- test and reload on the Nginx host with:
-
-```bash
-sudo nginx -t
-sudo systemctl reload nginx
-```
-
-Service scripts:
-
-```bash
-./scripts/startup.sh
-./scripts/restart.sh
-./scripts/shutdown.sh
-./scripts/publish-image.sh
-./scripts/publish-image-fast.sh
-```
-
-The scripts write the PID file and application log under `logs/`.
-
-## Database modes
-
-App configuration is now environment-driven:
-
-```env
-HEDGEHUB_ROLE=web
-HEDGEHUB_ENABLE_HTTP=true
-HEDGEHUB_ENABLE_BACKGROUND_JOBS=false
-
-DB_TYPE=postgres
-POSTGRES_HOST=localhost
-POSTGRES_PORT=5432
-POSTGRES_DB=optionsdb
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=postgres
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/optionsdb
-
-SQLITE_DATA_DIR=./data
-SQLITE_DB_PATH=./data/hedgehub.db
-```
-
-Runtime roles:
-
-- `web`
-  Starts Express, serves `dist`, exposes `/api/*`, and keeps background jobs off by default.
-- `scanner`
-  Disables HTTP and runs background refresh / scanner persistence loops against PostgreSQL.
-
-Local macOS PostgreSQL:
-
-```bash
-brew install postgresql@16
-brew services start postgresql@16
-createdb optionsdb
-psql postgresql://postgres:postgres@localhost:5432/optionsdb -c "CREATE EXTENSION IF NOT EXISTS timescaledb;"
-./scripts/startup.sh --local-db
-```
-
-SQLite fallback remains available:
-
-```bash
-DB_TYPE=sqlite ./scripts/startup.sh
-```
-
-SQLite-to-PostgreSQL migration:
-
-```bash
-./scripts/migrate_sqlite_to_postgres.py --resume
-```
-
-More detail lives in [docs/database.md](docs/database.md).
-
-Manual PostgreSQL image publish:
-
-```bash
-./scripts/publish-image.sh
-./scripts/publish-image-fast.sh
-```
-
-## What is implemented
-
-- front page dashboard for US, UK, EU, commodities, bonds, crypto, forex, and global trade
-- left strategy rail with the Bitcoin / IBIT example strategy
-- live proxy quote tracking stored in SQLite or PostgreSQL, depending on `DB_TYPE`
-- P&L timeline for daily BTC-to-80k scenarios through March 31
-- Greek-aware option model using delta, gamma, vega, and theta
-- TradingView embeds for ticker tape, advanced chart, market overview, economic calendar, and events
-- shared scanner persistence for TradingView Finder and Covered Income runs
-- candidate rank history and paper-trade promotion tracking for scanner workflows
-- regime-aware scanner payloads with IV rank, IV/HV spread, EV/BP, portfolio impact, and explainability data
-- progressive-disclosure scanner UI with a lean decision grid and deeper analytics in the detail area
-
-## Scanner intelligence
-
-The scanner platform is moving from stateless tables to persistent strategy-intelligence workflows:
-
-- shared run persistence and presets
-- candidate rank drift tracking
-- volatility regime classification
-- portfolio overlap diagnostics
-- explainable score breakdowns
-
-Implementation notes live here:
-
-- [docs/scanner-architecture.md](docs/scanner-architecture.md)
-- [docs/scoring-system.md](docs/scoring-system.md)
-- [docs/volatility-regime.md](docs/volatility-regime.md)
-- [docs/ui-architecture.md](docs/ui-architecture.md)
-
-## Current limits
-
-- TradingView provides embeddable widgets but not a public general-purpose quote/options REST API for this use case
-- Polymarket search is wired through the public Gamma API, but matching markets can be sparse depending on what is live
-- options chain quotes currently fall back to modeled pricing when a public chain feed is not available
-
-## Next upgrades
-
-- persist editable strategy parameters in the UI
-- add background jobs for recurring scans and alerting
-
-## Entry Research and Tiger data
-
-Covered Income and Threshold Hedge include a shared Entry Research panel for support, financial quality, comparable valuation, volatility history, demand and put-entry comparisons. See [setup, data semantics and validation](docs/entry-research.md). Tiger access is optional and requires your own OpenAPI data permissions. Run regression tests with `npm test`.
+HedgeHub is a personal research tool. Scores are heuristics, not probabilities of profit. Modelled prices are estimates and never stand in for market quotes. Nothing here is investment advice.

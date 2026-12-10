@@ -1,0 +1,82 @@
+# 1 · Data sources
+
+**English** · [中文](../../zh/topology/01-data-sources/README.md) · [Back to README](../../../README.md) · Next: [AI research](../02-ai-research/README.md)
+
+The left column of the topology. Everything HedgeHub knows about the outside world enters here. Six groups of sources feed the runtime, each over its own labelled arrow on the map.
+
+| Source group | What arrives | Status |
+|---|---|---|
+| [Market data](#market-data) | Quotes, option chains, price bars, IV history, capital flow | Built |
+| [Prediction markets](#prediction-markets) | Polymarket event odds | Built |
+| [Strategies and calendars](#strategies-and-calendars) | TradingView strategy finder, economic and earnings calendars | Built |
+| [Macro](#macro) | Global M2 money supply | Built for US, Euro area, Japan, China. Four regions are estimates: [roadmap](ROADMAP.md) |
+| [Social](#social) | X and Reddit discussion | Built, off by default |
+| [Manual](#manual-input) | Watchlist, catalysts, evidence review | Built |
+
+## Market data
+
+<img src="../../images/en/topology/source-market.png" alt="Topology card: market data sources" width="640">
+
+- **Sources.** US stocks and options come from the Tiger Brokers open platform. Crypto, FX and indices come from open sources. With nothing configured, Yahoo Finance and Stooq are the default.
+- **Tiger bridge.** A Python sidecar on port 8788 using Tiger's official SDK. It reads quotes only and places no trades. It is an optional Compose profile.
+- **What arrives.** Bid and ask with sizes, implied volatility, open interest, volume, IV history, OHLC bars from one minute to daily, order-size capital flow, fundamentals and earnings dates.
+- **Data quality.** Quotes are time-sensitive. A timestamp within 90 seconds is the best quality tier, and the interface shows when data is older.
+
+In the product, this is what fills the stock technicals and options analytics panels:
+
+<img src="../../images/product/main-technicals-options.png" alt="Stock technicals and options analytics panels" width="100%">
+
+## Prediction markets
+
+<img src="../../images/en/topology/source-polymarket.png" alt="Topology card: Polymarket event odds" width="640">
+
+- Markets come from Polymarket's public Gamma API and are matched to a stock's price thresholds by the resolver.
+- Matches are cached for 10 minutes, misses for 2 minutes and scans for 60 seconds.
+- They feed the **Polymarket Hedge** and **Probability Mismatch** hedge choices. Calendar rows keep each leg's own expiry.
+
+Matching markets can be sparse, depending on what is live on Polymarket.
+
+## Strategies and calendars
+
+<img src="../../images/en/topology/source-tradingview.png" alt="Topology card: TradingView strategy finder and calendars" width="640">
+
+- Options strategy finder rows (average payoff, maximum loss) feed the TradingView Finder scanner.
+- The economic calendar covers all countries and importance levels. The earnings calendar is the fallback when Tiger has no date.
+- Calendars refresh every hour and are cached. Chart and ticker widgets embed directly in the pages.
+
+## Macro
+
+<img src="../../images/en/topology/source-macro.png" alt="Topology card: global M2 money supply sources and conversion" width="640">
+
+Global M2 is rebuilt from official sources and converted to US dollars:
+
+| Region | Source | Unit and conversion |
+|---|---|---|
+| US | FRED `M2SL` | USD billions |
+| Euro area | ECB BSI via DBnomics | EUR millions × USD/EUR |
+| Japan | Bank of Japan | ¥100M ÷ JPY/USD |
+| China | PBoC via NBS | ¥100M ÷ CNY/USD |
+| FX | FRED daily H.10 | |
+
+Sources are checked hourly and refreshed daily. The UK, India, Other Asia and Rest of World are still estimates. See the [roadmap](ROADMAP.md).
+
+## Social
+
+<img src="../../images/en/topology/source-social.png" alt="Topology card: social discussion data" width="640">
+
+Social feeds are built but off by default, because they only run with matching paid API access.
+
+- **X:** one request, at most 100 posts from the last 7 days, cached for 1 hour.
+- **Reddit:** at most 100 submissions, no comments.
+
+## Manual input
+
+<img src="../../images/en/topology/source-manual.png" alt="Topology card: human input" width="640">
+
+- Monitored stocks, saved strategies and hedge choices.
+- A supplemental catalyst calendar kept by an admin, with a source and a review date. Reviews older than 7 days are flagged.
+- Evidence review on the tracker: nothing an AI writes counts until a person verifies it.
+
+The monitored stocks appear as the rail on the left of every interface:
+
+<img src="../../images/product/flex-overview.png" alt="Flex overview with the monitored stock rail" width="100%">
