@@ -109,7 +109,7 @@ N = 股价 × 手数 × 100      worst = 股价跌 10%、20%、30% 时的最低�
 | Macro Breakout | | 计划中，界面上显示为禁用 |
 | Calendar Spread | | 计划中，界面上显示为禁用 |
 
-<img src="../../../images/product/main-payoff-hedges.png" alt="盈亏热力图和对冲选项面板，Macro Breakout 和 Calendar Spread 标为 Planned" width="100%">
+<img src="../../../images/product/main-payoff-hedges.png" alt="Polymarket Hedge 的盈亏热力图、对冲选项面板（Macro Breakout 和 Calendar Spread 标为 Planned）和扫描结果（实时数据）" width="100%">
 
 两种计划中的选项见[后续安排](ROADMAP.md)。
 

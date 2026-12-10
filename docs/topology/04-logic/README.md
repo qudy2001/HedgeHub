@@ -109,7 +109,7 @@ More: [scanner-architecture.md](../../scanner-architecture.md), [volatility-regi
 | Macro Breakout | | Planned, shown disabled |
 | Calendar Spread | | Planned, shown disabled |
 
-<img src="../../images/product/main-payoff-hedges.png" alt="Payoff heatmap and hedge choices panel, with Macro Breakout and Calendar Spread marked Planned" width="100%">
+<img src="../../images/product/main-payoff-hedges.png" alt="Polymarket Hedge payoff heatmap, hedge choices panel with Macro Breakout and Calendar Spread marked Planned, and scanned results, on live data" width="100%">
 
 The two planned choices are described in the [roadmap](ROADMAP.md).
 

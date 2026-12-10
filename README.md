@@ -14,7 +14,7 @@
 
 <img src="docs/images/product/main-workspace.png" alt="HedgeHub Main workspace showing AI tracking, agent valuation, key levels and option distributions" width="100%">
 
-<sub>Main workspace in demo mode. Product screenshots in this repository use the built-in sample data, except the open interest, volume and capital flow panels, which show live market data.</sub>
+<sub>Main workspace in demo mode. Product screenshots in this repository use the built-in sample data, except the payoff heatmap and the open interest, volume and capital flow panels, which show live market data.</sub>
 
 </div>
 
@@ -99,9 +99,9 @@ Eight risk measures. Volatility and Sharpe are built; the other seven are planne
 
 ### Payoff heatmap and hedge choices
 
-Pick a candidate and see its modelled profit and loss across price and date, next to the hedge choices that produced it.
+Pick a candidate and see its modelled profit and loss across price and date, next to the hedge choices that produced it. Shown here: a Polymarket Hedge on SPY, pairing a prediction-market position with an option leg, with the scanned results below.
 
-<img src="docs/images/product/main-payoff-hedges.png" alt="Option payoff heatmap with hedge choices panel" width="100%">
+<img src="docs/images/product/main-payoff-hedges.png" alt="Polymarket plus option payoff heatmap, hedge choices panel and scanned option results" width="100%">
 
 ### Open interest, volume and capital flow
 
