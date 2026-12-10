@@ -147,7 +147,7 @@ PostgreSQL 中的一张表 `market_topic_snapshots`。每个话题每次运行�
 
 $$\hat{y}_{t+h} = \ell_t + \left(\phi + \phi^2 + \dots + \phi^h\right) b_t$$
 
-平滑参数取固定值（$\alpha = 0.5$，$\beta = 0.3$，$\phi = 0.85$），不做拟合，因为几十个数据点不足以支撑参数拟合。
+平滑参数取固定值 $\alpha = 0.5$ 、 $\beta = 0.3$ 、 $\phi = 0.85$ ，不做拟合，因为几十个数据点不足以支撑参数拟合。
 
 融合点从模型的终点向 AI 的目标点移动，移动比例由 AI 自述的把握程度决定：
 
