@@ -23,6 +23,7 @@
 - **Scores hedges from real quotes.** Seven option templates (collar, protective put, covered call and more) are built from the live chain, bought at the ask and sold at the bid, then scored 0 to 100 on protection, cost, upside and liquidity.
 - **Shows where the option market is positioned.** Open interest, volume, unusual-volume marks and order-size capital flow by strike and expiry.
 - **Runs an AI research desk.** Four AI platforms each own a research lane and write market topics back through an MCP server. A 12-role TradingAgents workflow produces a rating, a price target and the evidence behind it.
+- **Follows topics over time.** The Topic radar keeps a structured AI analysis snapshot of each social-media and news topic per run, and draws attention, sentiment, links between topics and tickers, and each topic's version history.
 - **Compares option prices with event odds.** Polymarket markets are matched to a stock's price thresholds for threshold hedges and probability-mismatch checks.
 - **Keeps a person in the loop.** Nothing an AI writes counts as evidence until someone reviews it.
 
@@ -46,6 +47,7 @@ Each part of the map is shown on its own below, re-arranged to fit the page, and
 | 4 | [Logic](docs/topology/04-logic/README.md) | Builder score, covered-income score, scanner intelligence, IV rank, hedge choices, distributions, pricing | Built. Two hedge choices are planned: [roadmap](docs/topology/04-logic/ROADMAP.md) |
 | 5 | [Outputs](docs/topology/05-outputs/README.md) | Main, Flex and Legacy interfaces, paper trading, admin, MCP and API, Greeks reference | Built |
 | 6 | [Quant engine](docs/topology/06-quant-engine/README.md) | Volatility and Sharpe, beta, covariance, skew and kurtosis, entropy, calibration, text similarity, backtest practice | Volatility and Sharpe are built. The other seven are planned: [roadmap](docs/topology/06-quant-engine/ROADMAP.md) |
+| 7 | [Topic radar](docs/topology/07-topic-radar/README.md) | Deep-analysis snapshots filed through the MCP server, and the page that draws them: attention stream, sentiment quadrant, relation network, lifecycle timeline | Built. Additions under consideration: [roadmap](docs/topology/07-topic-radar/ROADMAP.md) |
 
 ### Data sources
 
@@ -58,6 +60,12 @@ Six groups of external feeds: market data, prediction markets, strategies and ca
 Four AI platforms each own a research lane and write market topics back through the MCP server. [Read more →](docs/topology/02-ai-research/README.md)
 
 <img src="docs/images/en/topology/section-ai-daily-desk.png" alt="AI research · Daily desk" width="100%">
+
+### Topic radar
+
+A separate deep-analysis lane. An AI files one structured snapshot per topic per run, and the page draws the series four ways. [Read more →](docs/topology/07-topic-radar/README.md)
+
+<img src="docs/images/en/topology/section-topic-radar.png" alt="Topic radar" width="100%">
 
 ### AI research · TradingAgents
 
@@ -112,6 +120,12 @@ Pick a candidate and see its modelled profit and loss across price and date, nex
 Market topics written by the AI desk, plus tracked catalysts sorted into bullish, neutral and bearish. Each tracked item adds or removes points from the score only after it is reviewed.
 
 <img src="docs/images/product/main-ai-tracker.png" alt="AI catalyst tracker with market topics and tracked items" width="100%">
+
+### Topic radar
+
+How much attention each social-media and news topic holds, which way sentiment leans, how topics link to one another and to tickers, and how each has changed. Readings are AI assessments and do not feed position scoring. The screenshot shows the built-in sample data. [How each view is calculated →](docs/topology/07-topic-radar/README.md#the-page)
+
+<img src="docs/images/product/main-topic-radar.png" alt="Topic radar page with the attention stream, in demo mode with sample data" width="100%">
 
 ### Flex interface
 
@@ -193,6 +207,7 @@ The topology shows a few things that are designed but not finished. Each has a r
 - [Data sources roadmap](docs/topology/01-data-sources/ROADMAP.md): Korea, Singapore and Indonesia in the Other Asia M2 figure, and a measured Rest of World.
 - [Logic roadmap](docs/topology/04-logic/ROADMAP.md): the Macro Breakout and Calendar Spread hedge choices, and pricing limits.
 - [Quant engine roadmap](docs/topology/06-quant-engine/ROADMAP.md): seven of the eight quant measures.
+- [Topic radar roadmap](docs/topology/07-topic-radar/ROADMAP.md): semantic links with merge suggestions, lead and lag arrows, a price line on the timeline, and calibrating the projection weights.
 
 ## Disclaimer
 

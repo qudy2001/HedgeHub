@@ -33,6 +33,10 @@
 | `complete_analysis_task` | 交回分析结果 |
 | `list_market_topics` | 读取已追踪的话题 |
 | `upsert_market_topic` | 新建或更新话题 |
+| `submit_topic_analysis` | 为一个话题提交一份分析快照 |
+| `list_topic_analysis` | 读取某个话题此前的快照 |
+
+最后两个工具属于[话题雷达](../07-topic-radar/README.md)，那是一条独立的深度分析线，有自己的提示词。它的快照不会改动话题的权重和评分。
 
 **话题生命周期。** 热门话题依次经过 `新增 → 发酵中 → 活跃 → 降温 → 已结束`。锚点话题的状态是"长期"，不会结束。
 

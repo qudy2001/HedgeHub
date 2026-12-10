@@ -21,7 +21,7 @@ Switch between Main, Flex and Legacy with the control at the top right. All thre
 
 ## Main
 
-Payoff heatmap, ranked results and a broker-style option chain. Open interest and volume distributions with unusual-volume marks. A tracker with pinned AI topics, backtests and the agent report.
+Payoff heatmap, ranked results and a broker-style option chain. Open interest and volume distributions with unusual-volume marks. A tracker with pinned AI topics, backtests and the agent report. The [Topic radar](../07-topic-radar/README.md) page shows how social-media and news topics develop over time.
 
 <img src="../../images/product/main-workspace.png" alt="Main workspace" width="100%">
 
@@ -61,7 +61,7 @@ A scanner candidate can be promoted to a paper trade. The live portfolio streams
 
 ## Admin
 
-- Analysis tasks with 12 schedule templates and the Daily desk status panel.
+- Analysis tasks with 12 schedule templates, the Daily desk and Topic radar prompts, and the Daily desk status panel.
 - Catalysts calendar and user management.
 
 The Daily desk status panel shows what each AI platform last wrote in its lane and when:
@@ -74,7 +74,7 @@ The schedule templates produce a prompt to paste into a scheduled task on each p
 
 ## External interfaces
 
-- **MCP tools** let AI platforms read and write topics and tasks. See [AI research](../02-ai-research/README.md#daily-desk-four-ai-platforms).
+- **MCP tools**: six tools let AI platforms read and write topics, tasks and analysis snapshots. See [AI research](../02-ai-research/README.md#daily-desk-four-ai-platforms) and [Topic radar](../07-topic-radar/README.md#2--file).
 - **Strategy query API** with per-user API keys, described in [gpt-strategy-query-openapi.json](../../gpt-strategy-query-openapi.json).
 - **CSV export** from the results table.
 

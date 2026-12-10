@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Topic Radar 面板设计方案</title>
+<style>
+:root{--bg:#0f191d;--panel:#162328;--panel2:#1b2b31;--line:#2b3e45;--text:#dce8eb;--muted:#97aeb6;--green:#50cba1;--red:#f08089;--amber:#e6a020;--purple:#a07de0;--blue:#5aa9ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;padding:28px 20px 60px}
+main{max-width:1160px;margin:0 auto}
+h1{font-size:22px;margin:0 0 6px;font-weight:600}
+.lead{color:var(--muted);font-size:14px;margin:0 0 26px;line-height:1.6}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px 18px;margin-bottom:22px}
+.head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+.tag{font-size:12px;font-weight:600;color:var(--bg);background:var(--green);border-radius:6px;padding:2px 8px}
+h2{font-size:17px;margin:0;font-weight:600}
+.sub{color:var(--muted);font-size:13px;margin:4px 0 14px;line-height:1.6}
+.sub b{color:var(--text);font-weight:500}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:inherit}
+.legend{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px}
+.drawer{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:13px}
+.drawer h3{font-size:14px;margin:0 0 2px;font-weight:600}
+.drawer .m{color:var(--muted);font-size:12px;margin-bottom:12px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.kpi{background:var(--bg);border-radius:8px;padding:8px 10px}
+.kpi span{display:block;color:var(--muted);font-size:11px}
+.kpi b{font-size:18px;font-weight:600}
+.ev{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.ev .k{font-size:12px;font-weight:600;margin-bottom:3px}
+.ev p{margin:0 0 8px;color:var(--muted);font-size:12px;line-height:1.5}
+.tog{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;color:var(--muted)}.tog button{font:inherit;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:7px;padding:4px 10px;cursor:pointer}.tog button.on{color:var(--bg);background:var(--green);border-color:var(--green);font-weight:600}
+.netwrap{position:relative}
+.tip{position:absolute;z-index:5;width:310px;display:none;pointer-events:none;background:#0b1316;border:1px solid #3a525b;border-radius:12px;padding:12px 14px;font-size:12px;line-height:1.5;color:var(--text);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.tip .t{font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;margin-bottom:2px}
+.tip .v{margin-left:auto;font-weight:700;border-radius:6px;padding:1px 7px;color:#0b1316}
+.tip .why{color:var(--muted);margin:6px 0 10px}
+.tip .ps{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 0;margin-bottom:8px}
+.tip .ps span{display:block;color:var(--muted);font-size:10.5px}
+.tip .ps b{font-weight:600}
+.tip .h{font-size:10.5px;color:var(--muted);margin-bottom:4px}
+.tip .nw{margin-bottom:6px}
+.tip .nw b{display:block;font-weight:500}
+.tip .nw span{color:var(--muted);font-size:11px}
+.note{color:var(--muted);font-size:12px;margin-top:22px}
+@media(max-width:860px){.split{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>Topic Radar 面板设计方案</h1>
+<p class="lead">以下四种视图基于 Builder 深色主题设计，数据均为模拟，仅用于评审版式与交互。各视图可组合使用：总览视图用于首屏，明细视图用于下钻分析。</p>
+
+<section>
+<div class="head"><span class="tag">A</span><h2>主题热度流图</h2></div>
+<p class="sub"><b>展示近 30 日各主题的关注度变化。</b>流带宽度对应关注度指数，颜色对应情绪方向（绿色偏多，红色偏空，灰蓝中性），竖线标注关键事件。适用于首屏总览；主题超过 8 个时可读性下降。</p>
+<svg id="river" viewBox="0 0 1100 330" role="img" aria-label="示例：六个话题 30 天热度河流图"></svg>
+<div class="legend"><span><i style="background:var(--green)"></i>Bullish</span><span><i style="background:var(--red)"></i>Bearish</span><span><i style="background:#5f8794"></i>Neutral</span><span>Band width = attention index (est.)</span></div>
+</section>
+
+<section>
+<div class="head"><span class="tag">B</span><h2>情绪与动量象限图</h2></div>
+<p class="sub"><b>用于判断当前应优先关注的主题，并观察其演变路径。</b>横轴为关注度动量，纵轴为净情绪；气泡为最新一期，大小对应关注度指数。曲线轨迹为过去 30 日的路径，每个节点代表一期更新，颜色越淡时间越早；锥形阴影为模型预测的概率范围（外层 80%，内层 50%），紫色箭头为 Grok 判断的方向，箭头指向锥外即表示两者分歧；点状曲线为两者加权融合后的走向。琥珀色虚线外圈表示炒作风险偏高。默认仅显示气泡与概率锥；悬停任一主题可查看其历史轨迹、Grok 方向与融合走向。</p>
+<svg id="quad" viewBox="0 0 1100 490" role="img" aria-label="示例：话题按升温速度和净情绪分布的象限图"></svg>
+<div class="legend"><span><svg width="46" height="10" style="display:inline-block;width:46px;vertical-align:-1px;margin-right:6px"><path d="M2,7 C12,0 22,10 44,3" fill="none" stroke="#97aeb6" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="4.6" r="2" fill="#97aeb6"/><circle cx="29" cy="5.6" r="2.4" fill="#97aeb6"/></svg>Past 30 days · one node per run, older runs fade</span><span><svg width="46" height="10" style="display:inline-block;width:46px;vertical-align:-1px;margin-right:6px"><path d="M2,7 C12,0 22,10 38,4" fill="none" stroke="#97aeb6" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 6"/><circle cx="41" cy="3.5" r="3" fill="none" stroke="#97aeb6" stroke-width="1.6"/></svg>Blended projection (next 5 runs)</span><span><svg width="34" height="14" style="display:inline-block;width:34px;vertical-align:-3px;margin-right:6px"><path d="M2,8 C12,2 22,1 30,2 C35,5 35,10 30,13 C22,12 12,11 2,8Z" fill="#97aeb6" opacity=".3"/><path d="M2,8 C12,5 22,5 28,5.5 C31,7 31,9 28,10 C22,10 12,9.5 2,8Z" fill="#97aeb6" opacity=".5"/></svg>Model forecast range (outer 80%, inner 50%)</span><span><svg width="34" height="14" style="display:inline-block;width:34px;vertical-align:-3px;margin-right:6px"><path d="M3,10 Q14,2 26,5" fill="none" stroke="#a07de0" stroke-width="2.4" stroke-linecap="round"/><path d="M24,1.5L32,6L23.5,9.5Q26,5.5 24,1.5Z" fill="#a07de0"/></svg>Grok expected direction</span><span><svg width="16" height="16" style="display:inline-block;width:16px;vertical-align:-4px;margin-right:6px"><circle cx="8" cy="8" r="6.5" fill="none" stroke="#e6a020" stroke-width="1.5" stroke-dasharray="3 3"/></svg>Elevated manipulation risk</span><span>Bubble = latest run, size = attention index</span><span>Hover a topic for its trail, Grok direction and blended path</span></div>
+</section>
+
+<section>
+<div class="head"><span class="tag">C</span><h2>关联网络图</h2></div>
+<p class="sub"><b>呈现主题、标的与市场指标之间的关联结构。</b>节点环色区分类型，红色菱形为当前选中主题；连线颜色表示关联方向（-1 负相关至 +1 正相关），线宽表示关联强度。悬停节点可高亮其全部关联；悬停连线可查看关联依据、量化参数及相关资讯。拖动时间滑块可回放任一时点的网络；连线上的箭头由领先方指向滞后方；灰色点状线表示两个主题语义相近，相似度过高时提示合并。右侧面板展示所选主题的核心指标与信息来源。</p>
+<div class="split">
+<div class="netwrap"><div class="tip" id="tip"></div><div class="tog"><span>连线配色</span><button class="on" data-net="pal:ref">蓝 / 粉</button><button data-net="pal:hh">红 / 绿</button><span style="margin-left:14px">背景</span><button class="on" data-net="light:0">深色</button><button data-net="light:1">浅色</button><span style="margin-left:14px">语义连线</span><button class="on" data-net="sem:1">显示</button><button data-net="sem:0">隐藏</button></div>
+<div class="tog"><span>时间回放</span><button id="netPlay">播放</button><input type="range" id="netT" min="0" max="4" step="1" value="4" style="width:220px;accent-color:var(--green)"><span id="netTL" style="color:var(--text);font-weight:600;min-width:110px">Dec 10 (latest)</span><span>每格一周，仅显示该时点已存在的节点与关联</span></div>
+<svg id="net" viewBox="0 0 760 535" role="img" aria-label="示例：话题、股票与市场信号的关联网络"></svg></div>
+<div class="drawer">
+<h3>Social: TSLA robotaxi launch</h3>
+<div class="m">Stage: Active · Source: X · Updated 07:02 ET (Grok)</div>
+<div class="kpis"><div class="kpi"><span>Attention</span><b>78</b></div><div class="kpi"><span>Momentum</span><b style="color:var(--green)">+41%</b></div><div class="kpi"><span>Net sentiment</span><b style="color:var(--green)">+34</b></div><div class="kpi"><span>Manipulation risk</span><b style="color:var(--amber)">Medium</b></div></div>
+<div class="ev"><div class="k" style="color:var(--green)">Confirmed</div><p>Launch city confirmed in a company statement; regulatory filing on record.</p><div class="k" style="color:var(--amber)">Unconfirmed</div><p>Fleet-size estimates and screenshots without attribution.</p><div class="k">Related</div><p>TSLA (strong, positive) · FSD regulatory probe (inverse) · AI capex scepticism (weak, inverse)</p></div>
+</div>
+</div>
+</section>
+
+<section>
+<div class="head"><span class="tag">D</span><h2>主题生命周期时间轴</h2></div>
+<p class="sub"><b>将主题的前身、演变与衍生置于同一时间轴。</b>每条泳道对应一个主题，色带按版本分段（v1、v2…），核心论点发生变化时开启新版本；紫色飘带表示主题间的传承关系（合并、分拆），今日线右侧的虚线为预期演变。悬停任一版本可查看该阶段的论点、时间范围与版本变更原因。上方为同期收盘价走势，便于观察主题演变与价格变动的先后关系。</p>
+<div class="netwrap"><div class="tip" id="tip2"></div><svg id="lanes" viewBox="0 0 1100 540" role="img" aria-label="示例：股价与话题生命周期泳道"></svg></div>
+<div class="legend"><span><i style="background:#2c5d6b"></i>New</span><span><i style="background:#3b8496"></i>Developing</span><span><i style="background:#5ab8cf"></i>Active</span><span><i style="background:#3a4d54"></i>Fading</span><span><i style="background:var(--purple);opacity:.6"></i>Lineage (merge or split)</span><span><i style="background:transparent;border:1.2px dashed var(--muted)"></i>Projected</span><span>v1, v2… = version, opened when the core thesis changes</span></div>
+</section>
+
+<p class="note">注：全部数据为模拟数据。建议方案：以情绪与动量象限图（B）作为首屏总览，选中主题后进入生命周期时间轴（D）下钻，关联网络图（C）作为独立标签页。</p>
+</main>
+<script>
+const NS="http://www.w3.org/2000/svg";
+const C={bg:"#0f191d",panel:"#162328",line:"#2b3e45",text:"#dce8eb",muted:"#97aeb6",green:"#50cba1",red:"#f08089",amber:"#e6a020",purple:"#a07de0",neutral:"#5f8794"};
+function el(p,tag,a,txt){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;p.appendChild(e);return e}
+function curve(pts){let d="";for(let i=0;i<pts.length-1;i++){const p0=pts[Math.max(i-1,0)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(i+2,pts.length-1)];d+=`C${(p1[0]+(p2[0]-p0[0])/6).toFixed(1)},${(p1[1]+(p2[1]-p0[1])/6).toFixed(1)} ${(p2[0]-(p3[0]-p1[0])/6).toFixed(1)},${(p2[1]-(p3[1]-p1[1])/6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`}return d}
+const g=(t,m,s,h)=>h*Math.exp(-((t-m)**2)/(2*s*s));
+
+(function river(){
+const s=document.getElementById("river"),N=31,X0=20,X1=1080,MID=175;
+const topics=[
+{n:"AI capex scepticism",c:C.red,f:t=>4+g(t,26,4,34)},
+{n:"Chip export controls",c:C.red,f:t=>10+g(t,12,5,20)+g(t,24,3,10)},
+{n:"TSLA robotaxi launch",c:C.green,f:t=>8+g(t,17,3,16)+g(t,28,4,40)},
+{n:"Fed rate-cut odds",c:C.neutral,f:t=>16+g(t,6,4,14)+g(t,21,5,8)},
+{n:"NVDA earnings beat",c:C.green,f:t=>5+g(t,9,2.5,38)},
+{n:"Retail short squeeze",c:C.neutral,f:t=>3+g(t,4,3,24)}];
+const x=i=>X0+(X1-X0)*i/(N-1);
+const vals=topics.map(tp=>Array.from({length:N},(_,i)=>tp.f(i)));
+const tot=Array.from({length:N},(_,i)=>vals.reduce((a,v)=>a+v[i],0));
+const k=230/Math.max(...tot);
+for(let i=0;i<N;i+=5){el(s,"line",{x1:x(i),y1:40,x2:x(i),y2:300,stroke:C.line,"stroke-width":1,opacity:.5});const d=new Date(2026,10,10+i);el(s,"text",{x:x(i),y:320,"text-anchor":"middle","font-size":11,fill:C.muted},d.toLocaleDateString("en-US",{month:"short",day:"numeric"}))}
+let base=tot.map(t=>MID-t*k/2);
+topics.forEach((tp,j)=>{
+const top=base.map((b,i)=>[x(i),b]),bot=base.map((b,i)=>[x(i),b+vals[j][i]*k]);
+const d="M"+top[0].join(",")+curve(top)+"L"+bot[N-1].join(",")+curve(bot.slice().reverse())+"Z";
+const p=el(s,"path",{d,fill:tp.c,opacity:.82,stroke:C.panel,"stroke-width":2});el(p,"title",{},tp.n);
+let bi=0;vals[j].forEach((v,i)=>{if(i>1&&i<N-3&&v>vals[j][bi])bi=i});
+if(vals[j][bi]*k>18)el(s,"text",{x:x(bi),y:base[bi]+vals[j][bi]*k/2+4,"text-anchor":"middle","font-size":12,"font-weight":600,fill:C.bg},tp.n);
+base=base.map((b,i)=>b+vals[j][i]*k)});
+[[9,"NVDA earnings"],[17,"Launch date confirmed"],[26,"Capex guidance cut"]].forEach(([i,t])=>{el(s,"line",{x1:x(i),y1:26,x2:x(i),y2:300,stroke:C.amber,"stroke-width":1,"stroke-dasharray":"3 4"});el(s,"text",{x:x(i)+5,y:22,"font-size":11,fill:C.amber},t)});
+})();
+
+(function quad(){
+const s=document.getElementById("quad"),L=70,R=1070,T=24,B=440,cx=L+(R-L)/3,cy=(T+B)/2,N=22;
+const X=v=>cx+(v/100)*(R-cx),Y=v=>cy-(v/60)*(cy-T);
+el(s,"rect",{x:cx,y:T,width:R-cx,height:cy-T,fill:C.green,opacity:.06});
+el(s,"rect",{x:cx,y:cy,width:R-cx,height:B-cy,fill:C.red,opacity:.06});
+el(s,"rect",{x:L,y:T,width:R-L,height:B-T,fill:"none",stroke:C.line,rx:8});
+el(s,"line",{x1:cx,y1:T,x2:cx,y2:B,stroke:C.line});el(s,"line",{x1:L,y1:cy,x2:R,y2:cy,stroke:C.line});
+[["Gaining attention · bullish",R-12,T+20,"end",C.green],["Gaining attention · bearish",R-12,B-12,"end",C.red],["Losing attention",L+12,T+20,"start",C.muted]].forEach(a=>el(s,"text",{x:a[1],y:a[2],"text-anchor":a[3],"font-size":12,fill:a[4],opacity:.9},a[0]));
+[-50,0,50,100].forEach(v=>el(s,"text",{x:X(v),y:B+18,"text-anchor":"middle","font-size":11,fill:C.muted},(v>0?"+":"")+v+"%"));
+[-40,0,40].forEach(v=>el(s,"text",{x:L-10,y:Y(v)+4,"text-anchor":"end","font-size":11,fill:C.muted},(v>0?"+":"")+v));
+el(s,"text",{x:(L+R)/2,y:B+38,"text-anchor":"middle","font-size":12,fill:C.muted},"Attention momentum (change vs prior run)");
+el(s,"text",{x:18,y:cy,"text-anchor":"middle","font-size":12,fill:C.muted,transform:`rotate(-90 18 ${cy})`},"Net sentiment");
+const cr=(p0,p1,p2,p3,t)=>[0,1].map(i=>.5*(2*p1[i]+(p2[i]-p0[i])*t+(2*p0[i]-5*p1[i]+4*p2[i]-p3[i])*t*t+(3*p1[i]-p0[i]-3*p2[i]+p3[i])*t*t*t));
+function sample(w,n){const o=[];for(let j=0;j<n;j++){const u=j/(n-1)*(w.length-1),i=Math.min(Math.floor(u),w.length-2);o.push(cr(w[Math.max(i-1,0)],w[i],w[i+1],w[Math.min(i+2,w.length-1)],u-i))}return o}
+function cseg(p,i){const p0=p[Math.max(i-1,0)],p1=p[i],p2=p[i+1],p3=p[Math.min(i+2,p.length-1)];return `C${(p1[0]+(p2[0]-p0[0])/6).toFixed(1)},${(p1[1]+(p2[1]-p0[1])/6).toFixed(1)} ${(p2[0]-(p3[0]-p1[0])/6).toFixed(1)},${(p2[1]-(p3[1]-p1[1])/6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`}
+const days=[];for(let d=new Date(2026,11,10);days.length<N;d.setDate(d.getDate()-1))if(d.getDay()%6)days.unshift(d.toLocaleDateString("en-US",{month:"short",day:"numeric"}));
+const mk=el(el(s,"defs",{}),"marker",{id:"garrow",markerUnits:"userSpaceOnUse",markerWidth:12,markerHeight:12,refX:5,refY:5,orient:"auto"});el(mk,"path",{d:"M1,1L9,5L1,9Q3.5,5 1,1Z",fill:C.purple,stroke:C.purple,"stroke-width":1,"stroke-linejoin":"round"});
+const all=el(s,"g",{});
+[{n:"TSLA robotaxi launch",a:78,h:0,src:"X",w:[[-20,5],[5,-6],[30,10],[14,20],[41,34]],m:[[54,41],[62,45]],g:[[58,38],[72,38]],k:.5},
+{n:"AI capex scepticism",a:64,h:1,src:"X",w:[[-15,8],[10,7],[36,-5],[62,-13],[84,-26]],m:[[92,-35],[96,-42]],g:[[84,-38],[70,-46]],k:.5},
+{n:"Chip export controls",a:52,h:0,src:"News",w:[[40,-8],[56,-26],[36,-42],[22,-31],[8,-32]],m:[[-4,-31],[-12,-28]],g:[[-2,-26],[-8,-16]],k:.4},
+{n:"Fed rate-cut odds",a:46,h:0,src:"News",w:[[30,-14],[46,6],[22,24],[5,15],[-6,10]],m:[[-13,6],[-17,2]],g:[[2,13],[14,17]],k:.6},
+{n:"NVDA earnings beat",a:38,h:0,src:"News",w:[[58,18],[78,38],[42,47],[-8,45],[-34,40]],m:[[-41,34],[-45,29]],g:[[-42,36],[-47,33]],k:.4},
+{n:"Retail short squeeze",a:22,h:1,src:"X",w:[[70,28],[42,40],[6,31],[-20,20],[-43,4]],m:[[-47,-4],[-47,-11]],g:[[-46,0],[-48,-4]],k:.3},
+{n:"Humanoid robot demo",a:30,h:1,src:"X",w:[[-30,-8],[-10,-1],[10,1],[24,7],[62,22]],m:[[76,30],[86,34]],g:[[70,19],[67,9]],k:.5}].forEach(t=>{
+const last=t.w[t.w.length-1],col=last[1]>12?C.green:last[1]<-12?C.red:C.neutral,r=8+t.a*.42,g=el(all,"g",{style:"cursor:pointer"});
+const raw=sample(t.w,N),H=raw.map(p=>[X(p[0]),Y(p[1])]),px=a=>a.map(p=>[X(p[0]),Y(p[1])]),M=px(t.m),G=px(t.g),F=px(t.m.map((p,i)=>[p[0]*(1-t.k)+t.g[i][0]*t.k,p[1]*(1-t.k)+t.g[i][1]*t.k])),P=H.concat(F),c=H[N-1];
+for(let i=0;i<N-1;i++)el(g,"path",{class:"fl",visibility:"hidden",d:"M"+H[i][0].toFixed(1)+","+H[i][1].toFixed(1)+cseg(P,i),fill:"none",stroke:col,"stroke-width":(1+1.8*i/N).toFixed(2),"stroke-linecap":"round",opacity:(.14+.6*i/N).toFixed(2)});
+const f1=v=>v.toFixed(1),fp=arr=>{const q=H.concat(arr);let d="M"+f1(c[0])+","+f1(c[1]);for(let i=N-1;i<q.length-1;i++)d+=cseg(q,i);return d};
+const pt=q=>f1(q[0])+","+f1(q[1]),e=F[1],wd=t.h?44:26+(t.a%3)*5,nrm=(p,q)=>{const l=Math.hypot(q[0]-p[0],q[1]-p[1])||1;return[(q[0]-p[0])/l,(q[1]-p[1])/l]},t0=nrm(c,M[1]),t1=nrm(M[0],M[1]);
+const cone=w=>{const up=[c,[M[0][0]-t0[1]*w*.5,M[0][1]+t0[0]*w*.5],[M[1][0]-t1[1]*w,M[1][1]+t1[0]*w]],lo=[[M[1][0]+t1[1]*w,M[1][1]-t1[0]*w],[M[0][0]+t0[1]*w*.5,M[0][1]-t0[0]*w*.5],c];
+return "M"+pt(c)+cseg(up,0)+cseg(up,1)+`C${pt([up[2][0]+t1[0]*w*1.3,up[2][1]+t1[1]*w*1.3])} ${pt([lo[0][0]+t1[0]*w*1.3,lo[0][1]+t1[1]*w*1.3])} ${pt(lo[0])}`+cseg(lo,0)+cseg(lo,1)+"Z"};
+const c80=el(g,"path",{d:cone(wd),fill:col,opacity:.11});el(c80,"title",{},`${t.n} · model forecast, next 5 runs · outer band 80%, inner band 50% (simulated)`);
+el(g,"path",{d:cone(wd*.45),fill:col,opacity:.17,"pointer-events":"none"});
+const gu=nrm(c,G[1]),ml=Math.hypot(M[1][0]-c[0],M[1][1]-c[1]),inside=Math.acos(Math.max(-1,Math.min(1,gu[0]*t0[0]+gu[1]*t0[1])))<=Math.atan2(wd,ml),r0=r+(t.h?12:6),r1=r0+46,sg=t0[0]*gu[1]-t0[1]*gu[0]>0?1:-1,rm=(r0+r1)/2;
+el(g,"path",{d:`M${pt([c[0]+gu[0]*r0,c[1]+gu[1]*r0])}Q${pt([c[0]+gu[0]*rm-gu[1]*sg*10,c[1]+gu[1]*rm+gu[0]*sg*10])} ${pt([c[0]+gu[0]*r1,c[1]+gu[1]*r1])}`,class:"fl",visibility:"hidden",fill:"none",stroke:C.purple,"stroke-width":2.4,"stroke-linecap":"round","marker-end":"url(#garrow)"});
+el(g,"path",{class:"fl",visibility:"hidden",d:fp(F),fill:"none",stroke:col,"stroke-width":2.6,"stroke-linecap":"round","stroke-dasharray":"0.1 7"});
+el(g,"circle",{class:"fl",visibility:"hidden",cx:e[0],cy:e[1],r:5,fill:C.panel,stroke:col,"stroke-width":2});
+[[[M[1][0]+sg*t1[1]*(wd+12),M[1][1]-sg*t1[0]*(wd+12)],"80% range","middle",C.text],[[c[0]+gu[0]*(r1+16),c[1]+gu[1]*(r1+16)],inside?"Grok: consistent":"Grok: diverges",gu[0]>.3?"start":gu[0]<-.3?"end":"middle",C.purple],[[e[0]+(t0[0]<0?-9:9),e[1]],"Blend",t0[0]<0?"end":"start",C.text]].forEach(([q,lab,anc,fc])=>el(g,"text",{class:"fl",x:f1(q[0]),y:f1(q[1]+4),"text-anchor":anc,"font-size":10.5,"font-weight":600,fill:fc,stroke:C.panel,"stroke-width":3,"paint-order":"stroke",visibility:"hidden"},lab));
+el(g,"circle",{class:"fl",visibility:"hidden",cx:H[0][0],cy:H[0][1],r:3.5,fill:C.panel,stroke:col,"stroke-width":1.5,opacity:.6});
+for(let i=1;i<N-1;i++){const c=el(g,"circle",{class:"fl",visibility:"hidden",cx:H[i][0],cy:H[i][1],r:(1.8+1.9*i/N).toFixed(1),fill:col,opacity:(.3+.6*i/N).toFixed(2)});el(c,"title",{},`${t.n} · run ${i+1} of ${N} · ${days[i]} · momentum ${(raw[i][0]>0?"+":"")+Math.round(raw[i][0])}% · net sentiment ${(raw[i][1]>0?"+":"")+Math.round(raw[i][1])}`)}
+const x=H[N-1][0],y=H[N-1][1];
+if(t.h)el(g,"circle",{cx:x,cy:y,r:r+6,fill:"none",stroke:C.amber,"stroke-width":1.5,"stroke-dasharray":"4 4"});
+el(g,"circle",{cx:x,cy:y,r,fill:col,opacity:.95,stroke:C.panel,"stroke-width":2});
+el(g,"text",{x,y:y+4,"text-anchor":"middle","font-size":12,"font-weight":700,fill:C.bg},t.a);
+el(g,"text",{x,y:y+r+(t.h?22:16),"text-anchor":"middle","font-size":12,fill:C.text,stroke:C.panel,"stroke-width":3,"paint-order":"stroke"},t.n);
+el(g,"text",{x,y:y+r+(t.h?36:30),"text-anchor":"middle","font-size":10.5,fill:C.muted},t.src);
+g.addEventListener("mouseenter",()=>{all.childNodes.forEach(o=>o.setAttribute("opacity",o===g?1:.12));g.querySelectorAll(".fl").forEach(o=>o.setAttribute("visibility","visible"))});
+g.addEventListener("mouseleave",()=>{all.childNodes.forEach(o=>o.setAttribute("opacity",1));g.querySelectorAll(".fl").forEach(o=>o.setAttribute("visibility","hidden"))})});
+})();
+
+(function net(){
+const s=document.getElementById("net");
+const st={pal:"ref",light:false,sem:true,t:4};
+const PAL={ref:{neg:[58,160,216],pos:[240,69,126]},hh:{neg:[240,128,137],pos:[80,203,161]}};
+const RING={focal:"#ff3b3b",social:"#9d8cf0",news:"#f58a1f",ticker:"#8ee04a",signal:"#f2e21c"};
+const nodes={
+robo:[385,222,0,"focal","Robotaxi launch"],
+squeeze:[120,215,15,"social","Short squeeze"],fsd:[150,335,15,"social","FSD safety footage"],robot:[320,395,15,"social","Humanoid robot demo"],capex:[610,310,17,"social","AI capex scepticism"],
+fed:[120,100,15,"news","Fed rate-cut odds"],probe:[255,300,15,"news","FSD regulatory probe"],chip:[680,170,15,"news","Chip export controls"],nvdaE:[640,70,15,"news","NVDA earnings"],
+TSLA:[270,160,22,"ticker","TSLA"],NVDA:[540,195,22,"ticker","NVDA"],
+tiv:[215,42,15,"signal","TSLA IV"],flow:[370,32,15,"signal","Call volume"],niv:[510,48,15,"signal","NVDA IV"]};
+const edges=[["robo","TSLA",.9],["robo","probe",-.7],["robo","robot",.5],["robo","capex",-.35],["robo","fsd",.4],["robo","flow",.8],["TSLA","tiv",.6],["TSLA","flow",.7],["probe","TSLA",-.6],["fsd","TSLA",.3],["fsd","probe",-.5],["squeeze","TSLA",.4],["squeeze","flow",.5],["fed","TSLA",.3],["fed","NVDA",.25],["capex","NVDA",-.8],["chip","NVDA",-.7],["nvdaE","NVDA",.9],["nvdaE","capex",-.5],["chip","capex",.4],["NVDA","niv",.5],["capex","niv",.6],["robot","NVDA",.3],["robot","TSLA",.5],["fed","tiv",-.3],["robo","NVDA",.2],["squeeze","fsd",.3]];
+const DATES=["Nov 12","Nov 19","Nov 26","Dec 3","Dec 10 (latest)"],NS={capex:2,robot:3,niv:2,fsd:1,flow:1},NE={squeeze:2};
+const START={"robo-flow":2,"robo-capex":3,"chip-capex":3,"robo-NVDA":3,"robot-NVDA":3,"robot-TSLA":3,"nvdaE-capex":3,"fed-tiv":2,"robo-fsd":2,"robo-probe":1};
+const DIR={"robo-TSLA":1,"robo-flow":1,"chip-NVDA":1,"nvdaE-NVDA":1,"capex-NVDA":1,"probe-TSLA":1,"fed-TSLA":1,"squeeze-flow":1,"TSLA-tiv":1,"capex-niv":1,"robo-robot":1};
+const SEM=[["fsd","probe",.87,"Both topics track driver-assistance safety; their summaries share most entities and claims."],["robo","fsd",.66,"Shared subject (unsupervised driving) with a different focus."],["capex","nvdaE",.58,"Both concern AI demand and reach opposite conclusions."],["robot","robo",.52,"Shared company and product-roadmap framing."]];
+const vis=k=>st.t>=(NS[k]||0)&&st.t<=(NE[k]??4);
+const INFO={
+"robo-TSLA":{why:"Robotaxi discussion accounts for the largest share of TSLA mentions this week. Topic attention and the share price have risen in step since the launch date was confirmed.",type:"AI assessment + statistical",lag:"Topic leads price by ~1 session",conf:"High",since:"Nov 27",news:[["Company statement","Dec 8","Launch city and date confirmed for first commercial rides"],["X · 4 high-reach accounts","Dec 9","Pilot-area ride footage exceeds 2M views"]]},
+"robo-probe":{why:"The regulatory inquiry into FSD is the principal counter-argument cited in robotaxi discussion. Sentiment on the robotaxi topic weakens in the same period as probe headlines.",type:"AI assessment",lag:"Contemporaneous",conf:"Medium",since:"Nov 19",news:[["Newswire","Nov 19","Regulator issues information request on driver-assistance incidents"],["X · replies","Dec 6","Probe referenced in roughly 20% of sceptical replies (est.)"]]},
+"robo-flow":{why:"Call volume in TSLA weekly options peaked on the three sessions with the highest robotaxi attention.",type:"Statistical",lag:"Topic leads by 0-1 session",conf:"Medium",since:"Dec 1",news:[["Options data","Dec 9","Call volume at 1.8x the 20-day average"]]},
+"capex-NVDA":{why:"Commentary questioning AI capital expenditure identifies NVDA as the most exposed name. The rise in topic attention coincides with NVDA underperformance.",type:"AI assessment + statistical",lag:"Contemporaneous",conf:"High",since:"Dec 5",news:[["Earnings call","Dec 5","Major cloud customer lowers next-year capex guidance"],["X · FinTwit","Dec 7","'Capex peak' thread circulates widely"]]},
+"chip-NVDA":{why:"Draft export controls would restrict shipments of advanced accelerators; NVDA is cited in the majority of coverage.",type:"AI assessment",lag:"News leads price by ~1 session",conf:"Medium",since:"Nov 21",news:[["Government notice","Nov 21","Draft rule extends licence requirement to AI accelerators"]]},
+"nvdaE-NVDA":{why:"Results and guidance above consensus; the largest single positive driver for NVDA within the window.",type:"AI assessment + statistical",lag:"Contemporaneous",conf:"High",since:"Nov 19",news:[["Company filing","Nov 19","Quarterly revenue and guidance above consensus"]]},
+"nvdaE-capex":{why:"The two topics carry opposing views on AI demand and are frequently cited against each other.",type:"AI assessment",lag:"Not applicable",conf:"Medium",since:"Dec 5",news:[["X · quote posts","Dec 6","Earnings figures cited in rebuttal of the capex-peak thread"]]},
+"TSLA-tiv":{why:"TSLA implied volatility has risen alongside the share price ahead of the launch date.",type:"Statistical",lag:"Contemporaneous",conf:"Medium",since:"Nov 27",news:[]}};
+function col(v){const p=PAL[st.pal],mid=st.light?[226,236,240]:[70,92,100],e=v<0?p.neg:p.pos,t=Math.min(1,Math.abs(v)*1.15);return "rgb("+mid.map((m,i)=>Math.round(m+(e[i]-m)*t)).join(",")+")"}
+function draw(){
+while(s.firstChild)s.removeChild(s.firstChild);
+const bg=st.light?"#ffffff":"#111c20",ink=st.light?"#14306b":"#dce8eb",sub=st.light?"#5b6b73":"#97aeb6";
+el(s,"rect",{x:0,y:0,width:760,height:535,rx:12,fill:bg,stroke:st.light?"#d9e2e6":C.line});
+const defs=el(s,"defs",{}),lg=el(defs,"linearGradient",{id:"scale"});
+[-1,-.5,0,.5,1].forEach((v,i)=>el(lg,"stop",{offset:i*25+"%","stop-color":col(v)}));
+const eg=el(s,"g",{fill:"none","stroke-linecap":"round"}),sgp=el(s,"g",{fill:"none","stroke-linecap":"round"}),hg=el(s,"g",{fill:"none"});
+const tip=document.getElementById("tip"),wrap=tip.parentNode;
+function hideTip(){tip.style.display="none";tip.dataset.k="";eg.childNodes.forEach(p=>p.setAttribute("opacity",.9))}
+function showTip(ev,a,b,v,vp){const k=a+"-"+b;
+if(tip.dataset.k!==k){tip.dataset.k=k;const A=nodes[a][4],B=nodes[b][4],i=INFO[k]||{why:A+" and "+B+(v>0?" have moved in the same direction":" have moved in opposite directions")+" over recent observations. No qualitative rationale on record.",type:"Computed",lag:"Not estimated",conf:"Low",since:"Dec 3",news:[]};
+tip.innerHTML=`<div class="t">${A} <span style="color:var(--muted)">\u2194</span> ${B}<span class="v" style="background:${col(v)}">${(v>0?"+":"")+v.toFixed(2)}</span></div><div class="why">${i.why}</div><div class="ps"><div><span>Direction</span><b>${v>0?"Positive":"Inverse"}</b></div><div><span>Strength</span><b>${Math.abs(v)>=.7?"Strong":Math.abs(v)>=.4?"Moderate":"Weak"}</b></div><div><span>Basis</span><b>${i.type}</b></div><div><span>Lead / lag</span><b>${i.lag}</b></div><div><span>Confidence</span><b>${i.conf}</b></div><div><span>First observed</span><b>${i.since} (30-day window)</b></div><div><span>As of</span><b>${DATES[st.t]}</b></div><div><span>Leads</span><b>${DIR[k]?(DIR[k]>0?A:B):"Not established"}</b></div></div><div class="h">Supporting sources</div>`+(i.news.length?i.news.map(n=>`<div class="nw"><b>${n[2]}</b><span>${n[0]} · ${n[1]}</span></div>`).join(""):`<div class="nw"><span>No sources on record.</span></div>`);
+eg.childNodes.forEach(p=>p.setAttribute("opacity",p.dataset.a===a&&p.dataset.b===b?1:.1));tip.style.display="block"}
+place(ev)}
+function place(ev){
+const r=wrap.getBoundingClientRect();let x=ev.clientX-r.left+16,y=ev.clientY-r.top+16;
+if(x+310>r.width)x=ev.clientX-r.left-326;if(x<0)x=4;if(y+tip.offsetHeight>r.height)y=Math.max(0,ev.clientY-r.top-tip.offsetHeight-12);
+tip.style.left=x+"px";tip.style.top=y+"px"}
+edges.forEach(([a,b,v0],i)=>{const key=a+"-"+b,s0=START[key]||0;if(!vis(a)||!vis(b)||st.t<s0)return;const v=+(v0*Math.min(1,.55+.15*(st.t-s0))).toFixed(2);
+const A=nodes[a],B=nodes[b],dx=B[0]-A[0],dy=B[1]-A[1],k=(i%2?1:-1)*(.14+(i%5)*.03),qx=(A[0]+B[0])/2-dy*k,qy=(A[1]+B[1])/2+dx*k;
+const d=`M${A[0]},${A[1]}Q${qx},${qy} ${B[0]},${B[1]}`,vp=el(eg,"path",{d,stroke:col(v),"stroke-width":(1+Math.abs(v)*4.2).toFixed(1),opacity:.9,"data-a":a,"data-b":b}),hp=el(hg,"path",{d,stroke:"transparent","stroke-width":16,"pointer-events":"stroke",style:"cursor:help"});
+if(DIR[key]){const u=.56,w=1-u,ax=w*w*A[0]+2*w*u*qx+u*u*B[0],ay=w*w*A[1]+2*w*u*qy+u*u*B[1],an=Math.atan2(2*w*(qy-A[1])+2*u*(B[1]-qy),2*w*(qx-A[0])+2*u*(B[0]-qx))*180/Math.PI+(DIR[key]<0?180:0);
+el(eg,"path",{d:"M-6,-6L6,0L-6,6Q-2,0 -6,-6Z",transform:`translate(${ax.toFixed(1)},${ay.toFixed(1)}) rotate(${an.toFixed(1)})`,fill:ink,stroke:ink,"stroke-width":1.5,"stroke-linejoin":"round",opacity:.9,"data-a":a,"data-b":b})}
+hp.addEventListener("mousemove",ev=>showTip(ev,a,b,v,vp));hp.addEventListener("mouseleave",hideTip)});
+if(st.sem)SEM.forEach(([a,b,sim,note])=>{if(!vis(a)||!vis(b))return;const A=nodes[a],B=nodes[b],k=-.34,qx=(A[0]+B[0])/2-(B[1]-A[1])*k,qy=(A[1]+B[1])/2+(B[0]-A[0])*k,d=`M${A[0]},${A[1]}Q${qx},${qy} ${B[0]},${B[1]}`;
+el(sgp,"path",{d,stroke:sub,"stroke-width":2.6,"stroke-dasharray":"0.1 6.5",opacity:.95});
+if(sim>=.85){const mx=(A[0]+2*qx+B[0])/4,my=(A[1]+2*qy+B[1])/4;el(sgp,"rect",{x:mx-26,y:my-9,width:52,height:18,rx:9,fill:C.amber});el(sgp,"text",{x:mx,y:my+4,"text-anchor":"middle","font-size":10.5,"font-weight":700,fill:"#0b1316",stroke:"none"},"Merge?")}
+const hp=el(hg,"path",{d,stroke:"transparent","stroke-width":16,"pointer-events":"stroke",style:"cursor:help"});
+hp.addEventListener("mousemove",ev=>{const k2="sem"+a+b;if(tip.dataset.k!==k2){tip.dataset.k=k2;tip.innerHTML=`<div class="t">${nodes[a][4]} <span style="color:var(--muted)">≈</span> ${nodes[b][4]}<span class="v" style="background:${sub}">${sim.toFixed(2)}</span></div><div class="why">${note}</div><div class="ps"><div><span>Link type</span><b>Semantic similarity</b></div><div><span>Method</span><b>Text embedding of topic summaries</b></div><div><span>Suggested action</span><b>${sim>=.85?"Review for merge":"None"}</b></div><div><span>As of</span><b>${DATES[st.t]}</b></div></div>`;tip.style.display="block"}place(ev)});
+hp.addEventListener("mouseleave",hideTip)});
+const ng=el(s,"g",{});
+for(const k in nodes){if(!vis(k))continue;const[x,y,r,t,lab]=nodes[k],g=el(ng,"g",{"data-k":k,style:"cursor:pointer"});
+if(t==="focal")el(g,"rect",{x:x-15,y:y-15,width:30,height:30,rx:3,fill:bg,stroke:RING.focal,"stroke-width":5,transform:`rotate(45 ${x} ${y})`});
+else el(g,"circle",{cx:x,cy:y,r,fill:bg,stroke:RING[t],"stroke-width":5});
+el(g,"text",{x,y:t==="ticker"?y+5:y+r+(t==="focal"?26:17),"text-anchor":"middle","font-size":t==="ticker"?12:13,"font-weight":t==="ticker"||t==="focal"?700:500,fill:ink,stroke:bg,"stroke-width":t==="ticker"?0:3.5,"paint-order":"stroke"},lab);
+g.addEventListener("mouseenter",()=>{const on=new Set([k]);eg.childNodes.forEach(p=>{const hit=p.dataset.a===k||p.dataset.b===k;p.setAttribute("opacity",hit?1:.07);if(hit){on.add(p.dataset.a);on.add(p.dataset.b)}});ng.childNodes.forEach(n=>n.setAttribute("opacity",on.has(n.dataset.k)?1:.2))});
+g.addEventListener("mouseleave",()=>{eg.childNodes.forEach(p=>p.setAttribute("opacity",.9));ng.childNodes.forEach(n=>n.setAttribute("opacity",1))})}
+el(s,"rect",{x:22,y:446,width:150,height:10,rx:2,fill:"url(#scale)"});
+[["-1",22],["0",97],["+1",172]].forEach(([t,x])=>el(s,"text",{x,y:472,"text-anchor":"middle","font-size":11,fill:sub},t));
+el(s,"text",{x:190,y:455,"font-size":11.5,fill:sub},"Correlation: -1 inverse to +1 positive. Line weight = strength.");
+let lx=30;[["focal","Selected topic"],["social","Social topic"],["news","News topic"],["ticker","Ticker"],["signal","Market indicator"]].forEach(([t,lab])=>{
+if(t==="focal")el(s,"rect",{x:lx-5,y:486,width:10,height:10,fill:bg,stroke:RING[t],"stroke-width":3,transform:`rotate(45 ${lx} 491)`});else el(s,"circle",{cx:lx,cy:491,r:6,fill:bg,stroke:RING[t],"stroke-width":3});
+el(s,"text",{x:lx+12,y:495,"font-size":11.5,fill:sub},lab);lx+=34+lab.length*6.6});
+el(s,"path",{d:"M-6,-6L6,0L-6,6Q-2,0 -6,-6Z",transform:"translate(30,517)",fill:ink,stroke:ink,"stroke-width":1.5,"stroke-linejoin":"round"});el(s,"text",{x:44,y:521,"font-size":11.5,fill:sub},"Arrow: leader to lagger");
+el(s,"path",{d:"M196,520Q212,508 228,520",fill:"none",stroke:sub,"stroke-width":2.6,"stroke-linecap":"round","stroke-dasharray":"0.1 6.5"});el(s,"text",{x:238,y:521,"font-size":11.5,fill:sub},"Semantic similarity");
+el(s,"rect",{x:362,y:508,width:52,height:18,rx:9,fill:C.amber});el(s,"text",{x:388,y:521,"text-anchor":"middle","font-size":10.5,"font-weight":700,fill:"#0b1316"},"Merge?");el(s,"text",{x:422,y:521,"font-size":11.5,fill:sub},"Merge candidate (similarity 0.85 or above)");
+}
+document.querySelectorAll("[data-net]").forEach(b=>b.addEventListener("click",()=>{const[k,v]=b.dataset.net.split(":");st[k]=k==="light"||k==="sem"?v==="1":v;document.querySelectorAll(`[data-net^="${k}:"]`).forEach(o=>o.classList.toggle("on",o===b));draw()}));
+draw();
+const sl=document.getElementById("netT"),tl=document.getElementById("netTL");let timer;
+function setT(v){st.t=v;sl.value=v;tl.textContent=DATES[v];draw()}
+sl.addEventListener("input",()=>{clearInterval(timer);setT(+sl.value)});
+document.getElementById("netPlay").addEventListener("click",()=>{clearInterval(timer);let v=0;setT(0);timer=setInterval(()=>{v++;setT(v);if(v>=4)clearInterval(timer)},900)});
+})();
+
+(function lanes(){
+const s=document.getElementById("lanes"),tip=document.getElementById("tip2"),wrap=tip.parentNode,L=200,R=1080,D=104,NOW=90,x=d=>L+(R-L)*d/D;
+const base=new Date(2026,8,11),dt=d=>{const q=new Date(base);q.setDate(q.getDate()+d);return q.toLocaleDateString("en-US",{month:"short",day:"numeric"})};
+el(s,"rect",{x:x(NOW),y:14,width:R-x(NOW),height:496,fill:C.text,opacity:.035});
+for(let i=0;i<=D;i+=15){el(s,"line",{x1:x(i),y1:14,x2:x(i),y2:510,stroke:C.line,opacity:.6});el(s,"text",{x:x(i),y:528,"text-anchor":"middle","font-size":11,fill:C.muted},dt(i))}
+el(s,"line",{x1:x(NOW),y1:8,x2:x(NOW),y2:510,stroke:C.text,"stroke-width":1.2,opacity:.7});
+el(s,"text",{x:x(NOW)+6,y:22,"font-size":11,"font-weight":600,fill:C.text},"Today");el(s,"text",{x:R-4,y:22,"text-anchor":"end","font-size":11,fill:C.muted},"Projected");
+el(s,"text",{x:14,y:58,"font-size":13,"font-weight":600,fill:C.text},"TSLA");el(s,"text",{x:14,y:76,"font-size":11.5,fill:C.muted},"Daily close, 90 days");
+let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+let pv=100;const pr=Array.from({length:NOW+1},(_,i)=>{pv+=(rnd()-.47)*2.4+(i>52&&i<58?1.6:0)+(i>76?1:0)-(i>40&&i<46?1.3:0);return pv});
+const mn=Math.min(...pr),mx=Math.max(...pr),pts=pr.map((v,i)=>[x(i),112-(v-mn)/(mx-mn)*80]).filter((_,i)=>i%3===0);
+el(s,"path",{d:"M"+pts[0].join(",")+curve(pts)+`L${x(NOW)},118L${L},118Z`,fill:C.green,opacity:.1});
+el(s,"path",{d:"M"+pts[0].join(",")+curve(pts),fill:"none",stroke:C.green,"stroke-width":2.2,"stroke-linecap":"round"});
+const st={n:"#2c5d6b",d:"#3b8496",a:"#5ab8cf",f:"#3a4d54"},SN={n:"New",d:"Developing",a:"Active",f:"Fading"};
+const T=[
+{id:"cyber",n:"Cybercab unveil",src:"News",v:[[0,12,"a","Prototype reveal","Coverage of the prototype reveal and the stated production targets.","Initial version."],[12,22,"f","Post-event fade","Coverage declined; open questions on timing moved to the launch topic.","Attention below threshold for five consecutive runs."]]},
+{id:"fsd12",n:"FSD v12 rollout",src:"X",v:[[4,20,"a","Wide release","Owner footage of the new release drives positive sentiment.","Initial version."],[20,40,"f","Absorbed by launch debate","Discussion moved from the software release to its role in unsupervised rides.","Subject of the thesis changed."]]},
+{id:"robo",n:"Robotaxi launch",src:"X + News",v:[[28,52,"d","Launch timing speculation","Unconfirmed reports on city and timing; sentiment divided.","Created by merging two predecessor topics."],[52,76,"a","Launch date confirmed","Company confirms city and date; debate moves from whether to how large.","A company statement changed the core claim."],[76,90,"a","Commercial rides live","First paid rides; focus shifts to ride quality and fleet scale.","Launch occurred; evidence moved from statements to observations."]],proj:104},
+{id:"econ",n:"Robotaxi unit economics",src:"News",v:[[70,90,"d","Pricing and margins","Analyst notes on per-mile pricing and operating cost.","Split from Robotaxi launch v2."]],proj:104},
+{id:"safe",n:"Robotaxi safety incidents",src:"X",v:[[80,90,"n","Early incident reports","Isolated footage of interventions; unconfirmed.","Split from Robotaxi launch v3."]],proj:98},
+{id:"probe",n:"FSD regulatory probe",src:"News",v:[[40,62,"a","Information request","Regulator requests incident data from the company.","Initial version."],[62,90,"d","Formal investigation","Inquiry upgraded; scope now includes unsupervised operation.","Regulatory action widened the scope."]],proj:104}];
+const Y={};T.forEach((t,j)=>Y[t.id]=150+j*60);
+[["cyber",22,"robo",29,0,"Merged"],["fsd12",40,"robo",47,0,"Merged"],["robo",64,"econ",70,0,"Split"],["robo",74,"safe",80,0,"Split"],["safe",98,"probe",103,1,"Expected merge"]].forEach(([a,d1,b,d2,pj,lab])=>{
+const x1=x(d1),x2=x(d2),y1=Y[a]+15,y2=Y[b]+15,m=(x1+x2)/2,h=8;
+el(s,"path",{d:`M${x1},${y1-h}C${m},${y1-h} ${m},${y2-h} ${x2},${y2-h}L${x2},${y2+h}C${m},${y2+h} ${m},${y1+h} ${x1},${y1+h}Z`,fill:pj?"none":C.purple,opacity:pj?.9:.5,stroke:C.purple,"stroke-width":pj?1.3:0,...(pj?{"stroke-dasharray":"4 4"}:{})});
+el(s,"text",{x:m+(y2>y1&&!pj?8:-8),y:(y1+y2)/2+4,"text-anchor":y2>y1&&!pj?"start":"end","font-size":10.5,"font-weight":600,fill:C.purple,stroke:C.panel,"stroke-width":3,"paint-order":"stroke"},lab)});
+T.forEach(t=>{const y=Y[t.id],cur=t.v.length;
+el(s,"line",{x1:14,y1:y-12,x2:R,y2:y-12,stroke:C.line,opacity:.7});
+el(s,"text",{x:14,y:y+13,"font-size":13,"font-weight":600,fill:C.text},t.n);
+el(s,"text",{x:14,y:y+30,"font-size":11.5,fill:C.muted},t.src+" · "+(t.proj?"current v"+cur:"closed at v"+cur));
+if(t.proj)el(s,"rect",{x:x(NOW)+2,y:y+4,width:x(t.proj)-x(NOW)-4,height:22,rx:5,fill:"none",stroke:C.muted,"stroke-width":1.2,"stroke-dasharray":"4 4",opacity:.8});
+t.v.forEach(([d1,d2,k,title,thesis,chg],i)=>{
+const r=el(s,"rect",{x:x(d1)+1.5,y:y+4,width:x(d2)-x(d1)-3,height:22,rx:5,fill:st[k],style:"cursor:help"});
+el(s,"text",{x:x(d1)+9,y:y+19,"font-size":11,"font-weight":700,fill:"#fff","pointer-events":"none"},"v"+(i+1));
+el(s,"text",{x:x(d1)+4,y:y+40,"font-size":10.5,fill:C.muted,"pointer-events":"none"},title);
+r.addEventListener("mousemove",ev=>{if(tip.dataset.k!==t.id+i){tip.dataset.k=t.id+i;
+tip.innerHTML=`<div class="t">${t.n}<span class="v" style="background:${st[k]};color:#fff">v${i+1} of ${cur}</span></div><div class="why"><b style="color:var(--text);font-weight:600">${title}.</b> ${thesis}</div><div class="ps"><div><span>Period</span><b>${dt(d1)} to ${d2===NOW?"present":dt(d2)}</b></div><div><span>Stage</span><b>${SN[k]}</b></div><div><span>Source</span><b>${t.src}</b></div><div><span>Runs in version</span><b>${Math.round((d2-d1)*5/7)}</b></div></div><div class="h">Reason for new version</div><div class="nw"><b>${chg}</b></div>`;tip.style.display="block"}
+const q=wrap.getBoundingClientRect();let tx=ev.clientX-q.left+16,ty=ev.clientY-q.top+16;if(tx+310>q.width)tx=ev.clientX-q.left-326;if(ty+tip.offsetHeight>q.height)ty=Math.max(0,ev.clientY-q.top-tip.offsetHeight-12);tip.style.left=tx+"px";tip.style.top=ty+"px"});
+r.addEventListener("mouseleave",()=>{tip.style.display="none";tip.dataset.k=""})})});
+})();
+</script>
+</body>
+</html>

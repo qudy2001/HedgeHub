@@ -23,6 +23,7 @@
 - **用真实报价给对冲方案评分。** 从实时期权链生成 7 种策略（领口、保护性看跌、备兑看涨等），买入按卖价、卖出按买价，再按保护、成本、上行和流动性四项打出 0 到 100 分。
 - **显示期权市场的持仓位置。** 按行权价和到期日展示未平仓量、成交量、异常成交量标记，以及按订单大小划分的资金流。
 - **运行一个 AI 研究台。** 四个 AI 平台各负责一条研究线，通过 MCP 服务把市场话题写回系统。TradingAgents 的 12 个角色协作给出评级、目标价和依据。
+- **持续跟踪话题的演变。** 话题雷达在每次运行时为每个社交媒体和新闻话题保存一份结构化的 AI 分析快照，并画出热度、情绪、话题与标的之间的关联，以及每个话题的版本历史。
 - **把期权价格和事件概率放在一起比较。** Polymarket 的市场会匹配到股票的价格门槛，用于门槛对冲和概率错配检查。
 - **始终有人把关。** AI 写的内容在人工核对之前都不算证据。
 
@@ -46,6 +47,7 @@
 | 4 | [计算逻辑](topology/04-logic/README.md) | Builder 评分、备兑收益评分、扫描器智能层、IV 排名、对冲策略清单、分布图、定价 | 已完成。两种对冲策略尚在计划中：[后续安排](topology/04-logic/ROADMAP.md) |
 | 5 | [输出](topology/05-outputs/README.md) | Main、Flex、Legacy 三套界面，模拟交易，管理后台，MCP 与 API，希腊字母对应表 | 已完成 |
 | 6 | [量化引擎](topology/06-quant-engine/README.md) | 波动率与夏普比率、beta、协方差、偏度与峰度、熵、概率校准、文本相似度、回测实践 | 波动率与夏普比率已完成，其余七项尚在计划中：[后续安排](topology/06-quant-engine/ROADMAP.md) |
+| 7 | [话题雷达](topology/07-topic-radar/README.md) | 通过 MCP 服务提交的深度分析快照，以及展示它们的页面：主题热度流图、情绪与动量象限、关联网络图、生命周期时间线 | 已完成。仍在考虑的补充功能见[后续安排](topology/07-topic-radar/ROADMAP.md) |
 
 ### 数据源
 
@@ -58,6 +60,12 @@
 四个 AI 平台各负责一条研究线，通过 MCP 服务把市场话题写回系统。 [详细讲解 →](topology/02-ai-research/README.md)
 
 <img src="../images/zh/topology/section-ai-daily-desk.png" alt="AI 研究 · 每日研究台" width="100%">
+
+### 话题雷达
+
+独立的深度分析线。AI 每次运行为每个话题提交一份结构化快照，页面用四种方式展示整个序列。 [详细讲解 →](topology/07-topic-radar/README.md)
+
+<img src="../images/zh/topology/section-topic-radar.png" alt="话题雷达" width="100%">
 
 ### AI 研究 · TradingAgents
 
@@ -112,6 +120,12 @@ Docker Compose 服务和后台任务，以及它们读写的数据库和文件�
 AI 研究台写入的市场话题，以及按看多、中性、看空归类的追踪项。追踪项只有在人工核对后才会给评分加分或减分。
 
 <img src="../images/product/main-ai-tracker.png" alt="AI 催化剂追踪页面：市场话题和追踪项" width="100%">
+
+### 话题雷达
+
+每个社交媒体和新闻话题获得多少关注、情绪偏向哪一边、话题之间以及话题与标的之间如何关联、各自经历了哪些变化。读数是 AI 的评估，不参与持仓评分。截图使用内置的示例数据。 [各视图的计算方法 →](topology/07-topic-radar/README.md#页面)
+
+<img src="../images/product/main-topic-radar.png" alt="话题雷达页面与主题热度流图，演示模式下的示例数据" width="100%">
 
 ### Flex 界面
 
@@ -195,6 +209,7 @@ docker compose up -d
 - [数据源后续安排](topology/01-data-sources/ROADMAP.md)：把韩国、新加坡和印度尼西亚纳入亚洲其他地区的 M2，以及世界其他地区的实测数据。
 - [计算逻辑后续安排](topology/04-logic/ROADMAP.md)：Macro Breakout 和 Calendar Spread 两种对冲策略，以及定价模型的局限。
 - [量化引擎后续安排](topology/06-quant-engine/ROADMAP.md)：八项量化指标中的七项。
+- [话题雷达后续安排](topology/07-topic-radar/ROADMAP.md)：语义关联与合并建议、领先与滞后箭头、时间线上的价格线，以及预测权重的校准。
 
 ## 免责声明
 

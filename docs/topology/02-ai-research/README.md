@@ -33,6 +33,10 @@ Admin task template → Scheduler (every 60 s) → analysis_tasks → MCP server
 | `complete_analysis_task` | Hand the result back |
 | `list_market_topics` | Read what is already tracked |
 | `upsert_market_topic` | Write or update a topic |
+| `submit_topic_analysis` | File one analysis snapshot for a topic |
+| `list_topic_analysis` | Read a topic's earlier snapshots |
+
+The last two belong to the [Topic radar](../07-topic-radar/README.md), a separate deep-analysis lane with its own prompt. Its snapshots never change a topic's weight or scores.
 
 **Topic lifecycle.** A trending topic moves through `new → developing → active → fading → resolved`. Anchor topics are `standing` and never resolve.
 

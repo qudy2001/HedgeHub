@@ -12,6 +12,7 @@ const SECTIONS = {
   'section-data-sources': { head: '#c-src', color: '--blue', hi: ['c-src'], w: 640,
     cols: [['s-market', 's-social'], ['s-poly', 's-tv'], ['s-macro', 's-human']] },
   'section-ai-daily-desk': { head: '#c-core', color: '--violet', hi: ['ai'], w: 1120, cols: [['ai']] },
+  'section-topic-radar': { head: '@radarhead', color: '--pink', hi: ['radar'], w: 1120, cols: [['radar']] },
   'section-tradingagents': { color: '--cyan', hi: ['tahub'], w: 2060, cols: [['tahub']], special: 'ta' },
   'section-runtime-storage': { color: '--coral', hi: ['hub', 'store'], w: 1040, cols: [['hub'], ['@storehead', 'store']] },
   'section-logic': { head: '#c-logic', color: '--amber', hi: ['c-logic'], w: 780,
@@ -66,7 +67,7 @@ for (const [name, cfg] of Object.entries(SECTIONS)) {
     const mini = document.createElement('div');
     mini.className = 'mini';
     mini.style.cssText = `width:${B.width * K}px;height:${B.height * K}px;--hc:var(${cfg.color})`;
-    const regions = ['c-src', 'ai', 'tahub', 'hub', 'store', 'c-logic', 'o-main', 'o-flex', 'o-legacy', 'o-paper', 'o-admin', 'o-api', 'o-greeks', 'c-math'];
+    const regions = ['c-src', 'ai', 'radar', 'tahub', 'hub', 'store', 'c-logic', 'o-main', 'o-flex', 'o-legacy', 'o-paper', 'o-admin', 'o-api', 'o-greeks', 'c-math'];
     for (const id of regions) {
       const r = $(id).getBoundingClientRect();
       const i = document.createElement('i');
@@ -85,8 +86,15 @@ for (const [name, cfg] of Object.entries(SECTIONS)) {
     if (cfg.head) {
       const top = document.createElement('div'); top.className = 'sxt';
       const left = document.createElement('div');
-      const src = cfg.head === '@greekhead' ? headOf($('o-greeks')) : [...document.querySelector(cfg.head).children].slice(0, 2);
-      for (const e of src) left.appendChild(e.cloneNode(true));
+      if (cfg.head === '@radarhead') {
+        // the card's own tag and title become the section heading
+        const h = document.createElement('h2'); h.className = 'colhead'; h.style.color = `var(${cfg.color})`; h.textContent = $('radar').querySelector('h3').textContent;
+        const sub = document.createElement('p'); sub.className = 'colsub'; sub.textContent = $('radar').querySelector('.tag').textContent;
+        left.append(h, sub);
+      } else {
+        const src = cfg.head === '@greekhead' ? headOf($('o-greeks')) : [...document.querySelector(cfg.head).children].slice(0, 2);
+        for (const e of src) left.appendChild(e.cloneNode(true));
+      }
       top.append(left, mini); solo.appendChild(top);
     }
     const cols = document.createElement('div'); cols.className = 'sxc';
@@ -96,6 +104,7 @@ for (const [name, cfg] of Object.entries(SECTIONS)) {
       cols.appendChild(c);
     }
     solo.appendChild(cols);
+    if (cfg.head === '@radarhead') solo.querySelectorAll('#radar > .tag, #radar > h3').forEach((e) => e.remove());
     if (!cfg.head) { mini.classList.add('float'); (solo.querySelector('.sxhead') || cols.firstElementChild.firstElementChild).appendChild(mini); }
     if (cfg.special === 'ta') {
       // stages run left to right instead of top to bottom
