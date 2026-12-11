@@ -73,6 +73,8 @@ test("Chinese prompts name only real tools, real categories and the active filte
   for (const template of ZH) {
     const text = render(template.id, { includeQueue: !template.queueRunner });
     for (const tool of text.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []) assert.ok(HEDGEHUB_MCP_TOOLS.includes(tool), `${template.id}: ${tool}`);
+    // The Seeking Alpha brief keeps no AI topics: its own test is in aiScheduleTemplates.test.js.
+    if (template.standalone) continue;
     assert.match(text, /先调用 list_market_topics，参数 status 设为 "active"/, template.id);
     assert.match(text, /"HedgeHub connector unavailable（HedgeHub 连接器不可用）"/, template.id);
     for (const [, category] of text.matchAll(/category (?:为 |用 )?([a-z]+)/g)) assert.ok(MARKET_TOPIC_CATEGORIES.includes(category), `${template.id}: ${category}`);
@@ -86,7 +88,7 @@ test("Chinese prompts name only real tools, real categories and the active filte
 test("the Chinese scoring guidance matches how HedgeHub reads the scores, and summaries fit the Builder", () => {
   assert.equal(topicSentiment({ bullishScore: 55, bearishScore: 40 }), "Bullish");
   assert.equal(topicSentiment({ bullishScore: 70, bearishScore: 30 }), "Strong bullish");
-  for (const template of ZH) {
+  for (const template of ZH.filter((template) => !template.standalone)) {
     const text = render(template.id);
     assert.match(text, /\+15 以上算看多，\+40 以上算强烈看多，看空同理/, template.id);
     assert.match(text, /commodity 和 forex 话题也按对股市的影响打分/, template.id);

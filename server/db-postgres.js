@@ -2362,7 +2362,8 @@ const INBOUND_EMAIL_COLUMNS = `
   author,
   symbols,
   article_url AS "articleUrl",
-  detail`;
+  detail,
+  tags`;
 
 // Stores one parsed email (see server/inboundEmail.js). Returns the stored row, or null when an email with the same
 // Message-ID is already there.
@@ -2398,11 +2399,30 @@ export function createInboundEmail(data) {
 const INBOUND_ARTICLE_KEY = "COALESCE(article_url, 'id:' || id)";
 const inboundSymbolFilter = (symbol) =>
   `symbols @> ${quoteLiteral(JSON.stringify([String(symbol).toUpperCase()]))}::jsonb`;
+// The two "whose emails" filters of the inbox: emails naming any of a list of tickers (an empty list matches none),
+// and emails sent for one reason.
+function inboundAudienceFilters({ anySymbols = null, alertType = null } = {}) {
+  const where = [];
+  if (Array.isArray(anySymbols)) {
+    const names = anySymbols.map((symbol) => quoteLiteral(String(symbol).toUpperCase().slice(0, 12)));
+    where.push(names.length ? `symbols ?| ARRAY[${names.join(", ")}]` : "FALSE");
+  }
+  if (alertType) where.push(`detail->>'alertType' = ${quoteLiteral(String(alertType))}`);
+  return where;
+}
 
 // Newest first, without the bodies. `symbol` keeps the emails that name that ticker; `before` (an id) pages back;
 // `search` looks in the headline, the author and the tickers; `distinct` keeps one email (the first) per article.
-export function listInboundEmails({ limit = 50, symbol = null, kind = null, before = null, search = null, distinct = false } = {}) {
-  const where = [];
+// `after` and `through` bound the ids (after < id <= through); `ids` keeps just those emails; `receivedAfter` (a
+// Date) drops older ones; `ascending` returns the oldest first; `anySymbols` keeps emails naming at least one of
+// those tickers; `alertType` keeps one reason for the alert ("author" = an author the reader follows).
+export function listInboundEmails({ limit = 50, symbol = null, kind = null, before = null, search = null, distinct = false, after = null, through = null, ids = null, receivedAfter = null, ascending = false, anySymbols = null, alertType = null } = {}) {
+  const where = [...inboundAudienceFilters({ anySymbols, alertType })];
+  const whole = (value) => Number.isInteger(Number(value)) && Number(value) > 0;
+  if (whole(after)) where.push(`id > ${Number(after)}`);
+  if (whole(through)) where.push(`id <= ${Number(through)}`);
+  if (Array.isArray(ids)) where.push(`id IN (${[0, ...ids.filter(whole).map(Number)].join(", ")})`);
+  if (receivedAfter instanceof Date && !Number.isNaN(receivedAfter.getTime())) where.push(`received_at > ${quoteLiteral(receivedAfter.toISOString())}::timestamptz`);
   if (symbol) where.push(inboundSymbolFilter(symbol));
   if (kind) where.push(`kind = ${quoteLiteral(kind)}`);
   if (Number.isInteger(Number(before)) && Number(before) > 0) where.push(`id < ${Number(before)}`);
@@ -2418,19 +2438,152 @@ export function listInboundEmails({ limit = 50, symbol = null, kind = null, befo
     SELECT ${INBOUND_EMAIL_COLUMNS}
     FROM inbound_emails
     ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-    ORDER BY id DESC
+    ORDER BY id ${ascending ? "ASC" : "DESC"}
     LIMIT ${Math.min(Math.max(Math.trunc(Number(limit)) || 50, 1), 200)}
   `);
 }
 
 // How many articles there are of each kind (all of them, or those naming `symbol`), and when the last email came.
-export function countInboundEmails({ symbol = null } = {}) {
+export function countInboundEmails({ symbol = null, anySymbols = null, alertType = null } = {}) {
+  const where = [...(symbol ? [inboundSymbolFilter(symbol)] : []), ...inboundAudienceFilters({ anySymbols, alertType })];
   return queryJson(`
     SELECT kind, COUNT(DISTINCT ${INBOUND_ARTICLE_KEY})::int AS count, MAX(received_at) AS "lastReceivedAt"
     FROM inbound_emails
-    ${symbol ? `WHERE ${inboundSymbolFilter(symbol)}` : ""}
+    ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
     GROUP BY kind
     ORDER BY kind
+  `);
+}
+
+// What the charts count: one row per article received after `since`, with its tags and nothing of its text.
+export function listInboundEmailTags({ since } = {}) {
+  const from = since instanceof Date && !Number.isNaN(since.getTime()) ? since : new Date(Date.now() - 91 * 86_400_000);
+  return queryJson(`
+    SELECT id, received_at AS "receivedAt", kind, symbols, tags
+    FROM inbound_emails
+    WHERE received_at > ${quoteLiteral(from.toISOString())}::timestamptz
+      AND id IN (SELECT MIN(id) FROM inbound_emails GROUP BY ${INBOUND_ARTICLE_KEY})
+    ORDER BY id DESC
+    LIMIT 20000
+  `);
+}
+
+// ---- Seeking Alpha ratings (db/init/016, shared/seekingAlphaRatings.js) ----------------------------------------
+const score = (value) => (value === null || value === undefined ? "NULL" : quoteLiteral(String(Number(value))));
+const label = (value) => (value ? quoteLiteral(String(value)) : "NULL");
+
+// Stores one import: [{ symbol, quant, saAnalysts, wallStreet, quantLabel, ... }]. Returns { id, createdAt, filename, symbols }.
+export function createSeekingAlphaRatingImport({ userId = null, filename = "", entries = [] } = {}) {
+  const batch = mutateJson(
+    `
+      INSERT INTO seeking_alpha_rating_imports (user_id, filename, symbols)
+      VALUES (${userId == null ? "NULL" : quoteLiteral(String(userId))}, ${quoteLiteral(String(filename))}, ${entries.length})
+      RETURNING id, created_at AS "createdAt", filename, symbols
+    `,
+    false
+  );
+  const values = entries
+    .map(
+      (entry) =>
+        `(${quoteLiteral(entry.symbol)}, ${score(entry.quant)}, ${score(entry.saAnalysts)}, ${score(entry.wallStreet)}, ${label(entry.quantLabel)}, ${label(entry.saAnalystsLabel)}, ${label(entry.wallStreetLabel)})`
+    )
+    .join(", ");
+  try {
+    mutateJson(
+      `
+        INSERT INTO seeking_alpha_ratings (import_id, symbol, as_of, quant, sa_analysts, wall_street, quant_label, sa_analysts_label, wall_street_label)
+        SELECT ${Number(batch.id)}, v.symbol, ${quoteLiteral(batch.createdAt)}::timestamptz, v.quant::numeric, v.sa::numeric, v.ws::numeric, v.quant_label, v.sa_label, v.ws_label
+        FROM (VALUES ${values}) AS v(symbol, quant, sa, ws, quant_label, sa_label, ws_label)
+        RETURNING id
+      `,
+      true
+    );
+  } catch (error) {
+    execute(`DELETE FROM seeking_alpha_rating_imports WHERE id = ${Number(batch.id)}`); // an import is all or nothing
+    throw error;
+  }
+  return batch;
+}
+
+// For each stock (or just `symbol`): its newest rating row (position 1) and the one before it (position 2).
+export function listSeekingAlphaRatings({ symbol = null } = {}) {
+  return queryJson(`
+    SELECT * FROM (
+      SELECT
+        symbol,
+        as_of AS "asOf",
+        quant,
+        sa_analysts AS "saAnalysts",
+        wall_street AS "wallStreet",
+        quant_label AS "quantLabel",
+        sa_analysts_label AS "saAnalystsLabel",
+        wall_street_label AS "wallStreetLabel",
+        ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY id DESC)::int AS position
+      FROM seeking_alpha_ratings
+      ${symbol ? `WHERE symbol = ${quoteLiteral(String(symbol).toUpperCase())}` : ""}
+    ) ranked
+    WHERE position <= 2
+    ORDER BY symbol, position
+  `);
+}
+
+export function getLastSeekingAlphaRatingImport() {
+  return queryJson(`SELECT id, created_at AS "createdAt", filename, symbols FROM seeking_alpha_rating_imports ORDER BY id DESC`, false);
+}
+
+// Stores what an AI made of some emails: [{ emailId, stance, themes, importance }]. Returns how many were tagged.
+export function tagInboundEmails(tags, briefId = null) {
+  const rows = tags.filter((tag) => Number.isInteger(tag.emailId) && tag.emailId > 0);
+  if (!rows.length) return 0;
+  const values = rows
+    .map((tag) => `(${tag.emailId}, ${quoteLiteral(JSON.stringify({ stance: tag.stance, themes: tag.themes, importance: tag.importance, briefId }))}::jsonb)`)
+    .join(", ");
+  return mutateJson(
+    `UPDATE inbound_emails AS email SET tags = fresh.tags FROM (VALUES ${values}) AS fresh(id, tags) WHERE email.id = fresh.id RETURNING email.id`,
+    true
+  ).length;
+}
+
+const SEEKING_ALPHA_BRIEF_COLUMNS = `
+  id,
+  created_at AS "createdAt",
+  platform,
+  session,
+  language,
+  mood,
+  mood_label AS "moodLabel",
+  from_email_id AS "fromEmailId",
+  to_email_id AS "toEmailId",
+  detail`;
+
+// Files one Seeking Alpha brief (see shared/seekingAlpha.js for its shape). Returns the stored row.
+export function createSeekingAlphaBrief(data) {
+  return mutateJson(
+    `
+      INSERT INTO seeking_alpha_briefs (platform, session, language, mood, mood_label, from_email_id, to_email_id, detail)
+      VALUES (
+        ${quoteLiteral(data.platform)},
+        ${quoteLiteral(data.session)},
+        ${quoteLiteral(data.language)},
+        ${Math.trunc(Number(data.mood)) || 0},
+        ${quoteLiteral(data.moodLabel)},
+        ${Math.trunc(Number(data.fromEmailId)) || 0},
+        ${Math.trunc(Number(data.toEmailId)) || 0},
+        ${quoteLiteral(JSON.stringify(data.detail ?? {}))}::jsonb
+      )
+      RETURNING ${SEEKING_ALPHA_BRIEF_COLUMNS}
+    `,
+    false
+  );
+}
+
+// Briefs, newest first.
+export function listSeekingAlphaBriefs(limit = 14) {
+  return queryJson(`
+    SELECT ${SEEKING_ALPHA_BRIEF_COLUMNS}
+    FROM seeking_alpha_briefs
+    ORDER BY id DESC
+    LIMIT ${Math.min(Math.max(Math.trunc(Number(limit)) || 14, 1), 60)}
   `);
 }
 

@@ -86,10 +86,10 @@ test("submit_topic_analysis and list_topic_analysis match what HedgeHub accepts 
     const submit = tools.find((tool) => tool.name === "submit_topic_analysis").inputSchema;
     const read = tools.find((tool) => tool.name === "list_topic_analysis").inputSchema;
 
-    // Only the two tools that change nothing are marked read-only, so a client can run them without asking.
+    // Only the tools that change nothing are marked read-only, so a client can run them without asking.
     assert.deepEqual(
       tools.filter((tool) => tool.annotations?.readOnlyHint === true).map((tool) => tool.name).sort(),
-      ["list_market_topics", "list_topic_analysis"]
+      ["list_market_topics", "list_seeking_alpha_emails", "list_topic_analysis"]
     );
     const p = submit.properties;
 

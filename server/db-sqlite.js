@@ -2521,6 +2521,13 @@ export const createInboundEmail = postgresOnlyFeature;
 export const listInboundEmails = postgresOnlyFeature;
 export const getInboundEmail = postgresOnlyFeature;
 export const countInboundEmails = postgresOnlyFeature;
+export const tagInboundEmails = postgresOnlyFeature;
+export const createSeekingAlphaBrief = postgresOnlyFeature;
+export const listSeekingAlphaBriefs = postgresOnlyFeature;
+export const listInboundEmailTags = postgresOnlyFeature;
+export const createSeekingAlphaRatingImport = postgresOnlyFeature;
+export const listSeekingAlphaRatings = postgresOnlyFeature;
+export const getLastSeekingAlphaRatingImport = postgresOnlyFeature;
 export const updateInboundEmailParsed = postgresOnlyFeature;
 // The scheduler calls this hourly on either backend; on SQLite there is no table, so there is nothing to delete.
 export const purgeExpiredInboundEmails = () => 0;

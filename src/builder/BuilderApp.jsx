@@ -11,7 +11,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 const MacroHeatmapDashboard = lazy(() => import("../components/MacroHeatmapDashboard.jsx"));
 const TopicRadar = lazy(() => import("./TopicRadar.jsx"));
 const SeekingAlpha = lazy(() => import("./SeekingAlpha.jsx"));
-import SeekingAlphaPanel from "./SeekingAlphaPanel.jsx";
+import SeekingAlphaPanel, { SeekingAlphaStrip } from "./SeekingAlphaPanel.jsx";
 import MonitoredStocksPanel from "../components/MonitoredStocksPanel.jsx";
 import MonitoredStocksTileGrid from "../components/MonitoredStocksTileGrid.jsx";
 import AuthScreen from "../components/AuthScreen.jsx";
@@ -4054,6 +4054,17 @@ function Workspace({ demo, user, logout, presentation }) {
                   </span>
                 </div>
               )}
+              {selectedMonitoredStock && view === "workspace" && (
+                <SeekingAlphaStrip
+                  demo={demo}
+                  symbol={selectedMonitoredStock}
+                  onViewAll={(ticker) => {
+                    setSaSymbol(ticker);
+                    navigate("seeking-alpha");
+                    window.scrollTo({ top: 0 });
+                  }}
+                />
+              )}
               {history && (
                 <div className="snapshot-banner" role="status">
                   <span>
@@ -4121,7 +4132,17 @@ function Workspace({ demo, user, logout, presentation }) {
                 </Suspense>
               ) : view === "seeking-alpha" ? (
                 <Suspense fallback={<div className="studio-loading">Loading Seeking Alpha…</div>}>
-                  <SeekingAlpha demo={demo} isAdmin={!demo && user?.role === "admin"} symbol={saSymbol} onSymbol={setSaSymbol} />
+                  <SeekingAlpha
+                    demo={demo}
+                    isAdmin={!demo && user?.role === "admin"}
+                    symbol={saSymbol}
+                    onSymbol={setSaSymbol}
+                    onOpenTicker={(ticker) => {
+                      setSelectedMonitoredStock(ticker);
+                      navigate("workspace");
+                      window.scrollTo({ top: 0 });
+                    }}
+                  />
                 </Suspense>
               ) : view === "stock-analysis" ? (
                 stockAnalysis()

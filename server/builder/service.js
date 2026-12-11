@@ -29,7 +29,10 @@ import {
   fetchEconomicCalendarWindow,
 } from "../providers/tradingViewCalendars.js";
 import { curatedCatalysts } from "../researchCatalysts.js";
-import { getCalendarCache, upsertCalendarCache, getLatestIvRankDaily, listMarketTopics, listMarketTopicHistory, listMarketTopicSnapshots, listRecentMarketTopicSnapshots, listMonitoredStocks, listInboundEmails, countInboundEmails, getInboundEmail } from "../db.js";
+import { getCalendarCache, upsertCalendarCache, getLatestIvRankDaily, listMarketTopics, listMarketTopicHistory, listMarketTopicSnapshots, listRecentMarketTopicSnapshots, listMonitoredStocks, listInboundEmails, countInboundEmails, getInboundEmail, listSeekingAlphaBriefs, listInboundEmailTags, createSeekingAlphaRatingImport, listSeekingAlphaRatings, getLastSeekingAlphaRatingImport } from "../db.js";
+import { CHART_RANGES, buildCharts } from "../../shared/seekingAlphaCharts.js";
+import { ratingCard, sanitizeRatingsImport } from "../../shared/seekingAlphaRatings.js";
+import { briefCard, briefLine } from "../../shared/seekingAlphaBrief.js";
 import { SA_KIND_LABEL, emailCard, emailCounts } from "../../shared/seekingAlpha.js";
 import { safeEmailHtml } from "../inboundEmail.js";
 import { createScanQueue } from "./scanQueue.js";
@@ -372,17 +375,26 @@ export function registerBuilderRoutes(
       const symbol = word(req.query.symbol, 12).toUpperCase();
       const kind = SA_KIND_LABEL[req.query.kind] ? req.query.kind : null;
       try {
+        // watch=1 keeps the emails naming one of the viewer's own stocks; followed=1 the ones sent because the
+        // reader follows the author.
+        const watchlist = listMonitoredStocks(req.user.id).map((stock) => stock.symbol);
+        const audience = {
+          symbol: symbol || null,
+          anySymbols: req.query.watch === "1" ? watchlist : null,
+          alertType: req.query.followed === "1" ? "author" : null,
+        };
         res.json({
           available: true,
           emails: listInboundEmails({
+            ...audience,
             limit: req.query.limit,
             before: req.query.before,
-            symbol: symbol || null,
             kind,
             search: word(req.query.search, 80) || null,
             distinct: true,
           }).map(emailCard),
-          counts: emailCounts(countInboundEmails({ symbol: symbol || null })),
+          counts: emailCounts(countInboundEmails(audience)),
+          watchlist,
         });
       } catch (error) {
         if (!/DB_TYPE=postgres/.test(String(error.message))) throw error;
@@ -399,6 +411,80 @@ export function registerBuilderRoutes(
       const email = /^\d+$/.test(req.params.id) ? getInboundEmail(Number(req.params.id)) : null;
       if (!email) throw Object.assign(new Error("No such email"), { status: 404 });
       res.json({ id: email.id, subject: email.subject, html: safeEmailHtml(email.html) });
+    }),
+  );
+  // Each stock's newest ratings with the change since the import before, as the app shows them.
+  const seekingAlphaRatingCards = (symbol = null) => {
+    const cards = [];
+    const rows = listSeekingAlphaRatings({ symbol });
+    for (let index = 0; index < rows.length; index += 1) {
+      if (rows[index].position !== 1) continue;
+      const before = rows[index + 1]?.symbol === rows[index].symbol ? rows[index + 1] : null;
+      cards.push(ratingCard(rows[index], before));
+    }
+    return cards;
+  };
+  // The Charts tab: counts from the tags an AI put on each email (shared/seekingAlphaCharts.js), for the last 14, 30
+  // or 90 days, for every email or (scope=watch) only those naming one of the viewer's stocks; plus the ratings the
+  // "ratings by source" chart draws. Postgres only.
+  app.get(
+    "/api/builder/seeking-alpha/charts",
+    route((req, res) => {
+      const days = CHART_RANGES.includes(Number(req.query.days)) ? Number(req.query.days) : CHART_RANGES[0];
+      const own = req.query.scope === "watch";
+      try {
+        const watchlist = listMonitoredStocks(req.user.id).map((stock) => stock.symbol);
+        const rows = listInboundEmailTags({ since: new Date(Date.now() - (days + 1) * 86_400_000) });
+        const ratings = seekingAlphaRatingCards()
+          .filter((card) => !own || watchlist.includes(card.symbol))
+          .sort((a, b) => Number(watchlist.includes(b.symbol)) - Number(watchlist.includes(a.symbol)) || a.symbol.localeCompare(b.symbol))
+          .slice(0, 12);
+        res.json({ available: true, range: days, scope: own ? "watch" : "all", watchlist: watchlist.length, ...buildCharts(rows, { days, symbols: own ? watchlist : null }), ratings });
+      } catch (error) {
+        if (!/DB_TYPE=postgres/.test(String(error.message))) throw error;
+        res.json({ available: false });
+      }
+    }),
+  );
+  // Seeking Alpha's three ratings per stock, from the portfolio table an admin imported (shared/seekingAlphaRatings.js).
+  // GET: every stock's newest ratings, or one stock's with ?symbol=. POST (admin): store one import, read in the
+  // browser from the export file or the pasted table. Postgres only.
+  app.get(
+    "/api/builder/seeking-alpha/ratings",
+    route((req, res) => {
+      const symbol = String(req.query.symbol ?? "").trim().slice(0, 12).toUpperCase();
+      try {
+        res.json({ available: true, lastImport: getLastSeekingAlphaRatingImport(), ratings: seekingAlphaRatingCards(symbol || null), changes: [] });
+      } catch (error) {
+        if (!/DB_TYPE=postgres/.test(String(error.message))) throw error;
+        res.json({ available: false, lastImport: null, ratings: [], changes: [] });
+      }
+    }),
+  );
+  app.post(
+    "/api/builder/seeking-alpha/ratings",
+    route((req, res) => {
+      if (req.user?.role !== "admin") throw Object.assign(new Error("Only an admin can import ratings"), { status: 403 });
+      const input = sanitizeRatingsImport(req.body ?? {});
+      const lastImport = createSeekingAlphaRatingImport({ userId: req.user.id, filename: input.filename, entries: input.entries });
+      res.status(201).json({ imported: input.entries.length, lastImport });
+    }),
+  );
+  // The Seeking Alpha brief an AI filed from the alert emails (shared/seekingAlphaBrief.js): the newest one, or the
+  // one asked for by id, plus a line for each recent brief. Which ticker rows count as the viewer's own follows
+  // their monitored stocks. Postgres only.
+  app.get(
+    "/api/builder/seeking-alpha/brief",
+    route((req, res) => {
+      try {
+        const briefs = listSeekingAlphaBriefs(30);
+        const wanted = /^\d{1,15}$/.test(String(req.query.id ?? "")) ? briefs.find((brief) => Number(brief.id) === Number(req.query.id)) : briefs[0];
+        const watchlist = wanted ? listMonitoredStocks(req.user.id).map((stock) => stock.symbol) : [];
+        res.json({ available: true, brief: briefCard(wanted ?? null, watchlist), history: briefs.map(briefLine) });
+      } catch (error) {
+        if (!/DB_TYPE=postgres/.test(String(error.message))) throw error;
+        res.json({ available: false, brief: null, history: [] });
+      }
     }),
   );
   // Structured analysis snapshots of one topic, newest first, for the Topic Radar panel. Postgres only.

@@ -145,6 +145,7 @@ import { HEDGE_SCAN_IDS, HEDGE_SCAN_STRATEGIES, isVanillaTradingViewRow, summari
 import { filterMarketTopics, parseMarketTopicFilters, sanitizeMarketTopicInput } from "../shared/marketTopics.js";
 import { linkSnapshotTopics, sanitizeTopicSnapshotInput, withAttentionChange } from "../shared/topicSnapshots.js";
 import { INBOUND_EMAIL_MAX_BYTES, readInboundEmail } from "./inboundEmail.js";
+import { BriefInputError, emailsForBrief, fileBrief } from "./seekingAlphaBrief.js";
 import { fetchOptionChain, fetchQuotes } from "./providers/marketData.js";
 import {
   blackScholesCall,
@@ -6211,6 +6212,33 @@ app.get("/api/admin/inbound-emails/:id", requireAdmin, (request, response) => {
   } catch (error) {
     response.status(500).json({ error: error.message });
   }
+});
+
+// ---- Seeking Alpha brief ------------------------------------------------------------------------------------
+// An AI reads the alert emails through the MCP connector and files a brief of them. The work is in
+// server/seekingAlphaBrief.js; a brief that cannot be filed as sent is answered 400 with the field to fix.
+function answerBriefRequest(request, response, status, run) {
+  const usageEntry = buildGptUsageEntry(request);
+  try {
+    const results = run();
+    recordGptApiUsage({ ...usageEntry, statusCode: status, responseTimeMs: getRequestDurationMs(request) });
+    response.status(status).json({
+      requestId: crypto.randomUUID(),
+      generatedAt: new Date().toISOString(),
+      meta: { authenticatedUserId: request.user.id, authenticatedUsername: request.user.username },
+      results
+    });
+  } catch (error) {
+    sendGptError(request, response, usageEntry, error instanceof BriefInputError ? 400 : 500, error.message);
+  }
+}
+
+app.get("/api/gpt/seeking-alpha/emails", requireApiKey, (request, response) => {
+  answerBriefRequest(request, response, 200, () => emailsForBrief({ sinceEmailId: request.query.sinceEmailId, userId: request.user.id }));
+});
+
+app.post("/api/gpt/seeking-alpha/brief", requireApiKey, (request, response) => {
+  answerBriefRequest(request, response, 201, () => ({ brief: fileBrief(request.body) }));
 });
 
 app.get("/api/admin/analysis-task-definitions", requireAdmin, (_request, response) => {

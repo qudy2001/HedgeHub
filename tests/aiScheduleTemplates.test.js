@@ -25,6 +25,8 @@ const SAMPLES = {
 };
 const render = (template, overrides = {}, options) =>
   renderTemplate(template, { ...SAMPLES[template.id], ...overrides }, options);
+// Every template keeps AI topics except the standalone ones (the Seeking Alpha brief), which have their own tests.
+const TOPIC_TEMPLATES = AI_SCHEDULE_TEMPLATES.filter((template) => !template.standalone);
 
 test("templates have unique ids, known groups and complete definitions", () => {
   const ids = AI_SCHEDULE_TEMPLATES.map((template) => template.id);
@@ -72,7 +74,7 @@ test("prompts only name real connector tools, and those tools exist in the MCP s
       for (const [name] of text.matchAll(/\b(?:list|upsert|get|complete|create|delete|update)_[a-z_]+\b/g)) {
         assert.ok(known.has(name), `${template.id} mentions unknown tool ${name}`);
       }
-      assert.match(text, /upsert_market_topic/);
+      if (!template.standalone) assert.match(text, /upsert_market_topic/);
     }
   }
 });
@@ -85,7 +87,7 @@ test("every prompt loads only the active topics, and the connector offers that f
   }
   assert.ok(MARKET_TOPIC_STATUS_FILTERS.includes("active"));
 
-  for (const template of AI_SCHEDULE_TEMPLATES) {
+  for (const template of TOPIC_TEMPLATES) {
     for (const includeQueue of [false, true]) {
       if (template.queueRunner && includeQueue) continue;
       const { text } = render(template, { includeQueue });
@@ -476,4 +478,65 @@ test("topic radar: both readings name only values HedgeHub accepts, in English a
   assert.equal(resolveTemplateValues(radar, { linkedTopics: "everything" }).values.linkedTopics, "mark");
   // A snapshot run must not rewrite the summaries the daily runs own.
   assert.match(text, /Do not upsert topics that already exist/);
+});
+
+// ---- Seeking Alpha brief: the one template that keeps no AI topics -----------------------------------------------
+test("Seeking Alpha brief: reads the emails and files a brief, with only values HedgeHub accepts, in both languages", async () => {
+  const brief = await import("../shared/seekingAlphaBrief.js");
+  const server = readFileSync(new URL("../mcp-server/src/server.js", import.meta.url), "utf8");
+  assert.deepEqual(AI_SCHEDULE_TEMPLATES.filter((template) => template.standalone).map((template) => template.id), ["seeking-alpha-brief"]);
+  const english = getTemplate("seeking-alpha-brief");
+  assert.equal(english.group, "seeking-alpha");
+  assert.deepEqual(templateVariables(english).map((variable) => variable.key), ["session", "platform", "connector", "extra"]);
+
+  const accepted = new Set([...brief.BRIEF_PLATFORMS, ...brief.BRIEF_SESSIONS, ...brief.BRIEF_LANGUAGES, ...brief.EMAIL_STANCES, ...brief.VIEW_STANCES]);
+  const fields = ["sinceEmailId", "throughEmailId", "platform", "session", "language", "mood", "moodLabel", "paragraphs", "themes", "tickers", "missed", "tags", "emailIds", "stance", "importance"];
+  for (const language of ["en", "zh"]) {
+    const template = getTemplate("seeking-alpha-brief", language);
+    for (const session of ["premarket", "close"]) {
+      for (const platform of brief.BRIEF_PLATFORMS) {
+        const at = `${language}/${session}/${platform}`;
+        const { ok, text } = renderTemplate(template, { ...defaultTemplateValues(template), session, platform });
+        assert.equal(ok, true, at);
+        // It keeps no topics: no topic tool, no topic rules, and it never searches the web.
+        assert.doesNotMatch(text, /list_market_topics|upsert_market_topic|submit_topic_analysis|TOPIC RULES|bullishScore/, at);
+        assert.match(text, /list_seeking_alpha_emails/, at);
+        assert.match(text, /submit_seeking_alpha_brief/, at);
+        assert.match(text, /HedgeHub connector unavailable/, at);
+        for (const field of fields) assert.ok(text.includes(field), `${at}: ${field}`);
+        // Every lowercase word in quotes is a value the connector takes.
+        for (const [, word] of text.matchAll(/"([a-z]+)"/g)) assert.ok(accepted.has(word), `${at}: "${word}" is not an accepted value`);
+        for (const stance of [...brief.EMAIL_STANCES, ...brief.VIEW_STANCES]) assert.ok(text.includes(`"${stance}"`), `${at}: ${stance}`);
+        assert.ok(text.includes(`platform ${language === "zh" ? "填 " : ""}"${platform}"`), at);
+        assert.ok(text.includes(`session ${language === "zh" ? "填 " : ""}"${session}"`), at);
+        assert.ok(text.includes(`language ${language === "zh" ? "填 " : ""}"${language}"`), at);
+      }
+    }
+  }
+
+  // The lengths the English prompt allows fit what HedgeHub stores.
+  const text = renderTemplate(english, defaultTemplateValues(english)).text;
+  const allowed = (pattern) => Number(pattern.exec(text)[1]);
+  assert.ok(allowed(/max (\d+) characters, such as "Risk-off"/) <= brief.BRIEF_LIMITS.moodLabel);
+  assert.ok(allowed(/paragraphs \(max (\d+) characters each\)/) <= brief.BRIEF_LIMITS.paragraph);
+  assert.ok(allowed(/name: max (\d+) characters/) <= brief.BRIEF_LIMITS.themeName);
+  assert.ok(allowed(/what the emails say \(max (\d+) characters\)/) <= brief.BRIEF_LIMITS.themeText);
+  assert.ok(allowed(/what happened, max (\d+) characters/) <= brief.BRIEF_LIMITS.tickerText);
+  assert.ok(allowed(/which stock it touches \(max (\d+) characters\)/) <= brief.BRIEF_LIMITS.missedNote);
+  assert.ok(allowed(/key themes \((\d+) at most\)/) <= brief.BRIEF_LIMITS.themes);
+  assert.ok(allowed(/up to (\d+) headlines/) <= brief.BRIEF_LIMITS.missed);
+  assert.ok(allowed(/up to (\d+) names from this brief's themes/) <= brief.BRIEF_LIMITS.tagThemes);
+  assert.ok(allowed(/at most (\d+) calls in all/) * brief.BRIEF_LIMITS.emailsPerCall <= brief.BRIEF_LIMITS.emailsPerBrief);
+  assert.match(text, /SEEKING ALPHA BRIEF - PRE-MARKET/);
+  assert.match(renderTemplate(english, { ...defaultTemplateValues(english), session: "close" }).text, /SEEKING ALPHA BRIEF - AFTER THE CLOSE/);
+
+  // The connector offers the same values the server checks.
+  const tool = server.slice(server.indexOf('"submit_seeking_alpha_brief"'));
+  for (const values of [brief.BRIEF_PLATFORMS, brief.BRIEF_SESSIONS, brief.BRIEF_LANGUAGES, brief.EMAIL_STANCES, brief.VIEW_STANCES]) {
+    assert.ok(tool.includes(`z.enum(${JSON.stringify(values).replaceAll(",", ", ")})`), values.join());
+  }
+
+  // Before the open and after the close, on the US clock.
+  assert.equal(scheduleHint(english, { session: "premarket" }, { timeZone: "America/New_York", now: new Date("2026-12-11T12:00:00Z") }).cron, "15 8 * * 1-5");
+  assert.equal(scheduleHint(english, { session: "close" }, { timeZone: "America/New_York", now: new Date("2026-12-11T12:00:00Z") }).cron, "45 16 * * 1-5");
 });

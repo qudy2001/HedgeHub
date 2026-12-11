@@ -85,6 +85,13 @@ export const createInboundEmail = (...args) => backend.createInboundEmail(...arg
 export const listInboundEmails = (...args) => backend.listInboundEmails(...args);
 export const getInboundEmail = (...args) => backend.getInboundEmail(...args);
 export const countInboundEmails = (...args) => backend.countInboundEmails(...args);
+export const tagInboundEmails = (...args) => backend.tagInboundEmails(...args);
+export const createSeekingAlphaBrief = (...args) => backend.createSeekingAlphaBrief(...args);
+export const listSeekingAlphaBriefs = (...args) => backend.listSeekingAlphaBriefs(...args);
+export const listInboundEmailTags = (...args) => backend.listInboundEmailTags(...args);
+export const createSeekingAlphaRatingImport = (...args) => backend.createSeekingAlphaRatingImport(...args);
+export const listSeekingAlphaRatings = (...args) => backend.listSeekingAlphaRatings(...args);
+export const getLastSeekingAlphaRatingImport = (...args) => backend.getLastSeekingAlphaRatingImport(...args);
 export const updateInboundEmailParsed = (...args) => backend.updateInboundEmailParsed(...args);
 export const purgeExpiredInboundEmails = (...args) => backend.purgeExpiredInboundEmails(...args);
 export const listAnalysisTaskDefinitions = (...args) => backend.listAnalysisTaskDefinitions(...args);

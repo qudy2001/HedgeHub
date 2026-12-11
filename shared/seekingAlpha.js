@@ -27,12 +27,18 @@ const PAGE = /^https:\/\/seekingalpha\.com\/(article|news|symbol)\/[^?#\s]+$/;
 export const plainLink = (url) => (typeof url === "string" && PAGE.test(url) ? url : null);
 
 const text = (value, max) => String(value ?? "").slice(0, max);
+// The lean an AI gave an email when it filed a brief (shared/seekingAlphaBrief.js); null until then.
+export const SA_STANCES = ["bullish", "bearish", "neutral"];
 
 // A stored email (a row of inbound_emails, without its bodies) -> what a page may show.
 export function emailCard(row) {
   const detail = row?.detail && typeof row.detail === "object" ? row.detail : {};
+  const tags = row?.tags && typeof row.tags === "object" ? row.tags : {};
   return {
     id: row.id,
+    stance: SA_STANCES.includes(tags.stance) ? tags.stance : null,
+    themes: Array.isArray(tags.themes) ? tags.themes.map((name) => text(name, 60)).slice(0, 4) : [],
+    importance: [1, 2, 3].includes(tags.importance) ? tags.importance : null,
     receivedAt: row.receivedAt ?? null,
     sentAt: row.sentAt ?? null,
     kind: SA_KIND_LABEL[row.kind] ? row.kind : "other",
@@ -68,12 +74,14 @@ export function emailCounts(rows = []) {
 }
 
 // The same filters the server applies, for the demo mode (which has no server).
-export function filterCards(cards, { kind = "", symbol = "", search = "" } = {}) {
+export function filterCards(cards, { kind = "", symbol = "", search = "", anySymbols = null, followed = false } = {}) {
   const words = search.trim().toLowerCase();
   const ticker = symbol.trim().toUpperCase();
   return cards.filter(
     (card) =>
       (!kind || card.kind === kind) &&
+      (!anySymbols || card.symbols.some((name) => anySymbols.includes(name))) &&
+      (!followed || card.alertType === "author") &&
       (!ticker || card.symbols.includes(ticker)) &&
       (!words ||
         card.title.toLowerCase().includes(words) ||
@@ -87,6 +95,9 @@ export function sampleSeekingAlpha(now = Date.now()) {
   const HOUR = 3_600_000;
   const make = (hoursAgo, kind, symbol, title, author, alertType, bullets = [], teaser = null) => ({
     id: 1000 - Math.round(hoursAgo * 10),
+    stance: kind === "transcript" || kind === "slides" ? "neutral" : SA_STANCES[Math.round(hoursAgo) % 3],
+    themes: [],
+    importance: 2,
     receivedAt: new Date(now - hoursAgo * HOUR).toISOString(),
     sentAt: new Date(now - hoursAgo * HOUR).toISOString(),
     kind,
@@ -132,5 +143,5 @@ export function sampleSeekingAlpha(now = Date.now()) {
   ];
   const byKind = {};
   for (const email of emails) byKind[email.kind] = (byKind[email.kind] ?? 0) + 1;
-  return { available: true, sample: true, emails, counts: { total: emails.length, lastReceivedAt: emails[0].receivedAt, byKind } };
+  return { available: true, sample: true, emails, watchlist: ["AAPL", "NVDA", "TSLA"], counts: { total: emails.length, lastReceivedAt: emails[0].receivedAt, byKind } };
 }
