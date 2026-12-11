@@ -537,10 +537,12 @@ const loaders = {
   }
 };
 
+export const LIVE_M2_TILE_IDS = Object.keys(loaders);
+
 // Resolves to { tiles: { [tileId]: {...} }, errors: { [tileId]: message } }.
 // A failing source drops only its own tile back to the static estimate.
-export async function fetchLiveM2() {
-  const ids = Object.keys(loaders);
+// Pass ids to fetch only some tiles, as a retry of the ones that failed does.
+export async function fetchLiveM2(ids = LIVE_M2_TILE_IDS) {
   const results = await Promise.allSettled(ids.map((id) => loaders[id]()));
   const tiles = {};
   const errors = {};
@@ -558,6 +560,16 @@ export async function fetchLiveM2() {
 
 // Months of history each display range needs; a range is only offered when the
 // series is long enough, so short sources (China) show n/a rather than a guess.
+// Folds a retry of the failed tiles into the previous result: tiles the retry got replace
+// the old ones, tiles it did not get keep their previous live figure, and an error is only
+// kept for a tile that still has no figure at all.
+export function mergeLiveM2(previous, retry) {
+  const tiles = { ...(previous?.tiles ?? {}), ...retry.tiles };
+  const errors = Object.fromEntries(Object.entries(retry.errors).filter(([id]) => !tiles[id]));
+
+  return { tiles, errors, fetchedAt: retry.fetchedAt };
+}
+
 export const LIVE_LOOKBACK_MONTHS = { "30D": 1, "180D": 6, "365D": 12, "730D": 24, MAX: 60 };
 
 export function buildLiveSparklines(monthly) {

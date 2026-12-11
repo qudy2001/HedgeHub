@@ -4,6 +4,7 @@ import {
   buildLiveSparklines,
   carryForward,
   fxWithLateFill,
+  mergeLiveM2,
   parseBoeCsv,
   parseCbcM2,
   parseEcbCsv,
@@ -249,6 +250,31 @@ test("a partial sum stops where half the members have really reported and counts
   // A member older than the hold window takes the total back to its last month plus the hold.
   const stale = sumWithCarry([series("2026-10", 1), series("2026-06", 10)], 1);
   assert.equal(stale.monthly.at(-1).ym, "2026-07");
+});
+
+test("a retry of failed tiles keeps the figures that worked and only the errors still unresolved", () => {
+  const previous = {
+    tiles: { "m2-us": { id: "m2-us", valueUsd: 1 }, "m2-euro": { id: "m2-euro", valueUsd: 2 } },
+    errors: { "m2-china": "429", "m2-rest": "429" },
+    fetchedAt: "t0"
+  };
+  const merged = mergeLiveM2(previous, {
+    tiles: { "m2-china": { id: "m2-china", valueUsd: 3 } },
+    errors: { "m2-rest": "429 again" },
+    fetchedAt: "t1"
+  });
+
+  assert.deepEqual(Object.keys(merged.tiles).sort(), ["m2-china", "m2-euro", "m2-us"]);
+  assert.deepEqual(merged.errors, { "m2-rest": "429 again" });
+  assert.equal(merged.fetchedAt, "t1");
+
+  // A retry that fails for a tile which still has an older live figure keeps that figure and drops the error.
+  const kept = mergeLiveM2(merged, { tiles: {}, errors: { "m2-china": "timeout" }, fetchedAt: "t2" });
+  assert.equal(kept.tiles["m2-china"].valueUsd, 3);
+  assert.deepEqual(kept.errors, {});
+
+  // Nothing before (a cold start that failed completely) is handled too.
+  assert.deepEqual(mergeLiveM2(null, { tiles: {}, errors: { "m2-us": "down" }, fetchedAt: "t3" }).errors, { "m2-us": "down" });
 });
 
 test("a live tile can carry its own label, such as how many economies a partial sum covers", () => {

@@ -34,7 +34,7 @@ import {
   marketSections
 } from "./marketCatalog.js";
 import { buildMacroDashboardPayload, buildMacroHeroStats, setLiveM2 } from "./macroDashboard.js";
-import { fetchLiveM2 } from "./macroM2.js";
+import { fetchLiveM2, mergeLiveM2 } from "./macroM2.js";
 import {
   addStrategyToWatchlist,
   getAppSetting,
@@ -3522,18 +3522,38 @@ function refreshMacroDashboard(force = false) {
   return snapshot;
 }
 
+// A full pass runs once a day. When some sources fail (a rate limit, an outage), only
+// those are tried again on the next hourly check, a little under an hour later.
+const LIVE_M2_RETRY_MS = 55 * 60 * 1000;
 let lastLiveM2AttemptAt = 0;
+let lastLiveM2FullAt = 0;
+let lastLiveM2 = null;
 
-async function refreshLiveMacroM2() {
+function liveM2RetryIds(now = Date.now()) {
+  const failed = Object.keys(lastLiveM2?.errors ?? {});
+  return failed.length > 0 && now - lastLiveM2AttemptAt >= LIVE_M2_RETRY_MS ? failed : [];
+}
+
+async function refreshLiveMacroM2(retryIds = null) {
   lastLiveM2AttemptAt = Date.now();
-  const live = await fetchLiveM2();
 
-  if (Object.keys(live.errors).length > 0) {
-    logWarn("Some live M2 sources failed", {
-      subsystem: "background-macro-refresh",
-      errors: live.errors
-    });
+  if (!retryIds) {
+    lastLiveM2FullAt = lastLiveM2AttemptAt;
   }
+
+  const fetched = await fetchLiveM2(retryIds ?? undefined);
+  const live = retryIds ? mergeLiveM2(lastLiveM2, fetched) : fetched;
+
+  if (Object.keys(fetched.errors).length > 0) {
+    logWarn(retryIds ? "Live M2 retry still failing" : "Some live M2 sources failed", {
+      subsystem: "background-macro-refresh",
+      errors: fetched.errors
+    });
+  } else if (retryIds) {
+    logInfo("Live M2 retry succeeded", { subsystem: "background-macro-refresh", tiles: retryIds });
+  }
+
+  lastLiveM2 = live;
 
   if (Object.keys(live.tiles).length === 0) {
     return;
@@ -3543,8 +3563,8 @@ async function refreshLiveMacroM2() {
   refreshMacroDashboard(true);
 }
 
-function refreshLiveMacroM2InBackground() {
-  refreshLiveMacroM2().catch((error) => {
+function refreshLiveMacroM2InBackground(retryIds = null) {
+  refreshLiveMacroM2(retryIds).catch((error) => {
     logError("Live M2 refresh failed", {
       subsystem: "background-macro-refresh",
       error
@@ -7691,8 +7711,10 @@ export function startBackgroundJobs() {
     refreshLiveMacroM2InBackground();
 
     setInterval(() => {
-      if (Date.now() - lastLiveM2AttemptAt >= MACRO_DASHBOARD_REFRESH_MS) {
+      if (Date.now() - lastLiveM2FullAt >= MACRO_DASHBOARD_REFRESH_MS) {
         refreshLiveMacroM2InBackground();
+      } else if (liveM2RetryIds().length > 0) {
+        refreshLiveMacroM2InBackground(liveM2RetryIds());
       }
 
       try {
