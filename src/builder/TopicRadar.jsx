@@ -391,7 +391,7 @@ const PALETTES = {
 const NET_W = 760;
 const NET_H = 440;
 
-function NetworkChart({ prepared, topicIndex, steps, step, selectedId, onSelect, palette, dark }) {
+function NetworkChart({ prepared, topicIndex, steps, step, selectedId, onSelect, palette, dark, similar = [] }) {
   const [hover, setHover] = useState(null);
   const { wrap, tip, show, hide } = useTip();
   // One layout for every stop of the replay, so a node keeps its place while the slider moves.
@@ -447,6 +447,23 @@ function NetworkChart({ prepared, topicIndex, steps, step, selectedId, onSelect,
     );
   };
 
+  const similarTip = (pair) => (
+    <>
+      <div className="tr-tip-title">
+        {shortTitle(pair.a.title, 26)} <i>≈</i> {shortTitle(pair.b.title, 26)}
+        <span className="tr-tip-value tr-bg-similar">{pair.score.toFixed(2)}</span>
+      </div>
+      <p className="tr-tip-why">These two topics may tell the same story. The score only flags the pair; the AI decides on its next run, or an admin can decide below.</p>
+      <div className="tr-tip-facts">
+        <Fact label="Text similarity">{pair.text.toFixed(2)}</Fact>
+        <Fact label="Shared signals">+{pair.bonus.toFixed(2)}</Fact>
+        <Fact label="Basis">HedgeHub calculation</Fact>
+      </div>
+      <div className="tr-tip-head">What they share</div>
+      <div className="tr-tip-item">{sharedText(pair)}</div>
+    </>
+  );
+
   return (
     <div className="tr-net" ref={wrap} data-dark={dark ? "1" : "0"}>
       <Tip tip={tip} />
@@ -472,6 +489,19 @@ function NetworkChart({ prepared, topicIndex, steps, step, selectedId, onSelect,
             );
           })}
         </g>
+        {similar.map((pair) => {
+          const a = byId.has(`t:${pair.a.id}`) ? positions.get(`t:${pair.a.id}`) : null;
+          const b = byId.has(`t:${pair.b.id}`) ? positions.get(`t:${pair.b.id}`) : null;
+          if (!a || !b) return null;
+          const d = `M${a.x.toFixed(1)},${a.y.toFixed(1)}L${b.x.toFixed(1)},${b.y.toFixed(1)}`;
+          return (
+            <g key={`similar-${pair.key}`} opacity={tip && tip.key !== pair.key ? 0.25 : 1}>
+              <path className="tr-similar" d={d} />
+              <text className="tr-similar-label" x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 6} textAnchor="middle">Merge?</text>
+              <path className="tr-hit" d={d} onMouseMove={(event) => show(event, similarTip(pair), pair.key)} onMouseLeave={hide} />
+            </g>
+          );
+        })}
         {frame.nodes.map((node) => {
           const p = positions.get(node.id);
           if (!p) return null;
@@ -524,7 +554,119 @@ function NetworkChart({ prepared, topicIndex, steps, step, selectedId, onSelect,
         <span><i className="tr-key tr-key-news" />News topic</span>
         <span><i className="tr-key tr-key-ticker" />Ticker</span>
         <span><i className="tr-key tr-key-unresearched" />Not yet researched</span>
+        {similar.length ? <span><i className="tr-key tr-key-similar" />Possible duplicate</span> : null}
       </div>
+    </div>
+  );
+}
+
+// What a possible-duplicate pair has in common besides its wording, as one line.
+function sharedText(pair) {
+  const parts = [];
+  if (pair.shared.tickers.length) parts.push(`${pair.shared.tickers.length > 1 ? "tickers" : "ticker"} ${pair.shared.tickers.join(", ")}`);
+  if (pair.shared.eventDates.length) parts.push(`${pair.shared.eventDates.length > 1 ? "dated events on" : "a dated event on"} ${pair.shared.eventDates.join(", ")}`);
+  if (pair.shared.links.length) parts.push(`${pair.shared.links.length} evidence ${pair.shared.links.length > 1 ? "links" : "link"}`);
+  return parts.length ? `Both name ${parts.join("; ")}.` : "Wording only: no ticker, dated event or evidence link in common.";
+}
+
+// Possible duplicates waiting for a decision, and the decisions taken so far. The AI leads: it is shown the same
+// pairs on its next run. An admin can also decide here; a merge cannot be undone, so it asks for confirmation.
+function Duplicates({ similar, decisions, topicIndex, canDecide, sample, onDecide, onSelect }) {
+  const [confirm, setConfirm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  const titleOf = (id) => topicIndex.find((topic) => topic.id === id)?.title ?? `Topic ${id}`;
+  const send = async (topicId, otherTopicId, decision) => {
+    setBusy(true);
+    setFailure("");
+    try {
+      await onDecide(topicId, otherTopicId, decision);
+      setConfirm(null);
+    } catch (error) {
+      setFailure(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const recent = [...decisions].sort((a, b) => Date.parse(b.decidedAt) - Date.parse(a.decidedAt)).slice(0, 6);
+  if (!similar.length && !recent.length) return null;
+
+  return (
+    <div className="tr-dupes">
+      <div className="tr-dupes-head">
+        <h3>Possible duplicates</h3>
+        <p>
+          Topics whose text and signals overlap enough to be the same story (score 0.35 or more, at most five pairs). The AI is shown these pairs on its
+          next run and decides; {canDecide ? "you can also decide here." : sample ? "an admin can also decide on the live page." : "an admin can also decide here."} A merge cannot be undone.
+        </p>
+      </div>
+      {failure ? <div className="notice">{failure}</div> : null}
+      {similar.length ? (
+        <ul className="tr-dupe-list">
+          {similar.map((pair) => {
+            const asking = confirm?.key === pair.key ? confirm : null;
+            return (
+              <li key={pair.key}>
+                <div className="tr-dupe-pair">
+                  <span className="tr-dupe-score" title="Similarity score, 0 to 1">{pair.score.toFixed(2)}</span>
+                  <div>
+                    <div className="tr-dupe-titles">
+                      <button type="button" className="tr-link" onClick={() => onSelect(pair.a.id)}>{pair.a.title}</button>
+                      <i>≈</i>
+                      <button type="button" className="tr-link" onClick={() => onSelect(pair.b.id)}>{pair.b.title}</button>
+                    </div>
+                    <div className="tr-dupe-why">
+                      Text similarity {pair.text.toFixed(2)}, shared signals +{pair.bonus.toFixed(2)}. {sharedText(pair)}
+                    </div>
+                  </div>
+                </div>
+                {canDecide ? (
+                  asking ? (
+                    <div className="tr-dupe-actions confirm">
+                      <span>
+                        Fold <b>{shortTitle(asking.from.title, 34)}</b> into <b>{shortTitle(asking.into.title, 34)}</b>? This cannot be undone, and the folded topic takes no more snapshots.
+                      </span>
+                      <button type="button" className="primary" disabled={busy} onClick={() => send(asking.into.id, asking.from.id, "merged")}>Confirm merge</button>
+                      <button type="button" disabled={busy} onClick={() => setConfirm(null)}>Cancel</button>
+                    </div>
+                  ) : (
+                    <div className="tr-dupe-actions">
+                      <button type="button" disabled={busy} onClick={() => setConfirm({ key: pair.key, into: pair.a, from: pair.b })}>Merge into “{shortTitle(pair.a.title, 22)}”</button>
+                      <button type="button" disabled={busy} onClick={() => setConfirm({ key: pair.key, into: pair.b, from: pair.a })}>Merge into “{shortTitle(pair.b.title, 22)}”</button>
+                      <button type="button" disabled={busy} onClick={() => send(pair.a.id, pair.b.id, "separate")}>Keep separate</button>
+                    </div>
+                  )
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="tr-none">No pair is waiting for a decision.</p>
+      )}
+      {recent.length ? (
+        <div className="tr-dupe-log">
+          <div className="tr-tip-head">Decisions so far</div>
+          {recent.map((decision) => {
+            const intoId = decision.intoTopicId;
+            const fromId = intoId === decision.topicAId ? decision.topicBId : decision.topicAId;
+            const who = decision.decidedBy === "ai" ? PLATFORM[decision.decider] ?? "AI" : decision.decider ?? "Admin";
+            return (
+              <div key={decision.id} className="tr-dupe-row">
+                <span className={`tr-dupe-tag ${decision.decision}`}>{decision.decision === "merged" ? "Merged" : "Kept separate"}</span>
+                <span>
+                  {decision.decision === "merged"
+                    ? <>{titleOf(fromId)} <i>→</i> {titleOf(intoId)}</>
+                    : <>{titleOf(decision.topicAId)} <i>≠</i> {titleOf(decision.topicBId)}</>}
+                </span>
+                <em>
+                  {who} · {stamp(decision.decidedAt)}{decision.score != null ? ` · score ${Number(decision.score).toFixed(2)}` : ""}
+                </em>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -594,7 +736,7 @@ function TimelineChart({ model, selectedId, onSelect }) {
                 <title>{lane.title}</title>
               </text>
               <text className="tr-axis" x="14" y={y + 31}>
-                {SOURCE[lane.sourceType]} · {lane.live ? `current v${current}` : `last analysed at v${current}`}
+                {lane.mergedInto ? `Merged into ${shortTitle(lane.mergedInto.title, 24)}` : `${SOURCE[lane.sourceType]} · ${lane.live ? `current v${current}` : `last analysed at v${current}`}`}
               </text>
               {gone.length ? (
                 <text className="tr-ribbon-label plain" x="14" y={y + 45}>
@@ -815,10 +957,26 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
   const prepared = useMemo(() => prepareRadar(data?.topics, { now, days, source }), [data, now, days, source]);
   const stream = useMemo(() => streamModel(prepared, { now, days }), [prepared, now, days]);
   const quadrant = useMemo(() => quadrantModel(prepared, { now }), [prepared, now]);
-  const timeline = useMemo(() => timelineModel(prepared, { now, days }), [prepared, now, days]);
+  const timeline = useMemo(
+    () => timelineModel(prepared, { now, days, decisions: data?.mergeDecisions ?? [], topicIndex: data?.topicIndex ?? [] }),
+    [prepared, now, days, data]
+  );
   const steps = useMemo(() => networkSteps(prepared), [prepared]);
   const shownStep = step == null || step >= steps.length ? steps.length - 1 : step;
   const selected = prepared.find((topic) => topic.id === picked) ?? [...prepared].sort((a, b) => b.latest.attention - a.latest.attention)[0] ?? null;
+
+  // An admin's decision on a pair of possible duplicates; the page is reloaded so every chart reflects it.
+  const decide = async (topicId, otherTopicId, decision) => {
+    const response = await fetch("/api/builder/topic-radar/merge-decision", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ topicId, otherTopicId, decision })
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(body?.error || `Request failed (${response.status})`);
+    setReloads((count) => count + 1);
+  };
 
   const play = () => {
     clearInterval(timer.current);
@@ -952,7 +1110,7 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
               <h2>Relation network</h2>
               <p>
                 Links the AI reported between topics and tickers. Colour runs from opposing to supporting, weight shows strength; point at a link for its
-                rationale and sources. Select a topic to read its detail.
+                rationale and sources. A dotted line marks two topics that may be the same story. Select a topic to read its detail.
               </p>
             </div>
             <div className="tr-split">
@@ -989,10 +1147,20 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
                   onSelect={setPicked}
                   palette={palette}
                   dark={theme === "dark"}
+                  similar={shownStep === steps.length - 1 ? data.similar ?? [] : []}
                 />
               </div>
               {selected ? <TopicDetail topic={selected} quadrant={quadrant} /> : null}
             </div>
+            <Duplicates
+              similar={data.similar ?? []}
+              decisions={data.mergeDecisions ?? []}
+              topicIndex={data.topicIndex ?? []}
+              canDecide={isAdmin && !sample}
+              sample={sample}
+              onDecide={decide}
+              onSelect={setPicked}
+            />
           </section>
 
           <section className="panel tr-panel">

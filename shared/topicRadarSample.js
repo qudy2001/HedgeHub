@@ -1,6 +1,8 @@
 // Sample data for the Topic Radar page, in the shape GET /api/builder/topic-radar returns. It is shown in demo
 // mode and when a signed-in user asks for a preview before any real analysis has been filed, always under a
 // "Sample data" label. Every topic, account, figure and source below is invented.
+import { suggestTopicMerges } from "./topicSimilarity.js";
+
 const DAY = 86_400_000;
 const bump = (day, centre, width, height) => height * Math.exp(-((day - centre) ** 2) / (2 * width * width));
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -92,9 +94,11 @@ const TOPICS = [
   },
   {
     id: 9009, title: "Social: Humanoid robot demo", category: "social", symbols: ["TSLA"], source: "social", platform: "grok", from: 28, to: 45, risk: () => "high",
+    referenceName: "Tesla humanoid robot demo",
     attention: (d) => 10 + bump(d, 42, 5, 24), sentiment: (d) => -4 + (d - 28) * 1.3,
     versions: [[28, "Demo clip circulating", "Initial version."]],
     stage: (d) => (d < 36 ? "new" : "developing"),
+    events: [[43, "Robot demo livestream"]],
     relations: [[28, "TSLA", "ticker", "supports", 45, "Presented as an additional product line."]],
     outlook: ["rising", "steady", "low", "The clip is still spreading, with no independent confirmation."]
   },
@@ -106,10 +110,35 @@ const TOPICS = [
     predecessors: [[38, "Social: TSLA robotaxi launch", "split", 9003]],
     relations: [[38, "News: FSD regulatory probe", "topic", "supports", 60, "Footage is being forwarded to the regulator's account."]],
     outlook: ["rising", "worsening", "low", "Isolated clips so far, none verified."]
+  },
+  {
+    // The same story as 9009, opened by a news run under another title: the page offers the two as possible duplicates.
+    id: 9011, title: "News: Optimus robot showcase", category: "ticker", symbols: ["TSLA"], source: "news", platform: "gemini", from: 36, to: 45, risk: () => "low",
+    referenceName: "Tesla Optimus humanoid robot showcase",
+    attention: (d) => 8 + (d - 36) * 1.2, sentiment: (d) => 4 + (d - 36) * 0.6,
+    versions: [[36, "Showcase covered by the trade press", "Initial version."]],
+    stage: () => "new",
+    events: [[43, "Robot demo livestream"]],
+    relations: [[36, "TSLA", "ticker", "supports", 35, "Covered as a possible second product line."]],
+    outlook: ["steady", "steady", "low", "Coverage repeats the company's own footage."]
   }
 ];
 
+// Decisions already taken on pairs of sample topics, by the day they were taken.
+const DECISIONS = [
+  { id: 1, a: 9001, b: 9003, decision: "merged", into: 9003, decidedBy: "ai", decider: "grok", score: 0.58, day: 22, reason: "The rollout discussion became part of the launch story." },
+  { id: 2, a: 9002, b: 9010, decision: "separate", into: null, decidedBy: "ai", decider: "grok", score: 0.41, day: 40, reason: "The probe is the regulator's process; the incidents are individual events." }
+];
+
 const DETAIL = {
+  9009: {
+    analysis:
+      "A clip of the humanoid robot folding laundry at the demo is spreading quickly. Accounts close to the company present the robot as a second product line; sceptics point out that the demo may have been remotely operated and that no independent observer was present. No production date or price has been confirmed."
+  },
+  9011: {
+    analysis:
+      "Trade press covered the humanoid robot showcase using the company's own footage of the robot folding laundry. Reports note that the demo was not independently observed and that remote operation has not been ruled out. The company gave no production date or price."
+  },
   9003: {
     analysis:
       "Discussion has moved from whether the launch would happen to how fast it can expand. The first paid rides drew broadly positive first-hand accounts; the most-shared critical posts concern interventions at unprotected left turns. The company has confirmed the first city and fare structure. Claims of a 500-vehicle fleet at launch are unverified. Compared with the previous run, attention is higher and sentiment is little changed. A regulatory restriction, or a verified injury incident, would change the view.",
@@ -186,7 +215,8 @@ export function sampleTopicRadar(now = Date.now()) {
                 sources: last ? [`Sample source, ${isoDay(dayMs(day - 2))}`] : []
               };
             }),
-          predecessors: (topic.predecessors ?? []).filter(([since]) => since <= day).map(([, title, relation, topicId]) => ({ title, relation, topicId }))
+          predecessors: (topic.predecessors ?? []).filter(([since]) => since <= day).map(([, title, relation, topicId]) => ({ title, relation, topicId })),
+          ...(topic.referenceName ? { referenceName: topic.referenceName } : {})
         }
       });
     }
@@ -203,12 +233,26 @@ export function sampleTopicRadar(now = Date.now()) {
       snapshots
     };
   });
+  const mergeDecisions = DECISIONS.map((item) => ({
+    id: item.id,
+    topicAId: item.a,
+    topicBId: item.b,
+    decision: item.decision,
+    intoTopicId: item.into,
+    decidedBy: item.decidedBy,
+    decider: item.decider,
+    score: item.score,
+    reason: item.reason,
+    decidedAt: new Date(dayMs(item.day) + 12.5 * 3_600_000).toISOString()
+  }));
   return {
     available: true,
     sample: true,
     generatedAt: new Date(now).toISOString(),
     days: 100,
     topics,
-    topicIndex: topics.map((topic) => ({ id: topic.id, title: topic.title, status: topic.status }))
+    topicIndex: topics.map((topic) => ({ id: topic.id, title: topic.title, status: topic.status })),
+    similar: suggestTopicMerges(topics, { decisions: mergeDecisions, now }),
+    mergeDecisions
   };
 }

@@ -144,6 +144,7 @@ import { scanTradingViewStrategyFinder } from "./providers/tradingViewStrategyFi
 import { HEDGE_SCAN_IDS, HEDGE_SCAN_STRATEGIES, isVanillaTradingViewRow, summarizeRows } from "../shared/hedgeScan.js";
 import { filterMarketTopics, parseMarketTopicFilters, sanitizeMarketTopicInput } from "../shared/marketTopics.js";
 import { linkSnapshotTopics, sanitizeTopicSnapshotInput, withAttentionChange } from "../shared/topicSnapshots.js";
+import { duplicatesOf, loadMergeState, mergeBlockedReason, mergedInto, recordMergeDecisions } from "./topicMerges.js";
 import { INBOUND_EMAIL_MAX_BYTES, readInboundEmail } from "./inboundEmail.js";
 import { BriefInputError, emailsForBrief, fileBrief } from "./seekingAlphaBrief.js";
 import { fetchOptionChain, fetchQuotes } from "./providers/marketData.js";
@@ -6037,21 +6038,52 @@ app.post("/api/gpt/market-topics/analysis", requireApiKey, (request, response) =
   if (!topic) return;
 
   let input;
+  let mergeState;
+  let decided;
   try {
-    input = linkSnapshotTopics(sanitizeTopicSnapshotInput(request.body ?? {}), listMarketTopics(), topic);
+    mergeState = loadMergeState();
+    // A topic that was folded into another one takes no further snapshots: its story carries on under the other.
+    const gone = mergedInto(mergeState, topic.id);
+    if (gone) {
+      sendGptError(
+        request,
+        response,
+        usageEntry,
+        409,
+        `"${topic.title}" was merged into "${gone.title}" on ${String(gone.decidedAt).slice(0, 10)}. File this analysis under "${gone.title}" instead.`
+      );
+      return;
+    }
+    input = linkSnapshotTopics(sanitizeTopicSnapshotInput(request.body ?? {}), mergeState.topics, topic);
+    // Filing an existing topic as a "merged" predecessor is how the AI merges a duplicate into this one.
+    const merges = input.detail.predecessors.filter(
+      (item) => item.relation === "merged" && item.topicId != null && mergeState.away.get(item.topicId)?.intoTopicId !== topic.id
+    );
+    for (const item of merges) {
+      const blocked = mergeBlockedReason(mergeState, topic.id, item.topicId);
+      if (blocked) throw new Error(`predecessors: ${blocked}`);
+    }
+    decided = [
+      ...merges.map((item) => ({ otherTopicId: item.topicId, decision: "merged", reason: input.versionReason ?? null })),
+      ...(input.detail.keepSeparate ?? []).map((item) => ({ otherTopicId: item.topicId, decision: "separate", reason: item.reason }))
+    ];
   } catch (error) {
     sendGptError(request, response, usageEntry, 400, error.message);
     return;
   }
 
   try {
+    // Read the scores before the snapshot is stored: once it names the other topic as a predecessor, the pair is
+    // no longer compared, and the score kept with the decision should be the one the AI was shown.
+    if (decided.length) mergeState.radar();
     const snapshot = createMarketTopicSnapshot(topic.id, input);
+    const mergeDecisions = recordMergeDecisions(mergeState, topic.id, decided, { decidedBy: "ai", decider: input.platform });
     recordGptApiUsage({ ...usageEntry, statusCode: 201, responseTimeMs: getRequestDurationMs(request) });
     response.status(201).json({
       requestId: crypto.randomUUID(),
       generatedAt: new Date().toISOString(),
       meta: { authenticatedUserId: request.user.id, authenticatedUsername: request.user.username },
-      results: { topic: { id: topic.id, title: topic.title }, snapshot }
+      results: { topic: { id: topic.id, title: topic.title }, snapshot, mergeDecisions }
     });
   } catch (error) {
     sendGptError(request, response, usageEntry, 500, error.message);
@@ -6072,12 +6104,21 @@ app.get("/api/gpt/market-topics/analysis", requireApiKey, (request, response) =>
   try {
     // One extra row, so the oldest snapshot returned still knows how far attention moved from the one before it.
     const snapshots = withAttentionChange(listMarketTopicSnapshots(topic.id, limit + 1)).slice(0, limit);
+    // Where the topic stands on duplicates: folded into another topic already, or offered as a possible duplicate
+    // of others for the AI to decide on its next snapshot.
+    const mergeState = loadMergeState();
+    const gone = mergedInto(mergeState, topic.id);
     recordGptApiUsage({ ...usageEntry, statusCode: 200, responseTimeMs: getRequestDurationMs(request) });
     response.json({
       requestId: crypto.randomUUID(),
       generatedAt: new Date().toISOString(),
       meta: { authenticatedUserId: request.user.id, authenticatedUsername: request.user.username, limit },
-      results: { topic: { id: topic.id, title: topic.title, status: topic.status }, snapshots }
+      results: {
+        topic: { id: topic.id, title: topic.title, status: topic.status },
+        snapshots,
+        mergedInto: gone,
+        possibleDuplicates: gone ? [] : duplicatesOf(mergeState, topic.id)
+      }
     });
   } catch (error) {
     sendGptError(request, response, usageEntry, 500, error.message);

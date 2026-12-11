@@ -81,6 +81,8 @@ export const maintainMarketTopics = (...args) => backend.maintainMarketTopics(..
 export const createMarketTopicSnapshot = (...args) => backend.createMarketTopicSnapshot(...args);
 export const listMarketTopicSnapshots = (...args) => backend.listMarketTopicSnapshots(...args);
 export const listRecentMarketTopicSnapshots = (...args) => backend.listRecentMarketTopicSnapshots(...args);
+export const listTopicMergeDecisions = (...args) => backend.listTopicMergeDecisions(...args);
+export const recordTopicMergeDecision = (...args) => backend.recordTopicMergeDecision(...args);
 export const createInboundEmail = (...args) => backend.createInboundEmail(...args);
 export const listInboundEmails = (...args) => backend.listInboundEmails(...args);
 export const getInboundEmail = (...args) => backend.getInboundEmail(...args);

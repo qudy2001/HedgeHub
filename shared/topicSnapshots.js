@@ -29,7 +29,8 @@ export const SNAPSHOT_LIMITS = {
   events: 5,
   relations: 8,
   relationSources: 3,
-  predecessors: 5
+  predecessors: 5,
+  keepSeparate: 5
 };
 
 const fail = (field, message) => {
@@ -176,6 +177,28 @@ export function sanitizeTopicSnapshotInput(body = {}) {
     seen.add(key);
   });
 
+  // The English name the topic is compared by when HedgeHub looks for duplicates: a Chinese and an English title of
+  // the same story share no words, so each snapshot can carry the name in English.
+  const referenceName = text(body.referenceName, SNAPSHOT_LIMITS.short, "referenceName");
+  if (referenceName && /\p{Script=Han}/u.test(referenceName)) fail("referenceName", "must be written in English");
+
+  const predecessors = list(body.predecessors, SNAPSHOT_LIMITS.predecessors, "predecessors", (item, at) => ({
+    title: text(item.title, SNAPSHOT_LIMITS.title, `${at}.title`, { required: true }),
+    relation: oneOf(item.relation, LINEAGE_RELATIONS, `${at}.relation`)
+  }));
+  // Topics HedgeHub offered as possible duplicates of this one and the AI judged to be a different story.
+  const keepSeparate = list(body.keepSeparate, SNAPSHOT_LIMITS.keepSeparate, "keepSeparate", (item, at) => ({
+    title: text(item.title, SNAPSHOT_LIMITS.title, `${at}.title`, { required: true }),
+    reason: text(item.reason, SNAPSHOT_LIMITS.text, `${at}.reason`, { required: true })
+  }));
+  keepSeparate.forEach((item, index) => {
+    const key = topicTitleKey(item.title);
+    if (keepSeparate.findIndex((other) => topicTitleKey(other.title) === key) !== index) fail(`keepSeparate[${index}].title`, "is listed twice");
+    if (predecessors.some((other) => other.relation === "merged" && topicTitleKey(other.title) === key)) {
+      fail(`keepSeparate[${index}].title`, "is also listed in predecessors as merged");
+    }
+  });
+
   return {
     platform: oneOf(body.platform, SNAPSHOT_PLATFORMS, "platform", "other"),
     sourceType: oneOf(body.sourceType, SNAPSHOT_SOURCE_TYPES, "sourceType"),
@@ -205,10 +228,9 @@ export function sanitizeTopicSnapshotInput(body = {}) {
         label: text(item.label, SNAPSHOT_LIMITS.short, `${at}.label`, { required: true })
       })),
       relations,
-      predecessors: list(body.predecessors, SNAPSHOT_LIMITS.predecessors, "predecessors", (item, at) => ({
-        title: text(item.title, SNAPSHOT_LIMITS.title, `${at}.title`, { required: true }),
-        relation: oneOf(item.relation, LINEAGE_RELATIONS, `${at}.relation`)
-      }))
+      predecessors,
+      ...(referenceName ? { referenceName } : {}),
+      ...(keepSeparate.length ? { keepSeparate } : {})
     }
   };
 }
@@ -218,6 +240,7 @@ export function sanitizeTopicSnapshotInput(body = {}) {
 // hold yet: it keeps the name as given and gets targetId null, and the panel draws it as a grey, unresearched node
 // (matched by title again when it is drawn, so it lights up once the topic exists). A topic cannot link to itself.
 // A predecessor may be long gone, so it keeps its title and gets an id only when the topic still exists.
+// A topic judged a different story (keepSeparate) has to exist, since that decision is stored against the pair.
 // `topics` is the full topic list; `self` the topic the snapshot is filed for.
 export function linkSnapshotTopics(input, topics, self) {
   const byKey = new Map(topics.map((topic) => [topicTitleKey(topic.title), topic]));
@@ -233,7 +256,14 @@ export function linkSnapshotTopics(input, topics, self) {
     if (found?.id === self.id) fail(`predecessors[${index}].title`, "is the topic itself");
     return found ? { ...item, title: found.title, topicId: found.id } : item;
   });
-  return { ...input, detail: { ...input.detail, relations, predecessors } };
+  // A topic kept separate must be one HedgeHub holds: the decision is stored against the pair.
+  const keepSeparate = (input.detail.keepSeparate ?? []).map((item, index) => {
+    const found = byKey.get(topicTitleKey(item.title));
+    if (!found) fail(`keepSeparate[${index}].title`, "is not the title of a topic in HedgeHub");
+    if (found.id === self.id) fail(`keepSeparate[${index}].title`, "is the topic itself");
+    return { ...item, title: found.title, topicId: found.id };
+  });
+  return { ...input, detail: { ...input.detail, relations, predecessors, ...(keepSeparate.length ? { keepSeparate } : {}) } };
 }
 
 // Adds `attentionChange` to each snapshot: attention minus the previous snapshot's, in index points (null for a

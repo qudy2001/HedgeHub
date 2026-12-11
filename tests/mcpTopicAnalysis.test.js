@@ -42,7 +42,9 @@ const FULL = {
   newVersion: true,
   versionTitle: "Launch date confirmed",
   versionReason: "The rumour became a dated launch.",
-  predecessors: [{ title: "Social: FSD rumours", relation: "merged" }]
+  predecessors: [{ title: "Social: FSD rumours", relation: "merged" }],
+  referenceName: "Tesla robotaxi launch",
+  keepSeparate: [{ title: "News: FSD regulatory probe", reason: "The probe is a separate process." }]
 };
 
 test("submit_topic_analysis and list_topic_analysis match what HedgeHub accepts and pass the call through", { skip }, async () => {
@@ -136,6 +138,10 @@ test("submit_topic_analysis and list_topic_analysis match what HedgeHub accepts 
       [item(p.relations).reason.maxLength, SNAPSHOT_LIMITS.text, "relations.reason"],
       [item(p.relations).sources.maxItems, SNAPSHOT_LIMITS.relationSources, "relations.sources"],
       [p.predecessors.maxItems, SNAPSHOT_LIMITS.predecessors, "predecessors"],
+      [p.referenceName.maxLength, SNAPSHOT_LIMITS.short, "referenceName"],
+      [p.keepSeparate.maxItems, SNAPSHOT_LIMITS.keepSeparate, "keepSeparate"],
+      [item(p.keepSeparate).title.maxLength, SNAPSHOT_LIMITS.title, "keepSeparate.title"],
+      [item(p.keepSeparate).reason.maxLength, SNAPSHOT_LIMITS.text, "keepSeparate.reason"],
       [p.attention.minimum, 0, "attention min"],
       [p.attention.maximum, 100, "attention max"],
       [p.netSentiment.minimum, -100, "netSentiment min"],
@@ -192,6 +198,22 @@ test("submit_topic_analysis and list_topic_analysis match what HedgeHub accepts 
     assert.equal(url.pathname, "/api/gpt/market-topics/analysis");
     assert.deepEqual(Object.fromEntries(url.searchParams), { title: "Social: Robotaxi & FSD" });
     assert.deepEqual(JSON.parse(latest.result.content[0].text), [{ id: 9 }, { id: 8 }]);
+    assert.equal(latest.result.content.length, 1); // nothing to say about duplicates
+
+    // Possible duplicates follow the snapshots as a second note, with what the AI is expected to do about them.
+    const duplicate = { title: "News: Robotaxi goes live", referenceName: "Tesla robotaxi launch", score: 0.62, textSimilarity: 0.47, shared: { tickers: ["TSLA"], eventDates: [], links: [] } };
+    reply = { status: 200, body: { results: { snapshots: [{ id: 9 }], mergedInto: null, possibleDuplicates: [duplicate] } } };
+    const flagged = await call("list_topic_analysis", { title: "Social: Robotaxi launch" });
+    assert.deepEqual(JSON.parse(flagged.result.content[0].text), [{ id: 9 }]);
+    assert.match(flagged.result.content[1].text, /^POSSIBLE DUPLICATES of "Social: Robotaxi launch"/);
+    assert.match(flagged.result.content[1].text, /predecessors with relation "merged"/);
+    assert.match(flagged.result.content[1].text, /keepSeparate/);
+    assert.deepEqual(JSON.parse(flagged.result.content[1].text.slice(flagged.result.content[1].text.indexOf("{"))), { possibleDuplicates: [duplicate] });
+
+    // A topic that was merged away says where its story went.
+    reply = { status: 200, body: { results: { snapshots: [{ id: 4 }], mergedInto: { topicId: 7, title: "Social: Robotaxi launch", decidedAt: "2026-12-10T09:00:00Z", decidedBy: "ai" }, possibleDuplicates: [] } } };
+    const merged = await call("list_topic_analysis", { title: "Social: FSD rumours" });
+    assert.match(merged.result.content[1].text, /^MERGED: "Social: FSD rumours" was merged into "Social: Robotaxi launch" on 2026-12-10\. Do not file a snapshot for it/);
     const more = await call("list_topic_analysis", { title: "TSLA: 整体展望", limit: 10 });
     assert.deepEqual(Object.fromEntries(new URL(more.request.url, "http://hedgehub.test").searchParams), { title: "TSLA: 整体展望", limit: "10" });
     for (const bad of [{ title: "x", limit: 31 }, { title: "x", limit: 0 }, { limit: 3 }, { title: "" }]) {

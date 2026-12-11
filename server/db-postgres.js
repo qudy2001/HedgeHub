@@ -2332,6 +2332,43 @@ export function listRecentMarketTopicSnapshots(days = 100) {
   `);
 }
 
+// ---- Topic merge decisions (db/init/017, shared/topicSimilarity.js) ---------------------------------------------
+const TOPIC_MERGE_DECISION_COLUMNS = `
+  id,
+  topic_a_id AS "topicAId",
+  topic_b_id AS "topicBId",
+  decision,
+  into_topic_id AS "intoTopicId",
+  decided_by AS "decidedBy",
+  decider,
+  score::float8 AS score,
+  reason,
+  decided_at AS "decidedAt"`;
+
+export function listTopicMergeDecisions() {
+  return queryJson(`SELECT ${TOPIC_MERGE_DECISION_COLUMNS} FROM market_topic_merge_decisions ORDER BY decided_at ASC, id ASC`);
+}
+
+// Stores the decision on one pair and returns the row, or null when the pair was merged before: a merge is final.
+// A pair first kept separate can still be merged later, which replaces the earlier row.
+export function recordTopicMergeDecision({ topicId, otherTopicId, decision, decidedBy, decider = null, score = null, reason = null }) {
+  const [a, b] = [Number(topicId), Number(otherTopicId)].sort((x, y) => x - y);
+  const into = decision === "merged" ? Number(topicId) : null;
+  return mutateJson(
+    `
+      INSERT INTO market_topic_merge_decisions (topic_a_id, topic_b_id, decision, into_topic_id, decided_by, decider, score, reason)
+      VALUES (${a}, ${b}, ${quoteLiteral(decision)}, ${into ?? "NULL"}, ${quoteLiteral(decidedBy)}, ${quoteLiteral(decider)},
+              ${score == null ? "NULL" : Number(score)}, ${quoteLiteral(reason)})
+      ON CONFLICT (topic_a_id, topic_b_id) DO UPDATE
+        SET decision = EXCLUDED.decision, into_topic_id = EXCLUDED.into_topic_id, decided_by = EXCLUDED.decided_by,
+            decider = EXCLUDED.decider, score = EXCLUDED.score, reason = EXCLUDED.reason, decided_at = NOW()
+        WHERE market_topic_merge_decisions.decision = 'separate'
+      RETURNING ${TOPIC_MERGE_DECISION_COLUMNS}
+    `,
+    false
+  );
+}
+
 // Lifecycle: 30 days without an update -> archived (hidden from suggestions); 180 days archived -> deleted.
 export function maintainMarketTopics() {
   const archived = mutateJson(

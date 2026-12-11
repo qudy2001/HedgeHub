@@ -38,7 +38,8 @@ import { safeEmailHtml } from "../inboundEmail.js";
 import { createScanQueue } from "./scanQueue.js";
 import { TOPIC_ITEM_KEY, refreshItemFromTopic } from "../../shared/marketTopics.js";
 import { withAttentionChange } from "../../shared/topicSnapshots.js";
-import { RADAR_FETCH_DAYS, radarPayload } from "../../shared/topicRadar.js";
+import { RADAR_FETCH_DAYS } from "../../shared/topicRadar.js";
+import { loadMergeState, mergeBlockedReason, mergeSuggestions, recordMergeDecisions } from "../topicMerges.js";
 const defaultData = async (symbol, s, { needsChain = true } = {}) => {
   const from = addDays(dateOnly(Date.now()), Math.max(1, s.dte - 21)),
     to = addDays(dateOnly(Date.now()), s.dte + 21);
@@ -351,18 +352,46 @@ export function registerBuilderRoutes(
     "/api/builder/topic-radar",
     route((req, res) => {
       try {
-        const topics = listMarketTopics();
+        const state = loadMergeState();
         res.json({
           available: true,
           generatedAt: new Date().toISOString(),
           days: RADAR_FETCH_DAYS,
-          topics: radarPayload(topics, listRecentMarketTopicSnapshots(RADAR_FETCH_DAYS)),
-          topicIndex: topics.map((topic) => ({ id: topic.id, title: topic.title, status: topic.status })),
+          topics: state.radar(),
+          topicIndex: state.topics.map((topic) => ({ id: topic.id, title: topic.title, status: topic.status })),
+          // Possible duplicates still waiting for a decision, and every decision taken so far.
+          similar: mergeSuggestions(state),
+          mergeDecisions: state.decisions,
         });
       } catch (error) {
         if (!/DB_TYPE=postgres/.test(String(error.message))) throw error;
-        res.json({ available: false, generatedAt: new Date().toISOString(), days: RADAR_FETCH_DAYS, topics: [], topicIndex: [] });
+        res.json({ available: false, generatedAt: new Date().toISOString(), days: RADAR_FETCH_DAYS, topics: [], topicIndex: [], similar: [], mergeDecisions: [] });
       }
+    }),
+  );
+  // A person's decision on a pair of possible duplicates. "merged" folds `otherTopicId` into `topicId` and cannot
+  // be undone, so it is left to admins; "separate" only stops the pair being offered again.
+  app.post(
+    "/api/builder/topic-radar/merge-decision",
+    route((req, res) => {
+      if (req.user?.role !== "admin") return res.status(403).json({ error: "Only an admin can merge topics or dismiss a suggestion." });
+      const topicId = Number(req.body?.topicId);
+      const otherTopicId = Number(req.body?.otherTopicId);
+      const decision = String(req.body?.decision ?? "");
+      if (!Number.isInteger(topicId) || !Number.isInteger(otherTopicId) || !["merged", "separate"].includes(decision)) {
+        return res.status(400).json({ error: 'Send topicId, otherTopicId and decision ("merged" or "separate").' });
+      }
+      const state = loadMergeState();
+      const blocked =
+        decision === "merged"
+          ? mergeBlockedReason(state, topicId, otherTopicId)
+          : topicId === otherTopicId || !state.byId.has(topicId) || !state.byId.has(otherTopicId)
+            ? "Both topics must exist in HedgeHub."
+            : null;
+      if (blocked) return res.status(409).json({ error: blocked });
+      const [saved] = recordMergeDecisions(state, topicId, [{ otherTopicId, decision, reason: null }], { decidedBy: "person", decider: req.user.username });
+      if (!saved) return res.status(409).json({ error: "These two topics were merged before; a merge cannot be changed." });
+      return res.json({ decision: saved });
     }),
   );
   // Seeking Alpha alert emails (pushed in by the email webhook) for the Seeking Alpha page and each stock's Seeking

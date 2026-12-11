@@ -300,7 +300,7 @@ test("the page payload keeps long text only on each topic's newest snapshot", ()
 test("the sample data has the same shape and values a real submission is held to", () => {
   const sample = sampleTopicRadar(NOW);
   assert.equal(sample.sample, true);
-  assert.equal(sample.topics.length, 10);
+  assert.equal(sample.topics.length, 11);
   for (const item of sample.topics) {
     assert.ok(item.snapshots.length >= 5, item.title);
     let version = 0;
@@ -335,4 +335,29 @@ test("the sample data has the same shape and values a real submission is held to
   assert.ok(quadrant.topics.some((item) => item.blend?.basis === "blend") && quadrant.topics.some((item) => item.manipulationRisk === "high"));
   assert.ok(quadrant.topics.some((item) => item.agreement === "consistent"));
   assert.equal(streamModel(prepareRadar(sample.topics, { now: NOW, days: 30 }), { now: NOW, days: 30 }).days.length, 30);
+  // ... and the possible duplicates: one pair waiting, one merge and one "kept separate" already decided.
+  assert.deepEqual(sample.similar.map((pair) => [pair.a.title, pair.b.title]), [["Social: Humanoid robot demo", "News: Optimus robot showcase"]]);
+  assert.ok(sample.similar[0].score >= 0.35 && sample.similar[0].shared.tickers.includes("TSLA") && sample.similar[0].shared.eventDates.length === 1);
+  assert.deepEqual(sample.mergeDecisions.map((decision) => decision.decision).sort(), ["merged", "separate"]);
+  const decided = timelineModel(prepared, { now: NOW, decisions: sample.mergeDecisions, topicIndex: sample.topicIndex });
+  assert.equal(decided.lanes.find((lane) => lane.title === "Social: FSD v12 rollout").mergedInto.title, "Social: TSLA robotaxi launch");
+});
+
+test("timeline: a merge decided on the page shows as lineage and ends the folded topic's lane", () => {
+  const keep = topic(1, "Launch", [run(6, 40, 10), run(1, 55, 15)]);
+  const fold = topic(2, "Launch chatter", [run(5, 20, 5), run(1, 22, 5)]);
+  const decisions = [
+    { id: 1, topicAId: 1, topicBId: 2, decision: "merged", intoTopicId: 1, decidedBy: "person", decider: "ray", decidedAt: new Date(NOW - 3_600_000).toISOString() },
+    { id: 2, topicAId: 1, topicBId: 3, decision: "separate", intoTopicId: null, decidedBy: "ai", decider: "grok", decidedAt: new Date(NOW).toISOString() }
+  ];
+  const prepared = prepareRadar([keep, fold], { now: NOW, days: 30 });
+  const plain = timelineModel(prepared, { now: NOW });
+  assert.deepEqual(plain.lanes.map((lane) => [lane.id, lane.live, lane.mergedInto, lane.lineage.length]), [[1, true, null, 0], [2, true, null, 0]]);
+  const model = timelineModel(prepared, { now: NOW, decisions, topicIndex: [{ id: 1, title: "Launch" }, { id: 2, title: "Launch chatter" }] });
+  const [kept, folded] = model.lanes;
+  assert.deepEqual(kept.lineage.map((item) => [item.title, item.relation, item.topicId, item.shown]), [["Launch chatter", "merged", 2, true]]);
+  assert.equal(kept.mergedInto, null);
+  assert.equal(folded.live, false);
+  assert.deepEqual([folded.mergedInto.topicId, folded.mergedInto.title, folded.mergedInto.decidedBy], [1, "Launch", "person"]);
+  assert.equal(folded.versions.at(-1).open, false);
 });

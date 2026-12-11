@@ -165,6 +165,34 @@ test("links are tied to real topics where they exist; an unknown theme or a gone
   );
 });
 
+test("the reference name is English only; topics kept separate need a reason, exist once and must be real topics", () => {
+  const base = { sourceType: "social", attention: 40, netSentiment: 5, stage: "new", analysis: "Read." };
+  assert.equal(sanitizeTopicSnapshotInput({ ...base, referenceName: "  Fed December rate cut odds " }).detail.referenceName, "Fed December rate cut odds");
+  assert.equal("referenceName" in sanitizeTopicSnapshotInput(base).detail, false);
+  assert.equal("keepSeparate" in sanitizeTopicSnapshotInput(base).detail, false);
+  assert.throws(() => sanitizeTopicSnapshotInput({ ...base, referenceName: "美联储降息预期" }), /referenceName must be written in English/);
+  assert.throws(() => sanitizeTopicSnapshotInput({ ...base, referenceName: "x".repeat(SNAPSHOT_LIMITS.short + 1) }), /referenceName is longer/);
+
+  const other = { title: "News: FSD probe", reason: "A separate process." };
+  assert.deepEqual(sanitizeTopicSnapshotInput({ ...base, keepSeparate: [other] }).detail.keepSeparate, [other]);
+  assert.throws(() => sanitizeTopicSnapshotInput({ ...base, keepSeparate: [{ title: "News: FSD probe" }] }), /keepSeparate\[0\]\.reason is required/);
+  assert.throws(() => sanitizeTopicSnapshotInput({ ...base, keepSeparate: [other, { ...other, title: "news: fsd probe" }] }), /keepSeparate\[1\]\.title is listed twice/);
+  assert.throws(
+    () => sanitizeTopicSnapshotInput({ ...base, keepSeparate: [other], predecessors: [{ title: "News: FSD probe", relation: "merged" }] }),
+    /keepSeparate\[0\]\.title is also listed in predecessors as merged/
+  );
+  assert.throws(
+    () => sanitizeTopicSnapshotInput({ ...base, keepSeparate: Array.from({ length: SNAPSHOT_LIMITS.keepSeparate + 1 }, (_, index) => ({ title: `T${index}`, reason: "r" })) }),
+    /keepSeparate can hold at most 5 entries/
+  );
+
+  const topics = [{ id: 1, title: "Social: Robotaxi launch" }, { id: 2, title: "News: FSD Probe" }];
+  const linked = linkSnapshotTopics(sanitizeTopicSnapshotInput({ ...base, keepSeparate: [other] }), topics, topics[0]);
+  assert.deepEqual(linked.detail.keepSeparate, [{ title: "News: FSD Probe", reason: "A separate process.", topicId: 2 }]);
+  assert.throws(() => linkSnapshotTopics(sanitizeTopicSnapshotInput({ ...base, keepSeparate: [{ title: "Nobody holds this", reason: "r" }] }), topics, topics[0]), /keepSeparate\[0\]\.title is not the title of a topic in HedgeHub/);
+  assert.throws(() => linkSnapshotTopics(sanitizeTopicSnapshotInput({ ...base, keepSeparate: [{ title: "social: robotaxi launch", reason: "r" }] }), topics, topics[0]), /keepSeparate\[0\]\.title is the topic itself/);
+});
+
 test("attention change is measured against the snapshot before, in index points", () => {
   const series = [{ id: 3, attention: 70 }, { id: 2, attention: 55 }, { id: 1, attention: 60 }];
   assert.deepEqual(withAttentionChange(series).map((snapshot) => snapshot.attentionChange), [15, -5, null]);

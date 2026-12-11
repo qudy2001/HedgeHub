@@ -140,9 +140,17 @@ server.registerTool(
       "net sentiment, stage, outlook, evidence, key voices, dated events and links to other topics or tickers. " +
       "HedgeHub keeps every snapshot, so the series is the topic's history. It does not change the topic's weight, " +
       "scores or summary (use upsert_market_topic for those), and the topic must already exist. " +
-      "Leave a field out rather than guess: never invent numbers, handles, quotes, links or dates.",
+      "Leave a field out rather than guess: never invent numbers, handles, quotes, links or dates. " +
+      "This is also where you decide on the possible duplicates list_topic_analysis reported for the topic: name a " +
+      'duplicate in predecessors with relation "merged" to fold it into this topic (final, and that topic then takes ' +
+      "no more snapshots), or in keepSeparate when it is a different story.",
     inputSchema: {
       title: z.string().min(1).describe("Exact title of an existing topic, as list_market_topics returns it"),
+      referenceName: z
+        .string()
+        .max(120)
+        .optional()
+        .describe("The story in a short English name, the same on every run (for example \"Fed December rate cut odds\"). Always English, even when the title and analysis are not: HedgeHub compares topics by it to find duplicates"),
       platform: z
         .enum(["grok", "chatgpt", "claude", "gemini", "other"])
         .optional()
@@ -224,7 +232,17 @@ server.registerTool(
         .array(z.object({ title: z.string().min(1).max(240), relation: z.enum(["merged", "split"]) }))
         .max(5)
         .optional()
-        .describe('Topics this one grew out of: "merged" = that topic was folded into this one, "split" = this one was split off from it')
+        .describe('Topics this one grew out of: "merged" = that topic was folded into this one, "split" = this one was split off from it. Naming an existing topic as "merged" merges it into this one for good: it takes no more snapshots after that'),
+      keepSeparate: z
+        .array(
+          z.object({
+            title: z.string().min(1).max(240).describe("Exact title of the topic offered as a possible duplicate"),
+            reason: z.string().min(1).max(300).describe("One sentence on why it is a different story")
+          })
+        )
+        .max(5)
+        .optional()
+        .describe("Possible duplicates from list_topic_analysis that you judge to be a different story. HedgeHub then stops offering the pair")
     }
   },
   async (input) => {
@@ -234,6 +252,19 @@ server.registerTool(
   }
 );
 
+// What list_topic_analysis adds after the snapshots when the topic was merged away or has possible duplicates.
+function duplicateNote(title, results) {
+  if (results?.mergedInto) {
+    return `MERGED: "${title}" was merged into "${results.mergedInto.title}" on ${String(results.mergedInto.decidedAt).slice(0, 10)}. Do not file a snapshot for it; analyse "${results.mergedInto.title}" instead.`;
+  }
+  if (!results?.possibleDuplicates?.length) return null;
+  return (
+    `POSSIBLE DUPLICATES of "${title}" (score 0 to 1; HedgeHub only suggests, you decide). In your next submit_topic_analysis for the topic that should carry on, ` +
+    'list the other one in predecessors with relation "merged" (final), or list it in keepSeparate with a reason:\n' +
+    JSON.stringify({ possibleDuplicates: results.possibleDuplicates }, null, 2)
+  );
+}
+
 server.registerTool(
   "list_topic_analysis",
   {
@@ -242,7 +273,10 @@ server.registerTool(
     description:
       "Return the most recent analysis snapshots filed for one topic, newest first, each with attentionChange (attention " +
       "minus the snapshot before it). Call it before analysing a topic: the latest snapshot is your last run, and its " +
-      "version tells you whether the core claim has changed since. An empty list means no snapshot has been filed yet.",
+      "version tells you whether the core claim has changed since. An empty list means no snapshot has been filed yet. " +
+      "When HedgeHub has something to say about duplicates, a note follows the list: either the topic was merged into " +
+      "another one (file under that one instead), or other topics look like the same story (possibleDuplicates, each " +
+      "with a score from 0 to 1 and what the two share) and you decide in your next submit_topic_analysis.",
     inputSchema: {
       title: z.string().min(1).describe("Exact title of an existing topic"),
       limit: z.number().int().min(1).max(30).optional().describe("How many snapshots to return. Default 3")
@@ -252,7 +286,10 @@ server.registerTool(
     const query = new URLSearchParams({ title });
     if (limit !== undefined) query.set("limit", String(limit));
     const payload = await callHedgeHub("GET", `/api/gpt/market-topics/analysis?${query.toString()}`);
-    return { content: [{ type: "text", text: JSON.stringify(payload.results.snapshots, null, 2) }] };
+    const content = [{ type: "text", text: JSON.stringify(payload.results.snapshots, null, 2) }];
+    const note = duplicateNote(title, payload.results);
+    if (note) content.push({ type: "text", text: note });
+    return { content };
   }
 );
 

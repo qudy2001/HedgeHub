@@ -453,16 +453,23 @@ export function layoutNetwork(nodes, edges, { width = 760, height = 440, padding
 // ---- D. lifecycle timeline -------------------------------------------------------------------------------------
 // One lane per topic, oldest first. Each lane is cut into the versions the AI opened (a version starts when the
 // topic's core claim changes) and carries where the topic came from: the topics it merged in or was split from.
-export function timelineModel(prepared, { now = Date.now(), days = RADAR_WINDOWS[1], maxLanes = 10 } = {}) {
+// `decisions` are the merge decisions (a merge made on the page has no snapshot behind it, so it is read from there),
+// `topicIndex` names the topics they point at.
+export function timelineModel(prepared, { now = Date.now(), days = RADAR_WINDOWS[1], maxLanes = 10, decisions = [], topicIndex = [] } = {}) {
   const from = now - days * DAY;
   const chosen = [...prepared]
     .sort((a, b) => b.latest.attention - a.latest.attention || a.id - b.id)
     .slice(0, maxLanes)
     .sort((a, b) => a.runs[0].t - b.runs[0].t || a.id - b.id);
   const laneIds = new Set(chosen.map((topic) => topic.id));
+  const titles = new Map([...topicIndex, ...prepared].map((topic) => [topic.id, topic.title]));
+  const merges = decisions.filter((decision) => decision.decision === "merged");
+  const fromOf = (decision) => (decision.intoTopicId === decision.topicAId ? decision.topicBId : decision.topicAId);
 
   const lanes = chosen.map((topic) => {
-    const live = now - topic.latest.t <= RADAR_STALE_DAYS * DAY && topic.latest.stage !== "resolved";
+    const folded = merges.find((decision) => fromOf(decision) === topic.id);
+    const mergedInto = folded ? { topicId: folded.intoTopicId, title: titles.get(folded.intoTopicId) ?? "another topic", at: Date.parse(folded.decidedAt), decidedBy: folded.decidedBy } : null;
+    const live = !mergedInto && now - topic.latest.t <= RADAR_STALE_DAYS * DAY && topic.latest.stage !== "resolved";
     const versions = [];
     for (const run of topic.runs) {
       const open = versions.at(-1);
@@ -515,7 +522,13 @@ export function timelineModel(prepared, { now = Date.now(), days = RADAR_WINDOWS
         });
       }
     }
-    return { id: topic.id, title: topic.title, sourceType: topic.sourceType, live, stage: topic.latest.stage, versions, events, lineage };
+    for (const decision of merges) {
+      if (decision.intoTopicId !== topic.id) continue;
+      const fromId = fromOf(decision);
+      if (lineage.some((item) => item.topicId === fromId)) continue;
+      lineage.push({ title: titles.get(fromId) ?? "A merged topic", relation: "merged", topicId: fromId, at: Date.parse(decision.decidedAt), shown: laneIds.has(fromId) });
+    }
+    return { id: topic.id, title: topic.title, sourceType: topic.sourceType, live, mergedInto, stage: topic.latest.stage, versions, events, lineage };
   });
   return { from, to: now, lanes };
 }
@@ -552,7 +565,8 @@ export function radarPayload(topics, snapshots) {
                 detail: {
                   relations: snapshot.detail?.relations ?? [],
                   events: snapshot.detail?.events ?? [],
-                  predecessors: snapshot.detail?.predecessors ?? []
+                  predecessors: snapshot.detail?.predecessors ?? [],
+                  ...(snapshot.detail?.referenceName ? { referenceName: snapshot.detail.referenceName } : {})
                 }
               }
         )

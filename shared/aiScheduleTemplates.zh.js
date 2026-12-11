@@ -403,6 +403,7 @@ const radarBody = (v) => {
       v.tickers.length ? `涉及 ${joinList(v.tickers)} 的话题每次都要包括。` : ""
     }摘要里已注明“${STAGE.resolved}”的话题跳过。`,
     "- 每个话题先用它的原标题调用 list_topic_analysis：最新的一份快照就是你上一次的结论，包括 attention、netSentiment、stage 和 version。返回为空，说明这是它的第一份快照。",
+    "- 返回里如果注明这个话题已被合并（MERGED）到另一个话题，就跳过它，改为分析那个话题。如果列出了疑似重复的话题（POSSIBLE DUPLICATES），研究时判断它们讲的是不是同一件事，到第三步再做决定。",
     "",
     "第二步：研究（过去 24 小时，周一看过去 72 小时）",
     `${f.sources}把原始出处能证实的内容和仅仅是说法的内容分开。数字、账号、引语、链接和日期一律不编，拿不准的字段宁可不填。`,
@@ -410,6 +411,7 @@ const radarBody = (v) => {
     "第三步：每个话题提交一份快照（submit_topic_analysis）",
     "- 快照里的文字内容（analysis、text、note、label、reason 等）都用简体中文写；字段名和下面带引号的取值保持英文原样。",
     `- title：话题的原标题，一字不改。platform 填 ${quote(v.platform)}，sourceType 填 ${quote(v.focus)}。`,
+    "- referenceName：用一个简短的英文名概括这件事（不超过 120 个字符），每次运行保持不变。这一项必须用英文，HedgeHub 靠它比较话题、找出重复。",
     `- attention（0-100）：${f.attention}，0 是无人提起，50 是常被谈到，80 以上是占据主导。attentionBasis：本次确实数过帖子或报道的数量才填 "observed"，否则填 "estimated"。打分尺度要和上一份快照保持一致。`,
     "- netSentiment（-100 到 100）：讨论对相关股票偏多还是偏空，正数偏多；发声的人越不可靠，折扣打得越大。",
     `- manipulationRisk（low、medium 或 high）：热度是否有人为制造的成分，例如${f.risk}。`,
@@ -422,6 +424,7 @@ const radarBody = (v) => {
     '- relations：不超过 6 条，指向另一个话题或一只股票，每条包含 target、targetType（"topic" 或 "ticker"）、direction（"supports" 表示同向或相互印证，"opposes" 表示相反）、strength（1-100）、一句话的 reason，以及 sources。列表里已有的话题用原标题；HedgeHub 里还没有的题材也可以关联，给它起一个简短、具体的名字，面板上会显示为灰色的未研究节点。只写你讲得清理由的关联。',
     "- 版本由你来判断和命名，HedgeHub 只负责编号。话题的第一份快照要填 versionTitle（不超过 30 个汉字），概括当前的核心论点。此后只要你判断核心论点相比上一份快照变了（传言变成了确定的日期、事件已经发生、结论反转），就把 newVersion 设为 true，并填新的 versionTitle 和说明变化原因的 versionReason。没有变化时这三项都不填，当前版本继续沿用。",
     '- predecessors：这个话题由别的话题演变而来时才填，每条包含 title 和 relation（"merged" 表示那个话题并入了本话题，"split" 表示本话题是从它分拆出来的）。',
+    '- 是否合并重复话题由你决定。疑似重复的话题如果讲的是同一件事，就把快照提交到应当保留的那个话题下（一般是历史更长的那个），并在 predecessors 里把另一个话题填为 "merged"。合并无法撤销，被合并的话题此后不再接收快照。如果讲的不是同一件事，就把它填进 keepSeparate（包含 title 和 reason），HedgeHub 不会再提示这一对。暂时判断不了的，两处都不填。',
     "",
     `第四步：新热点（最多 ${v.maxNew} 个）`,
     `研究中发现列表里没有覆盖、而且明显正在发酵的题材时，按话题规则用 upsert_market_topic 新建，标题用 ${f.newTitle}，然后提交它的第一份快照。已有的话题本次不要用 upsert_market_topic 改写：它们的摘要由我的每日任务维护，你的细节写进快照；话题规则里“超过 14 天要重新保存”的要求不适用于本次任务。`,
