@@ -1,6 +1,7 @@
 import useStockVolumeProfile from "./useStockVolumeProfile.js";
 import { STOCK_INTERVAL_LABELS } from "../../shared/stockVolumeProfile.js";
 import { useMemo, useState } from "react";
+import { useSnapshotChart } from "./snapshots/capture.js";
 import { distribution } from "../../shared/optionDistribution.js";
 const compact = (n) =>
   new Intl.NumberFormat("en-US", {
@@ -40,25 +41,34 @@ export default function OptionDistribution({
   stockSettings = { visible: true, interval: "60min", days: 30, preset: "30" },
   onStockSettings = () => {},
   savedStock = null,
+  // A page snapshot's copy (see snapshots/capture.js): the computed bars and stock layer as they were shown, with
+  // every control locked. { model, axis, grouping, stockSettings, stockResult, data } with data minus the chain.
+  frozen = null,
 }) {
-  const [axis, setAxis] = useState("strike"),
-    [grouping, setGrouping] = useState("auto"),
+  const [axis, setAxis] = useState(frozen?.axis ?? "strike"),
+    [grouping, setGrouping] = useState(frozen?.grouping ?? "auto"),
     [hover, setHover] = useState(null);
+  const locked = Boolean(frozen);
+  if (frozen) {
+    data = frozen.data;
+    stockSettings = frozen.stockSettings ?? stockSettings;
+  }
   const model = useMemo(
     () =>
+      frozen?.model ??
       distribution(data?.contracts ?? [], metric, {
         asOf: data?.asOf?.slice(0, 10),
         grouping,
         axis,
       }),
-    [data, metric, grouping, axis],
+    [frozen, data, metric, grouping, axis],
   );
   const [customDays, setCustomDays] = useState(String(stockSettings.days)),
     [stockRefresh, setStockRefresh] = useState(0);
   const stockVisible =
     metric === "volume" && stockSettings.visible && axis === "strike";
   const stock = useStockVolumeProfile({
-    active: stockVisible && !loading && !error,
+    active: !locked && stockVisible && !loading && !error,
     symbol: stockSymbol,
     buckets: model.bars,
     interval: stockSettings.interval,
@@ -68,7 +78,7 @@ export default function OptionDistribution({
     refresh: stockRefresh,
     saved: savedStock,
   });
-  const stockResult = stock.result,
+  const stockResult = locked ? (frozen.stockResult ?? null) : stock.result,
     stockMax = Math.max(1, ...(stockResult?.bins ?? []).map((b) => b.volume));
   const stockChange = (patch) =>
     onStockSettings({ ...stockSettings, ...patch });
@@ -130,13 +140,22 @@ export default function OptionDistribution({
       ? dateLabel(data.nextSession.day, "day")
       : null;
   const title = metric === "openInterest" ? "open interest" : "session volume";
+  const snapRef = useSnapshotChart("option-distribution", () => {
+    const { contracts, ...rest } = data ?? {};
+    return {
+      metric,
+      days,
+      frozen: { model, axis, grouping, stockSettings, stockResult, data: data ? rest : null },
+    };
+  });
   return (
-    <div className="option-distribution">
+    <div className="option-distribution" ref={snapRef}>
       <div className="distribution-controls">
         <label>
           View
           <select
             aria-label={`${title} view`}
+            disabled={locked}
             value={axis}
             onChange={(e) => {
               setAxis(e.target.value);
@@ -151,6 +170,7 @@ export default function OptionDistribution({
           Dates
           <select
             aria-label={`${title} date grouping`}
+            disabled={locked}
             value={grouping}
             onChange={(e) => {
               setGrouping(e.target.value);
@@ -174,6 +194,7 @@ export default function OptionDistribution({
           Horizon
           <select
             aria-label={`${title} horizon`}
+            disabled={locked}
             value={days}
             onChange={(e) => onDays(Number(e.target.value))}
           >
@@ -194,6 +215,7 @@ export default function OptionDistribution({
             <input
               type="checkbox"
               checked={stockSettings.visible}
+              disabled={locked}
               onChange={(e) => stockChange({ visible: e.target.checked })}
             />
             Stock volume layer
@@ -204,6 +226,7 @@ export default function OptionDistribution({
                 Bars
                 <select
                   aria-label="Stock volume bar interval"
+            disabled={locked}
                   value={stockSettings.interval}
                   onChange={(e) => stockChange({ interval: e.target.value })}
                 >
@@ -220,6 +243,7 @@ export default function OptionDistribution({
                 Lookback
                 <select
                   aria-label="Stock volume lookback"
+            disabled={locked}
                   value={stockSettings.preset ?? String(stockSettings.days)}
                   onChange={(e) => {
                     const preset = e.target.value;
@@ -248,6 +272,7 @@ export default function OptionDistribution({
                 <>
                   <input
                     aria-label="Custom stock history days"
+            disabled={locked}
                     type="number"
                     min="1"
                     max="365"
@@ -256,6 +281,7 @@ export default function OptionDistribution({
                   />
                   <button
                     disabled={
+                      locked ||
                       !Number.isInteger(Number(customDays)) ||
                       Number(customDays) < 1 ||
                       Number(customDays) > 365
@@ -267,7 +293,7 @@ export default function OptionDistribution({
                 </>
               )}
               <button
-                disabled={stock.loading || axis !== "strike" || Boolean(savedStock)}
+                disabled={locked || stock.loading || axis !== "strike" || Boolean(savedStock)}
                 title={savedStock ? "Saved snapshot: go back to live to refresh" : undefined}
                 onClick={() => setStockRefresh((v) => v + 1)}
               >
@@ -280,6 +306,7 @@ export default function OptionDistribution({
                 <input
                   type="checkbox"
                   checked={stockSettings.flow !== false}
+                  disabled={locked}
                   onChange={(e) => stockChange({ flow: e.target.checked })}
                 />
                 Capital flow
@@ -302,7 +329,7 @@ export default function OptionDistribution({
           )}
         </div>
       )}
-      {stockVisible && stock.loading && (
+      {!locked && stockVisible && stock.loading && (
         <div className="stock-volume-status" role="status">
           <span>
             {stock.waiting
@@ -317,7 +344,7 @@ export default function OptionDistribution({
           </button>
         </div>
       )}
-      {stockVisible && stock.error && (
+      {!locked && stockVisible && stock.error && (
         <p className="negative" role="alert">
           Stock layer: {stock.error}
         </p>

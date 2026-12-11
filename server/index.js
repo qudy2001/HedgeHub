@@ -1,5 +1,6 @@
 import { createResearchStore } from "./researchStore.js";
 import { registerBuilderRoutes } from "./builder/service.js";
+import { PAGE_SNAPSHOT_PATH, registerPageSnapshotRoutes } from "./builder/pageSnapshots.js";
 import { createCapitalFlow } from "./builder/capitalFlow.js";
 import { scanPolymarketHedgeForSymbol } from "./polymarketScan.js";
 import { createJobStore } from "./asyncJobs.js";
@@ -273,7 +274,12 @@ const DOCKER_DIAGNOSTICS_BRIDGE_SETTING_KEY = "dockerDiagnosticsBridge";
 
 app.use(createRequestLoggingMiddleware());
 app.use(cors());
-app.use(express.json());
+// Page snapshots carry a whole page, far over the default 100kb: their routes parse the body themselves, after the
+// sign-in check (server/builder/pageSnapshots.js).
+const jsonBody = express.json();
+app.use((request, response, next) =>
+  request.path.startsWith(PAGE_SNAPSHOT_PATH) ? next() : jsonBody(request, response, next)
+);
 app.set("trust proxy", 1);
 initializeDashboardLayoutsDirectory();
 
@@ -1157,6 +1163,7 @@ const builderService = registerBuilderRoutes(app, {
       : { hedgeScan: (body) => withRateLimitWaiting(() => runHedgeScan(body)) },
   capitalFlow: tigerEnabled() ? createCapitalFlow : null,
 });
+registerPageSnapshotRoutes(app);
 const researchTimer = setInterval(() => { researchService.tick().catch(() => {}); }, 15 * 60_000);
 researchTimer.unref();
 

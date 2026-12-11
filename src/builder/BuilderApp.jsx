@@ -11,6 +11,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 const MacroHeatmapDashboard = lazy(() => import("../components/MacroHeatmapDashboard.jsx"));
 const TopicRadar = lazy(() => import("./TopicRadar.jsx"));
 const SeekingAlpha = lazy(() => import("./SeekingAlpha.jsx"));
+const SnapshotsPage = lazy(() => import("./snapshots/SnapshotsPage.jsx"));
 import SeekingAlphaPanel, { SeekingAlphaStrip } from "./SeekingAlphaPanel.jsx";
 import MonitoredStocksPanel from "../components/MonitoredStocksPanel.jsx";
 import MonitoredStocksTileGrid from "../components/MonitoredStocksTileGrid.jsx";
@@ -58,6 +59,8 @@ import {
 } from "../../shared/catalystTracker.js";
 import { demoWorkspace } from "./demo.js";
 import InteractiveChart from "./InteractiveChart.jsx";
+import Sparkline from "./Sparkline.jsx";
+import { captureElement, saveSnapshot } from "./snapshots/capture.js";
 import HedgePriceSlider from "./HedgePriceSlider.jsx";
 import ModeSwitcher from "../components/ModeSwitcher.jsx";
 import "./builder.css";
@@ -80,6 +83,16 @@ const PANELS = [
   ["strategy-score", "Strategy score", "target"],
   ["results", "Scan results", "search"],
 ];
+// Module names of whole pages in a page snapshot (panels use their PANELS title).
+const PAGE_LABELS = {
+  workspace: "Workspace",
+  tracker: "AI tracking",
+  backtests: "Backtests",
+  economy: "Economy",
+  radar: "Topic radar",
+  "seeking-alpha": "Seeking Alpha",
+  "stock-analysis": "AI Stock Analysis",
+};
 const DEFAULT_LAYOUT = {
   order: [
     "tracking",
@@ -267,6 +280,7 @@ function Icon({ name = "chart", size = 18 }) {
     home: "M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5",
     radar: "M12 3a9 9 0 109 9M12 8a4 4 0 104 4M12 12l7-7",
     news: "M4 5h13v14H6a2 2 0 01-2-2V5zM17 9h3v8a2 2 0 01-2 2H6M8 9h5M8 13h5",
+    camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 110 7 3.5 3.5 0 010-7",
   };
   return (
     <svg
@@ -308,111 +322,6 @@ function Drawer({ title, onClose, children, wide = false }) {
       </header>
       <div className="dialog-body">{children}</div>
     </dialog>
-  );
-}
-function Sparkline({ series, labels = [], dates = [], format }) {
-  const [hover, setHover] = useState(null);
-  const values = series.flatMap((s) => s.filter(Number.isFinite));
-  if (values.length < 2)
-    return <div className="empty-chart">Historical data unavailable</div>;
-  const min = Math.min(...values),
-    max = Math.max(...values),
-    range = max - min || 1,
-    fmt = format ?? ((v) => num(v, 2)),
-    colors = ["#087e63", "#9770db"],
-    yOf = (v) => 82 - ((v - min) / range) * 72;
-  // Scrub: map the pointer's horizontal position to the nearest point of every series.
-  function scrub(e) {
-    const box = e.currentTarget.getBoundingClientRect();
-    if (!box.width) return;
-    setHover(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)));
-  }
-  const points =
-    hover == null
-      ? []
-      : series.map((s, k) => {
-          const i = Math.round(hover * (s.length - 1)),
-            value = s[i];
-          return {
-            k,
-            value,
-            date: dates[k]?.[i] ?? dates[0]?.[i],
-            x: s.length > 1 ? i / (s.length - 1) : 0,
-          };
-        }).filter((p) => Number.isFinite(p.value));
-  const lead = points[0];
-  return (
-    <div className="spark">
-      <div
-        className="spark-plot"
-        onPointerMove={scrub}
-        onPointerDown={scrub}
-        onPointerLeave={() => setHover(null)}
-        onPointerCancel={() => setHover(null)}
-      >
-        <svg
-          viewBox="0 0 480 90"
-          role="img"
-          aria-label={labels.join(" and ")}
-          preserveAspectRatio="none"
-        >
-          {[15, 45, 75].map((y) => (
-            <path key={y} d={`M0 ${y}H480`} className="gridline" />
-          ))}
-          {series.map((s, k) => (
-            <polyline
-              key={k}
-              fill="none"
-              stroke={colors[k] ?? colors[1]}
-              strokeWidth="2.2"
-              vectorEffect="non-scaling-stroke"
-              points={s
-                .map((v, i) => `${(i * 480) / (s.length - 1 || 1)},${yOf(v)}`)
-                .join(" ")}
-            />
-          ))}
-        </svg>
-        {lead && (
-          <>
-            <span className="spark-cursor" style={{ left: `${lead.x * 100}%` }} />
-            {points.map((p) => (
-              <span
-                key={p.k}
-                className="spark-dot"
-                style={{
-                  left: `${p.x * 100}%`,
-                  top: `${(yOf(p.value) / 90) * 100}%`,
-                  background: colors[p.k] ?? colors[1],
-                }}
-              />
-            ))}
-            <div
-              className="spark-tip"
-              style={{
-                left: `${lead.x * 100}%`,
-                transform: `translateX(${lead.x > 0.7 ? "-100%" : lead.x < 0.3 ? "0" : "-50%"})`,
-              }}
-            >
-              {lead.date && <b>{lead.date}</b>}
-              {points.map((p) => (
-                <span key={p.k} style={{ color: colors[p.k] ?? colors[1] }}>
-                  {labels[p.k] ? `${labels[p.k]} ` : ""}
-                  {fmt(p.value)}
-                  {p.date && p.date !== lead.date ? ` · ${p.date}` : ""}
-                </span>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
-      <div className="chart-labels">
-        {labels.map((s, i) => (
-          <span key={s} style={{ color: colors[i] ?? colors[1] }}>
-            — {s}
-          </span>
-        ))}
-      </div>
-    </div>
   );
 }
 function Badge({ children, value }) {
@@ -976,8 +885,9 @@ function Workspace({ demo, user, logout, presentation }) {
           "radar",
           "seeking-alpha",
           "stock-analysis",
+          "snapshots",
         ]
-      : ["tracker", "backtests", "economy", "radar", "seeking-alpha", "stock-analysis"]
+      : ["tracker", "backtests", "economy", "radar", "seeking-alpha", "stock-analysis", "snapshots"]
     ).includes(tail)
       ? tail
       : "workspace";
@@ -1033,6 +943,16 @@ function Workspace({ demo, user, logout, presentation }) {
     [expanded, setExpanded] = useState(false),
     [resultsView, setResultsView] = useState("table");
   const [view, setView] = useState(routeView);
+  // Page snapshots (snapshots/capture.js): the page's content element, the save in progress or its outcome, and the
+  // snapshot the Snapshots page opens with (also read from ?id= on a direct link).
+  const mainRef = useRef(null);
+  const [snapStatus, setSnapStatus] = useState(null),
+    [snapOpenId, setSnapOpenId] = useState(() => new URLSearchParams(location.search).get("id") ?? "");
+  useEffect(() => {
+    if (!snapStatus || snapStatus.busy) return undefined;
+    const t = setTimeout(() => setSnapStatus(null), 8000);
+    return () => clearTimeout(t);
+  }, [snapStatus]);
   // The stock the Seeking Alpha page is narrowed to ("" = all): set by "View all" in a stock's Seeking Alpha panel.
   const [saSymbol, setSaSymbol] = useState("");
   // Phones and portrait tablets: the sidebar is a drawer opened from the header (see the 1023px rules in builder.css).
@@ -1460,6 +1380,42 @@ function Workspace({ demo, user, logout, presentation }) {
       live = false;
     };
   }, [view, demo]);
+  // Saves the page as shown (or one workspace panel) as a snapshot: frozen HTML plus each chart's display data.
+  async function takeSnapshot(panelId = null) {
+    if (demo) return setSnapStatus({ error: "Snapshots are not saved in the demo." });
+    const panel = panelId ? PANELS.find((p) => p[0] === panelId) : null;
+    const root = panelId ? document.getElementById("studio-" + panelId) : mainRef.current;
+    if (!root) return;
+    const stockPage = view === "workspace" || view === "stock-analysis";
+    const sym = (view === "seeking-alpha" ? saSymbol : stockPage ? selectedMonitoredStock : "") || null;
+    const moduleLabel = panel
+      ? panel[1]
+      : view === "workspace" && !selectedMonitoredStock
+        ? "Monitored stocks"
+        : (PAGE_LABELS[view] ?? view);
+    setSnapStatus({ busy: true });
+    try {
+      const { html, charts } = captureElement(root, { outer: Boolean(panelId) });
+      const saved = await saveSnapshot({
+        module: panelId ? `panel-${panelId}` : `page-${view}`,
+        moduleLabel,
+        view,
+        symbol: sym,
+        title: [moduleLabel, sym, history ? `scan of ${sourceDate(history.capturedAt)}` : ""].filter(Boolean).join(" · "),
+        html,
+        charts,
+        meta: {
+          path: location.pathname,
+          theme: layout.theme,
+          width: root.clientWidth,
+          wrapper: panelId ? "studio-grid snap-single" : "",
+        },
+      });
+      setSnapStatus({ saved });
+    } catch (e) {
+      setSnapStatus({ error: e.message });
+    }
+  }
   function navigate(next) {
     const p = next === "workspace" ? basePath : `${basePath}/${next}`;
     window.history.pushState({}, "", p + (demo ? "?demo=1" : ""));
@@ -1959,6 +1915,16 @@ function Workspace({ demo, user, logout, presentation }) {
           {title}
         </h2>
         <div>
+          <button
+            className="quiet snap-panel"
+            data-snap-skip
+            title={`Save ${title} as it is shown now to Snapshots`}
+            aria-label={`Snapshot ${title}`}
+            disabled={snapStatus?.busy}
+            onClick={() => takeSnapshot(id)}
+          >
+            <Icon name="camera" size={15} />
+          </button>
           {id === "payoff" && row && canReversePosition(row) && (
             <button
               className={`quiet reverse-toggle${row.reversed ? " active" : ""}`}
@@ -2898,7 +2864,7 @@ function Workspace({ demo, user, logout, presentation }) {
             <InteractiveChart
               label={`${symbol ?? "Stock"} price`}
               height={250}
-              format={(v) => money(v, 2)}
+              formatKind="money2"
               candles={(dataset?.bars ?? []).slice(-120)}
               series={EMA_LINES.map(([period, color]) => ({
                 key: `ema${period}`,
@@ -2960,8 +2926,7 @@ function Workspace({ demo, user, logout, presentation }) {
               date: b.date,
               value: realizedVol(a.slice(0, i + 1)),
             }))
-            .filter((b) => b.date >= from && b.value != null),
-          volFmt = (v) => `${(v <= 3 ? v * 100 : v).toFixed(1)}%`;
+            .filter((b) => b.date >= from && b.value != null);
         return (
           <>
             <div className="event-controls">
@@ -2981,7 +2946,7 @@ function Workspace({ demo, user, logout, presentation }) {
             <InteractiveChart
               label="Volatility history"
               height={250}
-              format={volFmt}
+              formatKind="vol"
               series={[
                 ...(ivs.length
                   ? [
@@ -3756,7 +3721,7 @@ function Workspace({ demo, user, logout, presentation }) {
                 t.equity.map((e) => e.benchmark),
               ]}
               dates={[t.equity.map((e) => e.date)]}
-              format={(v) => money(v, 0)}
+              formatKind="money0"
               labels={["Strategy equity", "Buy & hold"]}
             />
             <div className="results-scroll">
@@ -3877,6 +3842,17 @@ function Workspace({ demo, user, logout, presentation }) {
             <span className="spacer" />
             {demo ? <span className="mode-label">Interactive demo · Sample data</span> : null}
             <ModeSwitcher />
+            {view !== "snapshots" && (
+              <button
+                className="snap-take"
+                title="Save this page as it is shown now to Snapshots"
+                disabled={snapStatus?.busy}
+                onClick={() => takeSnapshot()}
+              >
+                <Icon name="camera" />
+                <span>Snapshot</span>
+              </button>
+            )}
             {!demo && user?.role === "admin" ? (
               <a href="/admin/users">Admin ↗</a>
             ) : null}
@@ -3964,6 +3940,16 @@ function Workspace({ demo, user, logout, presentation }) {
                 <Icon name="news" />
                 Seeking Alpha
               </button>
+              <button
+                className={view === "snapshots" ? "active" : ""}
+                onClick={() => {
+                  setSnapOpenId("");
+                  navigate("snapshots");
+                }}
+              >
+                <Icon name="camera" />
+                Snapshots
+              </button>
               <span className="eyebrow">YOUR WORKSPACE</span>
               {/* Only items that switch page; panels on the workspace page are reached by scrolling. */}
               {[
@@ -4017,7 +4003,7 @@ function Workspace({ demo, user, logout, presentation }) {
                 </nav>
               </div>
             </aside>
-            <main className="studio-main">
+            <main className="studio-main" ref={mainRef}>
               <div className="studio-toolbar">
                 <span className="toolbar-label">Strategy</span>
                 <button
@@ -4194,6 +4180,20 @@ function Workspace({ demo, user, logout, presentation }) {
                 </Suspense>
               ) : view === "stock-analysis" ? (
                 stockAnalysis()
+              ) : view === "snapshots" ? (
+                <Suspense fallback={<div className="studio-loading">Loading snapshots…</div>}>
+                  <SnapshotsPage
+                    key={snapOpenId}
+                    demo={demo}
+                    initialId={snapOpenId}
+                    onOpenId={(id) => {
+                      const query = new URLSearchParams(demo ? { demo: "1" } : {});
+                      if (id) query.set("id", id);
+                      const url = `${basePath}/snapshots${query.size ? `?${query}` : ""}`;
+                      if (location.pathname + location.search !== url) window.history.replaceState({}, "", url);
+                    }}
+                  />
+                </Suspense>
               ) : selectedMonitoredStock === null ? (
                 <MonitoredStocksTileGrid demo={demo} onSelectStock={setSelectedMonitoredStock} />
               ) : (
@@ -4221,6 +4221,35 @@ function Workspace({ demo, user, logout, presentation }) {
                 </>
               )}
             </main>
+            {snapStatus && (
+              <div className={`snap-toast ${snapStatus.error ? "error" : ""}`} role="status" data-snap-skip>
+                {snapStatus.busy ? (
+                  "Saving snapshot…"
+                ) : snapStatus.error ? (
+                  <>Snapshot not saved: {snapStatus.error}</>
+                ) : (
+                  <>
+                    Saved “{snapStatus.saved.title}” to Snapshots.
+                    <button
+                      className="text-button"
+                      onClick={() => {
+                        setSnapOpenId(snapStatus.saved.id);
+                        setSnapStatus(null);
+                        navigate("snapshots");
+                        window.scrollTo({ top: 0 });
+                      }}
+                    >
+                      Open
+                    </button>
+                  </>
+                )}
+                {!snapStatus.busy && (
+                  <button aria-label="Dismiss" className="quiet" onClick={() => setSnapStatus(null)}>
+                    ×
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </>
       )}

@@ -2,7 +2,7 @@
 // the connector (submit_topic_analysis) as four views - attention stream, sentiment and momentum quadrant, relation
 // network and lifecycle timeline - plus the detail of the selected topic. All arithmetic lives in
 // shared/topicRadar.js; this file only draws. Nothing on the page feeds position scoring.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AI_OUTLOOK_WEIGHT,
   RADAR_HORIZON_RUNS,
@@ -17,6 +17,7 @@ import {
   timelineModel
 } from "../../shared/topicRadar.js";
 import { sampleTopicRadar } from "../../shared/topicRadarSample.js";
+import { SnapshotSlot, useSnapshotChart } from "./snapshots/capture.js";
 import "./topicRadar.css";
 
 const DAY = 86_400_000;
@@ -73,7 +74,7 @@ const Fact = ({ label, children }) => (
 );
 
 // ---- A. attention stream -------------------------------------------------------------------------------------
-function StreamChart({ model, selectedId, onSelect }) {
+export function StreamChart({ model, selectedId, onSelect }) {
   const count = model.days.length;
   const X0 = 20;
   const X1 = 1080;
@@ -148,7 +149,7 @@ function StreamChart({ model, selectedId, onSelect }) {
 }
 
 // ---- B. sentiment and momentum quadrant ------------------------------------------------------------------------
-function QuadrantChart({ model, selectedId, onSelect }) {
+export function QuadrantChart({ model, selectedId, onSelect }) {
   const [hover, setHover] = useState(null);
   const L = 70;
   const R = 1070;
@@ -391,11 +392,14 @@ const PALETTES = {
 const NET_W = 760;
 const NET_H = 440;
 
-function NetworkChart({ prepared, topicIndex, steps, step, selectedId, onSelect, palette, dark, similar = [] }) {
+// `frozenLayout` ({ positions: [[id, point]], frame }): a page snapshot's copy, the laid-out graph of the date that was
+// shown, so a snapshot keeps the drawn network and not the topic history it was built from.
+export function NetworkChart({ prepared, topicIndex, steps, step, selectedId, onSelect, palette, dark, similar = [], frozenLayout = null }) {
   const [hover, setHover] = useState(null);
   const { wrap, tip, show, hide } = useTip();
   // One layout for every stop of the replay, so a node keeps its place while the slider moves.
   const positions = useMemo(() => {
+    if (frozenLayout) return new Map(frozenLayout.positions);
     const nodes = new Map();
     const edges = new Map();
     for (const day of steps) {
@@ -406,8 +410,25 @@ function NetworkChart({ prepared, topicIndex, steps, step, selectedId, onSelect,
     const degree = new Map();
     edges.forEach((edge) => [edge.source, edge.target].forEach((id) => degree.set(id, (degree.get(id) ?? 0) + 1)));
     return layoutNetwork([...nodes.values()].map((node) => ({ ...node, degree: degree.get(node.id) ?? 0 })), [...edges.values()], { width: NET_W, height: NET_H });
-  }, [prepared, topicIndex, steps]);
-  const frame = useMemo(() => networkAt(prepared, topicIndex, steps[step] ?? Date.now()), [prepared, topicIndex, steps, step]);
+  }, [prepared, topicIndex, steps, frozenLayout]);
+  const frame = useMemo(
+    () => frozenLayout?.frame ?? networkAt(prepared, topicIndex, steps[step] ?? Date.now()),
+    [prepared, topicIndex, steps, step, frozenLayout]
+  );
+  const snapRef = useSnapshotChart("tr-network", () => ({
+    frozenLayout: { positions: [...positions].filter(([id]) => frame.nodes.some((node) => node.id === id)), frame },
+    selectedId,
+    palette,
+    dark,
+    similar
+  }));
+  const rootRef = useCallback(
+    (el) => {
+      wrap.current = el;
+      snapRef(el);
+    },
+    [wrap, snapRef]
+  );
   const byId = new Map(frame.nodes.map((node) => [node.id, node]));
   const mid = dark ? [70, 92, 100] : [196, 208, 214];
   const colour = (value) => {
@@ -465,7 +486,7 @@ function NetworkChart({ prepared, topicIndex, steps, step, selectedId, onSelect,
   );
 
   return (
-    <div className="tr-net" ref={wrap} data-dark={dark ? "1" : "0"}>
+    <div className="tr-net" ref={rootRef} data-dark={dark ? "1" : "0"}>
       <Tip tip={tip} />
       <svg viewBox={`0 0 ${NET_W} ${NET_H}`} role="img" aria-label="Links between topics and tickers">
         <rect className="tr-net-bg" x="0" y="0" width={NET_W} height={NET_H} rx="12" />
@@ -672,7 +693,7 @@ function Duplicates({ similar, decisions, topicIndex, canDecide, sample, onDecid
 }
 
 // ---- D. lifecycle timeline -------------------------------------------------------------------------------------
-function TimelineChart({ model, selectedId, onSelect }) {
+export function TimelineChart({ model, selectedId, onSelect }) {
   const { wrap, tip, show, hide } = useTip();
   const L = 230;
   const R = 1080;
@@ -1075,7 +1096,9 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
               <h2>Attention stream</h2>
               <p>Band width is each topic's attention index; colour is the direction of its latest sentiment. Dashed lines mark dated events.</p>
             </div>
-            <StreamChart model={stream} selectedId={selected?.id} onSelect={setPicked} />
+            <SnapshotSlot name="tr-stream" props={{ model: stream, selectedId: selected?.id }}>
+              <StreamChart model={stream} selectedId={selected?.id} onSelect={setPicked} />
+            </SnapshotSlot>
             <div className="tr-legend">
               <span><i className="tr-swatch tr-bg-bullish" />Bullish</span>
               <span><i className="tr-swatch tr-bg-bearish" />Bearish</span>
@@ -1093,7 +1116,9 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
               </p>
             </div>
             {quadrant.topics.length ? (
-              <QuadrantChart model={quadrant} selectedId={selected?.id} onSelect={setPicked} />
+              <SnapshotSlot name="tr-quadrant" props={{ model: quadrant, selectedId: selected?.id }}>
+                <QuadrantChart model={quadrant} selectedId={selected?.id} onSelect={setPicked} />
+              </SnapshotSlot>
             ) : (
               <p className="tr-none">No topic in this view has been analysed in the last eight days.</p>
             )}
@@ -1171,7 +1196,9 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
                 split from one another. Point at a version for the reason it was opened.
               </p>
             </div>
-            <TimelineChart model={timeline} selectedId={selected?.id} onSelect={setPicked} />
+            <SnapshotSlot name="tr-timeline" props={{ model: timeline, selectedId: selected?.id }}>
+              <TimelineChart model={timeline} selectedId={selected?.id} onSelect={setPicked} />
+            </SnapshotSlot>
             <div className="tr-legend">
               {["new", "developing", "active", "fading", "resolved", "standing"].map((stage) => (
                 <span key={stage}><i className={`tr-swatch tr-stage-${stage}`} />{title(stage)}</span>

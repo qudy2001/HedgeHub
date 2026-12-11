@@ -3685,3 +3685,39 @@ body.studio-body:before {
   cursor: pointer;
   white-space: nowrap;
 }
+
+/* Page snapshots: the Snapshot button in the top bar, the camera on each panel, and the saved / failed toast. */
+.studio-nav .snap-take {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .studio-nav .snap-take span { display: none; }
+}
+.panel-head .snap-panel {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  color: var(--s-muted);
+}
+.panel-head .snap-panel:hover { color: var(--s-text); }
+.snap-toast {
+  position: fixed;
+  right: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(460px, calc(100vw - 40px));
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--s-line);
+  background: var(--s-panel);
+  color: var(--s-text);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16);
+  font-size: 13px;
+}
+.snap-toast.error { border-color: var(--s-red, #ce414b); }

@@ -1,0 +1,42 @@
+/* Snapshots page (SnapshotsPage.jsx). The list fills the page until a snapshot is opened; the open snapshot then gets the
+   full width, as its page had when it was saved. */
+.snap-layout .snap-viewer { display: none; }
+.snap-layout.has-open .snap-list { display: none; }
+.snap-layout.has-open .snap-viewer { display: block; }
+
+.snap-filters { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.snap-filters label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--s-muted); }
+
+.snap-day h3 { margin: 16px 0 6px; font-size: 13px; color: var(--s-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.snap-day ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+.snap-day li { display: flex; align-items: stretch; border: 1px solid var(--s-line); border-radius: 8px; background: var(--s-panel); }
+.snap-day li.active { border-color: var(--s-accent, #2f80ed); }
+.snap-item { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px; height: auto; padding: 10px 12px; background: none; border: 0; color: inherit; cursor: pointer; }
+.snap-item b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snap-item span { font-size: 12px; color: var(--s-muted); display: flex; gap: 6px; align-items: center; }
+.snap-item em { font-style: normal; font-weight: 600; color: var(--s-text); border: 1px solid var(--s-line); border-radius: 4px; padding: 0 5px; }
+.snap-delete { border: 0; border-left: 1px solid var(--s-line); border-radius: 0 8px 8px 0; padding: 0 12px; font-size: 18px; color: var(--s-muted); }
+.snap-delete:hover { color: var(--s-red, #ce414b); }
+
+.snap-viewer-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.snap-viewer-title { flex: 1; min-width: 200px; }
+.snap-viewer-title h2 { margin: 0; font-size: 17px; }
+.snap-viewer-title p { margin: 2px 0 0; font-size: 12px; }
+.snap-viewer-title input { width: 100%; font-size: 16px; padding: 4px 6px; }
+.snap-badge { font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: var(--s-tint, #eef4fb); color: var(--s-muted); }
+.snap-viewer-head .danger { color: var(--s-red, #ce414b); }
+
+/* The saved content: controls look as they were but do not respond. */
+.snap-view { position: relative; }
+.snap-frozen select:disabled,
+.snap-frozen input:disabled,
+.snap-frozen button:disabled { opacity: 1; cursor: default; }
+.snap-frozen button,
+.snap-frozen select,
+.snap-frozen input { pointer-events: none; }
+.snap-frozen .snap-live-chart button,
+.snap-frozen .snap-live-chart select,
+.snap-frozen .snap-live-chart input { pointer-events: auto; }
+.snap-live-chart { display: contents; }
+/* A panel saved on its own takes the full width. */
+.snap-frozen.snap-single > .panel { grid-column: 1 / -1; }

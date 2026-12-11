@@ -1,9 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSnapshotChart } from "./snapshots/capture.js";
+import { money } from "./format.js";
 
 // A small TradingView-style chart: pixel-accurate SVG with price axis, date axis, crosshair,
 // candlesticks or a line, volume bars, overlay lines and horizontal levels. No chart library needed.
 
 const PURPLE = "#9770db";
+// Value formats a snapshot can name (a saved chart cannot keep a function).
+export const CHART_FORMATS = {
+  fixed2: (v) => v.toFixed(2),
+  money2: (v) => money(v, 2),
+  money0: (v) => money(v, 0),
+  vol: (v) => `${(v <= 3 ? v * 100 : v).toFixed(1)}%`,
+};
 const M = { l: 6, r: 58, t: 8, b: 22 };
 
 function niceStep(raw) {
@@ -35,10 +44,17 @@ export default function InteractiveChart({
   series = [],
   candles = null,
   levels = [],
-  format = (v) => v.toFixed(2),
+  format: formatFn = null,
+  // Names the format in CHART_FORMATS; used when no `format` is given and saved with a snapshot.
+  formatKind = "fixed2",
   height = 240,
   label = "Chart",
+  // A snapshot's chart: drawn from saved data, hover only (the candles/line switch and the legend are locked).
+  frozen = false,
+  initialMode = "candles",
+  initialHidden = [],
 }) {
+  const format = formatFn ?? CHART_FORMATS[formatKind] ?? CHART_FORMATS.fixed2;
   // State-backed ref: the observer must (re)attach whenever the wrapper element is actually mounted.
   const [wrap, setWrap] = useState(null);
   // SVG presentation attributes do not reliably resolve CSS variables, so read the real theme colours.
@@ -52,9 +68,24 @@ export default function InteractiveChart({
     PANEL = css("--s-panel", "#ffffff");
   const [width, setWidth] = useState(600);
   const [hover, setHover] = useState(null); // { i, y }
-  const [mode, setMode] = useState("candles");
-  const [hidden, setHidden] = useState(() => new Set());
+  const [mode, setMode] = useState(initialMode);
+  const [hidden, setHidden] = useState(() => new Set(initialHidden));
+  const snapRef = useSnapshotChart("interactive-chart", () => ({
+    series,
+    candles,
+    levels,
+    formatKind,
+    height,
+    label,
+    initialMode: mode,
+    initialHidden: [...hidden],
+  }));
+  const rootRef = useCallback((el) => {
+    setWrap(el);
+    snapRef(el);
+  }, [snapRef]);
   const toggle = (key) =>
+    !frozen &&
     setHidden((h) => {
       const next = new Set(h);
       next.has(key) ? next.delete(key) : next.add(key);
@@ -169,7 +200,7 @@ export default function InteractiveChart({
     : true;
 
   return (
-    <div className="ichart" ref={setWrap}>
+    <div className="ichart" ref={rootRef}>
       <div className="ichart-head">
         <span className="ichart-date">{shortDate(model.dates[at])} {String(model.dates[at]).slice(0, 4)}</span>
         {bar && (
@@ -211,10 +242,10 @@ export default function InteractiveChart({
         })}
         {hasCandles && (
           <span className="segmented ichart-mode">
-            <button className={candleMode ? "active" : ""} onClick={() => setMode("candles")}>
+            <button className={candleMode ? "active" : ""} disabled={frozen} onClick={() => setMode("candles")}>
               Candles
             </button>
-            <button className={!candleMode ? "active" : ""} onClick={() => setMode("line")}>
+            <button className={!candleMode ? "active" : ""} disabled={frozen} onClick={() => setMode("line")}>
               Line
             </button>
           </span>

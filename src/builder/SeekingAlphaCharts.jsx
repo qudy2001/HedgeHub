@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { CHART_RANGES, HEAT_BINS, buildCharts, heatBin, sampleChartRows } from "../../shared/seekingAlphaCharts.js";
 import { sampleRatings } from "../../shared/seekingAlphaRatings.js";
 import { load } from "./SeekingAlphaPanel.jsx";
+import { useSnapshotChart } from "./snapshots/capture.js";
 
 const LEANS = [
   ["bullish", "Bullish"],
@@ -20,9 +21,10 @@ const SCALE = ["1 Strong Sell", "2 Sell", "3 Hold", "4 Buy", "5 Strong Buy"];
 const shortDay = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-function useCharts({ demo, days, scope }) {
-  const [state, setState] = useState({ loading: true, error: "", data: null });
+function useCharts({ demo, days, scope, frozen }) {
+  const [state, setState] = useState(() => (frozen ? { loading: false, error: "", data: frozen.data } : { loading: true, error: "", data: null }));
   useEffect(() => {
+    if (frozen) return undefined;
     if (demo) {
       const ratings = sampleRatings().ratings;
       const own = ["AAPL", "NVDA", "TSLA"];
@@ -49,7 +51,7 @@ function useCharts({ demo, days, scope }) {
     return () => {
       current = false;
     };
-  }, [demo, days, scope]);
+  }, [demo, days, scope, frozen]);
   return state;
 }
 
@@ -306,11 +308,16 @@ const Table = ({ head, rows }) => (
   </table>
 );
 
-export default function SeekingAlphaCharts({ demo, onSymbol, onOpenRatings }) {
-  const [days, setDays] = useState(CHART_RANGES[0]);
-  const [scope, setScope] = useState("all");
-  const { loading, error, data } = useCharts({ demo, days, scope });
+// `frozen` ({ data, days, scope }): a page snapshot's copy, drawn from the saved chart data with the range and
+// scope locked (see snapshots/capture.js).
+export default function SeekingAlphaCharts({ demo, onSymbol, onOpenRatings, frozen = null }) {
+  const [days, setDays] = useState(frozen?.days ?? CHART_RANGES[0]);
+  const [scope, setScope] = useState(frozen?.scope ?? "all");
+  const { loading, error, data } = useCharts({ demo, days, scope, frozen });
   const tip = useTip();
+  const snapRef = useSnapshotChart("sa-charts", () => ({ frozen: { data, days, scope } }));
+  const locked = Boolean(frozen);
+  if (locked) onSymbol = onOpenRatings = undefined;
 
   if (error) return <p className="sa-error">{error}</p>;
   if (!data) return <p className="sa-empty">{loading ? "Loading…" : ""}</p>;
@@ -330,18 +337,18 @@ export default function SeekingAlphaCharts({ demo, onSymbol, onOpenRatings }) {
     : null;
 
   return (
-    <div className="sa-charts">
+    <div className="sa-charts" ref={snapRef}>
       <div className="sa-filters">
         {CHART_RANGES.map((range) => (
-          <button key={range} className={days === range ? "sa-chip on" : "sa-chip"} onClick={() => setDays(range)}>
+          <button key={range} className={days === range ? "sa-chip on" : "sa-chip"} disabled={locked} onClick={() => setDays(range)}>
             {range} days
           </button>
         ))}
         <span className="sa-filter-gap" />
-        <button className={scope === "all" ? "sa-chip on" : "sa-chip"} onClick={() => setScope("all")}>
+        <button className={scope === "all" ? "sa-chip on" : "sa-chip"} disabled={locked} onClick={() => setScope("all")}>
           All tickers
         </button>
-        <button className={scope === "watch" ? "sa-chip on" : "sa-chip"} onClick={() => setScope("watch")} title="Only emails naming a stock in your Workspace">
+        <button className={scope === "watch" ? "sa-chip on" : "sa-chip"} disabled={locked} onClick={() => setScope("watch")} title="Only emails naming a stock in your Workspace">
           My Workspace <b>{data.watchlist}</b>
         </button>
         <span className="sa-last">
