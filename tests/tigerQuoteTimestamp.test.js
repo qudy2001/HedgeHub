@@ -81,3 +81,35 @@ test("option depth is not requested unless TIGER_OPTION_DEPTH=true", async () =>
     delete process.env.TIGER_OPTION_DEPTH;
   }
 });
+
+test("a chain with daily expiries and $1 strikes still reaches the resolution date and the far thresholds", async () => {
+  const { tigerOptionChain, pickChainRows } = await fresh("targets");
+  const ladder = Array.from({ length: 141 }, (_, i) => ({ strike: 650 + i }));
+  // Without thresholds: the 30 strikes nearest the stock price, as before.
+  const plain = pickChainRows(ladder, 725).map((c) => c.strike);
+  assert.equal(plain.length, 30);
+  assert.ok(Math.min(...plain) >= 710 && Math.max(...plain) <= 740);
+  // With thresholds: each one keeps its nearest strike and both neighbours.
+  const picked = pickChainRows(ladder, 725, [650, 690, 780]).map((c) => c.strike).sort((a, b) => a - b);
+  for (const strike of [650, 651, 689, 690, 691, 779, 780, 781, 725]) assert.ok(picked.includes(strike), `${strike}`);
+  assert.ok(picked.length <= 20);
+
+  const days = ["10", "11", "14", "15", "16", "17", "18", "21", "22", "23", "24", "31"].map((d) => `2026-12-${d}`);
+  const loaded = [];
+  const fetchedAt = new Date().toISOString();
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    const respond = (body) => ({ ok: true, status: 200, json: async () => ({ ...body, fetchedAt }) });
+    if (u.pathname === "/session") return respond({ data: [{ market: "US", trading_status: "CLOSED" }] });
+    if (u.pathname === "/options/expirations") return respond({ data: days.map((date) => ({ date })) });
+    if (u.pathname === "/options/chain") {
+      loaded.push(u.searchParams.get("expiry"));
+      return respond({ data: [row(340)] });
+    }
+    return { ok: false, status: 403, json: async () => ({ error: "permission denied" }) };
+  };
+  await tigerOptionChain({
+    symbol: "SPY", expirationFrom: "2026-12-10", expirationTo: "2027-01-05", currentSpot: 340, limit: 0, expiryNear: "2027-01-01",
+  });
+  assert.deepEqual(loaded, days.slice(-8));
+});

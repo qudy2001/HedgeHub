@@ -167,12 +167,34 @@ async function usMarketTrading() {
   } catch { return false; }
 }
 
-export async function tigerOptionChain({ symbol, expiration, expirationFrom, expirationTo, optionType = 'call', currentSpot = 0, limit = 60, strikeMin, strikeMax }) {
+// Strikes to keep for one expiry. By default the 30 nearest the stock price. With `strikeTargets` (price levels
+// the caller cares about, e.g. Polymarket thresholds) each level keeps its nearest strike and the one either
+// side of it, plus a few around the stock price, so far-away levels are covered on $1-wide chains too.
+export function pickChainRows(rows, currentSpot, strikeTargets) {
+  const bySpot = [...rows].sort((a, b) => Math.abs(a.strike - currentSpot) - Math.abs(b.strike - currentSpot));
+  const targets = (strikeTargets ?? []).filter(t => Number.isFinite(t) && t > 0);
+  if (!targets.length) return bySpot.slice(0, 30);
+  const ladder = [...rows].sort((a, b) => a.strike - b.strike);
+  const keep = new Set(bySpot.slice(0, 6));
+  for (const target of targets) {
+    let nearest = 0;
+    ladder.forEach((c, i) => { if (Math.abs(c.strike - target) < Math.abs(ladder[nearest].strike - target)) nearest = i; });
+    for (const i of [nearest - 1, nearest, nearest + 1]) if (ladder[i]) keep.add(ladder[i]);
+  }
+  return bySpot.filter(c => keep.has(c)).slice(0, 90);
+}
+
+// `expiryNear` (a date): when the range holds more expiries than are loaded, keep the ones closest to that date
+// instead of the earliest ones (a chain with daily expiries would otherwise never reach the end of the range).
+export async function tigerOptionChain({ symbol, expiration, expirationFrom, expirationTo, optionType = 'call', currentSpot = 0, limit = 60, strikeMin, strikeMax, strikeTargets, expiryNear }) {
   if (!(currentSpot > 0)) currentSpot = (await tigerQuotes([{ symbol }]))[0].regularMarketPrice;
   let expiries = [expiration];
   if (!expiration) {
     const r = await tigerRequest('/options/expirations', { symbol }, 6 * 3600_000);
     expiries = [...new Set((r.data ?? []).map(e => e.date).filter(d => d >= expirationFrom && d <= expirationTo))].sort();
+    const near = Date.parse(expiryNear);
+    if (Number.isFinite(near) && expiries.length > 8)
+      expiries = [...expiries].sort((a, b) => Math.abs(Date.parse(a) - near) - Math.abs(Date.parse(b) - near)).slice(0, 8).sort();
   }
   const contracts = [];
   const warnings = [];
@@ -183,10 +205,11 @@ export async function tigerOptionChain({ symbol, expiration, expirationFrom, exp
       .map(c => normalizeTigerContract(c, { symbol, expiry, currentSpot, fetchedAt: r.fetchedAt }))
       .filter(c => c.strike > 0 && c.multiplier === 100 && (!strikeMin || c.strike >= strikeMin) && (!strikeMax || c.strike <= strikeMax));
     // Depth supplies actual bid/ask event timestamps; only hydrate near-spot contracts.
-    rows = rows.sort((a, b) => Math.abs(a.strike - currentSpot) - Math.abs(b.strike - currentSpot)).slice(0, 30);
+    rows = pickChainRows(rows, currentSpot, strikeTargets);
+    const depthRows = rows.slice(0, 30);
     try {
       const params = new URLSearchParams({ symbol });
-      rows.forEach(c => params.append('contract', c.contractSymbol));
+      depthRows.forEach(c => params.append('contract', c.contractSymbol));
       if (!depthEnabled()) {
         // Depth disabled: no request, no warning; fetch-time stamping below covers market hours.
       } else if (rows.length && Date.now() < depthDeniedUntil) {
@@ -194,7 +217,7 @@ export async function tigerOptionChain({ symbol, expiration, expirationFrom, exp
         depthWarned = true;
       } else if (rows.length) {
         const depth = (await tigerRequest('/options/depth', params, 10_000)).data;
-        for (const c of rows) {
+        for (const c of depthRows) {
           const d = depth?.[c.contractSymbol] ?? (depth?.identifier === c.contractSymbol ? depth : null);
           const bids = (d?.bids ?? []).filter(x => x[0] > 0 && x[1] > 0).sort((a, b) => b[0] - a[0]);
           const asks = (d?.asks ?? []).filter(x => x[0] > 0 && x[1] > 0).sort((a, b) => a[0] - b[0]);

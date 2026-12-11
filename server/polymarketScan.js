@@ -1,4 +1,4 @@
-import { buildStrategySummary } from "./strategyEngine.js";
+import { buildStrategySummary, getOptionSearchWindowForMarket } from "./strategyEngine.js";
 import { buildEffectiveStrategyAssets } from "./strategyAssets.js";
 import {
   describeAssetPolymarketStatus,
@@ -196,8 +196,12 @@ export async function scanPolymarketHedgeForSymbol(rawSymbol, deps = {}) {
     .filter((value) => Number.isFinite(value) && value > 0);
   const days = markets.map((market) => polymarketEventDay(market.endDate)).filter(Boolean).sort();
   const today = now.toISOString().slice(0, 10);
-  const from = (days[0] ?? today).slice(0, 8) + "01";
+  // Load the expiries the finder can actually pair with these markets (its window per market), not the whole
+  // month from today: on a chain with daily expiries the first few days would use up everything that is loaded.
+  const windows = markets.filter((market) => market.endDate).map((market) => getOptionSearchWindowForMarket(market));
+  const from = windows.map((window) => window.from).sort()[0] ?? (days[0] ?? today).slice(0, 8) + "01";
   const to = addDays(days.at(-1) ?? addDays(today, 30), 5);
+  const expiryNear = windows.map((window) => window.referenceExpiry).sort().at(-1) ?? days.at(-1) ?? to;
   const strikeMin = Math.max(Math.min(...targets, spot) * 0.85, 1);
   const strikeMax = Math.max(...targets, spot) * 1.15;
 
@@ -212,7 +216,10 @@ export async function scanPolymarketHedgeForSymbol(rawSymbol, deps = {}) {
         strikeHint: Math.round(spot),
         strikeMin,
         strikeMax,
-        limit: 150
+        // Strikes around every Polymarket threshold, and the expiries nearest the resolution date.
+        strikeTargets: [...new Set(targets)],
+        expiryNear,
+        limit: 600
       })
     )
   );

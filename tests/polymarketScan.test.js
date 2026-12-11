@@ -98,9 +98,12 @@ test("an ad-hoc ticker scan resolves the event, loads options and orders rows by
   assert.deepEqual(calls.markets, ["https://polymarket.com/event/what-price-will-nvda-hit-in-october-2026"]);
   assert.equal(result.symbol, "NVDA");
   assert.deepEqual(result.rows.map((r) => r.id), ["tight-deep", "tight-shallow", "wide"]);
-  // Option window starts in the event month and covers its last trading day (Oct 31) plus a few days.
+  // Option window is the one the finder pairs with (two weeks before the resolution) through the event's last
+  // trading day (Oct 31) plus a few days, with strikes asked for around each Polymarket threshold.
   assert.equal(calls.chain.length, 2);
-  assert.equal(calls.chain[0].expirationFrom, "2026-10-13");
+  assert.equal(calls.chain[0].expirationFrom, "2026-10-18");
+  assert.equal(calls.chain[0].expiryNear, "2026-11-01");
+  assert.deepEqual(calls.chain[0].strikeTargets, [184, 248]);
   assert.equal(calls.chain[0].expirationTo, "2026-11-05"); // Oct 31 + 5 days
   assert.ok(calls.chain[0].strikeMin < 184 && calls.chain[0].strikeMax > 248);
 });

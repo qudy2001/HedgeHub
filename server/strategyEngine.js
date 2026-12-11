@@ -77,7 +77,7 @@ function startOfMonthIso(dateIso) {
   return toIsoDate(value);
 }
 
-function getOptionSearchWindowForMarket(market, fallbackExpiry = defaultStrategyConfig.optionLeg.expiry) {
+export function getOptionSearchWindowForMarket(market, fallbackExpiry = defaultStrategyConfig.optionLeg.expiry) {
   const referenceExpiry = market.endDate?.slice(0, 10) || fallbackExpiry;
   const referenceExpiryDate = new Date(`${referenceExpiry}T00:00:00.000Z`);
   const monthStart = startOfMonthIso(referenceExpiry);
