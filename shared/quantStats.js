@@ -322,9 +322,15 @@ export function returnShape(bars, { window = SHAPE_WINDOW, binWidth = 0.5, binLi
     bins = Array.from({ length: nb }, (_, k) => {
       const lo = -binLimit + k * binWidth,
         hi = lo + binWidth;
-      return { lo, hi, count: 0, normal: n * ((k === nb - 1 ? 1 : normalCdf(hi)) - (k === 0 ? 0 : normalCdf(lo))) };
+      return { lo, hi, count: 0, months: {}, normal: n * ((k === nb - 1 ? 1 : normalCdf(hi)) - (k === 0 ? 0 : normalCdf(lo))) };
     });
-  for (const z of zs) bins[Math.min(Math.max(Math.floor((z + binLimit) / binWidth), 0), nb - 1)].count += 1;
+  // Each bin also counts its days by calendar month (YYYY-MM), for the hover breakdown.
+  zs.forEach((z, i) => {
+    const bin = bins[Math.min(Math.max(Math.floor((z + binLimit) / binWidth), 0), nb - 1)],
+      month = returns[i].date.slice(0, 7);
+    bin.count += 1;
+    bin.months[month] = (bin.months[month] ?? 0) + 1;
+  });
   const shape = {
     available: true,
     observations: n,
@@ -357,6 +363,8 @@ export function shapeVerdict(s) {
       kind: "down",
       label: "Heavy downside tail",
       text: "Large drops came more often than a normal curve allows. Models that assume lognormal prices, like expected value per buying power, understate them, so downside protection is worth more than they show.",
+      labelZh: "下行尾部偏重",
+      textZh: "大跌出现的次数比正态分布允许的多。假设价格服从对数正态的模型（比如单位购买力期望收益）会低估大跌，所以下跌保护的实际价值比这些模型显示的高。",
     };
   if (s.skew >= SKEW_UPSIDE && sigSkew)
     return {
@@ -365,17 +373,25 @@ export function shapeVerdict(s) {
       text: `Large jumps up came more often than large drops. Selling calls gives up more than a normal curve suggests.${
         s.kurtosis >= KURTOSIS_FAT ? " Tails are fat as well, so a big drop is still more likely than volatility alone implies." : ""
       }`,
+      labelZh: "上行尾部",
+      textZh: `大涨出现的次数比大跌多。卖出看涨期权放弃的收益比正态分布估计的多。${
+        s.kurtosis >= KURTOSIS_FAT ? "尾部同样偏厚，所以大跌的可能性仍高于波动率本身所暗示的。" : ""
+      }`,
     };
   if (s.kurtosis >= KURTOSIS_FAT)
     return {
       kind: "fat",
       label: "Fat tails both ways",
       text: "Big moves in either direction came far more often than a normal curve allows. Volatility alone understates the risk of a large move.",
+      labelZh: "双向肥尾",
+      textZh: "两个方向的大幅波动都远比正态分布允许的多。只看波动率会低估大幅波动的风险。",
     };
   return {
     kind: "normal",
     label: "Close to normal",
     text: "Tails were near what a normal curve allows, so volatility-based models describe this stock reasonably well.",
+    labelZh: "接近正态",
+    textZh: "尾部和正态分布允许的差不多，基于波动率的模型能较好地描述这只股票。",
   };
 }
 
@@ -423,8 +439,26 @@ export function putPricingVerdict(shape, implied) {
   if (!shape?.available || !implied) return null;
   const down = shape.verdict?.kind === "down";
   if (down && implied.skew < PUT_SKEW_LOW)
-    return { kind: "cheap", label: "Puts look cheap for this tail", text: "The stock has fallen hard more often than normal, yet out-of-the-money puts cost little more than at-the-money ones." };
+    return {
+      kind: "cheap",
+      label: "Puts look cheap for this tail",
+      text: "The stock has fallen hard more often than normal, yet out-of-the-money puts cost little more than at-the-money ones.",
+      labelZh: "相对这条尾部，看跌期权偏便宜",
+      textZh: "这只股票大跌的次数比正态多，但虚值看跌期权的价格只比平值高一点。",
+    };
   if (!down && shape.skew > -0.2 && implied.skew > PUT_SKEW_HIGH)
-    return { kind: "rich", label: "Puts look expensive for this tail", text: "Out-of-the-money puts carry a large premium, though large drops have not been unusually common over the last year." };
-  return { kind: "fair", label: "Put pricing in line", text: "The premium on out-of-the-money puts is in line with how the stock has actually moved." };
+    return {
+      kind: "rich",
+      label: "Puts look expensive for this tail",
+      text: "Out-of-the-money puts carry a large premium, though large drops have not been unusually common over the last year.",
+      labelZh: "相对这条尾部，看跌期权偏贵",
+      textZh: "虚值看跌期权的溢价很高，但过去一年大跌并不比平常多。",
+    };
+  return {
+    kind: "fair",
+    label: "Put pricing in line",
+    text: "The premium on out-of-the-money puts is in line with how the stock has actually moved.",
+    labelZh: "看跌期权定价合理",
+    textZh: "虚值看跌期权的溢价和这只股票实际的走势相符。",
+  };
 }

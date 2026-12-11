@@ -190,7 +190,7 @@ A normal curve gives $\gamma=0$ and $\kappa=3$. By chance alone the two move by 
 
 **Main → Tail risk**, under Market vs specific risk. It shows the five figures below, a histogram of daily moves measured in standard deviations against a normal curve, and two conclusions: one on the tail shape and one on how the option market prices the downside.
 
-<img src="../../images/product/main-tail-risk.png" alt="Tail risk panel for the demo AAPL: 1σ a day 1.01% (SPY 0.75%), annual vol 16.1% (SPY 11.9%), skew 0.00, kurtosis 3.9, tail days 1 down and 3 up, worst day −3.1%, put skew +5.5 points, histogram against a normal curve and SPY, conclusions Close to normal, Against SPY and Put pricing in line" width="100%">
+<img src="../../images/product/main-tail-risk.png" alt="Tail risk panel for the demo AAPL: 1σ a day 1.01% (SPY 0.75%), annual vol 16.1% (SPY 11.9%), skew 0.00, kurtosis 3.9, tail days 1 down and 3 up, worst day −3.1%, put skew +5.5 points, histogram against a normal curve and SPY, conclusions Close to normal, Against SPY and Put pricing in line, each with Chinese below" width="100%">
 
 ### How to read the panel
 
@@ -204,9 +204,21 @@ A normal curve gives $\gamma=0$ and $\kappa=3$. By chance alone the two move by 
 | **Worst day** | −3.1% | The largest one-day fall in the window; the small print gives its date and the best day |
 | **Put skew** | +5.5 pts | Implied volatility of the put nearest 90% of spot minus at-the-money implied volatility, at the listed expiry nearest 30 days (7 to 120 days). How much extra the market charges for protection against a fall |
 
-**The histogram.** Bars are days, grouped by how many standard deviations the stock moved. Under each σ mark is the day's move it stands for (the average day plus that many standard deviations); the stock's bars are coloured by how far the day moved, one shade per σ like the payoff heatmap: down days yellow (0 to −1σ), orange (−1σ to −2σ), red (−2σ to −3σ) and deep red beyond −3σ; up days light green through deep green beyond +3σ. The grey dashed line is what a normal curve would give; bars standing above it at the edges are the fat tails. The purple bar beside each bin is SPY over the same days, in SPY's own standard deviations and scaled to the same number of days, so you can see whether the stock's tails are its own or the market's (not drawn when the stock is SPY). Heights use a square-root scale so single tail days stay visible next to the crowded middle.
+**The histogram.** Bars are days, grouped by how many standard deviations the stock moved. Under each σ mark is the day's move it stands for (the average day plus that many standard deviations); the stock's bars are coloured by how far the day moved, one shade per σ like the payoff heatmap: down days yellow (0 to −1σ), orange (−1σ to −2σ), red (−2σ to −3σ) and deep red beyond −3σ; up days light green through deep green beyond +3σ. The grey dashed line is what a normal curve would give; bars standing above it at the edges are the fat tails. The purple bar beside each bin is SPY over the same days, in SPY's own standard deviations and scaled to the same number of days, so you can see whether the stock's tails are its own or the market's (not drawn when the stock is SPY). Heights use a square-root scale so single tail days stay visible next to the crowded middle. Hover over any bin for a card with its total days and days per calendar month, for the stock and SPY side by side, plus the % move the bin covers for each.
 
 **Against SPY** gives SPY's skew, kurtosis and tail days over the same days, and says whether the stock is more or less lopsided than the market (skew more than 0.25 apart) and whether its tails are fatter or thinner (kurtosis more than 25% apart). A stock whose tails match SPY's mostly carries the market's crashes, so an index hedge covers that part; tails fatter than SPY's are the stock's own.
+
+**English and Chinese.** Every box label, legend item, conclusion and footnote shows its Chinese beside or under the English.
+
+**Reading the chart, step by step.**
+
+1. Look at the edges first. Past ±3σ the dashed line almost touches the axis: a normal curve expects about 0.3 days a year on each side. Any red or green bar out there means big moves came more often than the models assume.
+2. Compare left with right (skew). More and longer bars on the left mean the big moves were mostly drops, and skew is negative.
+3. Compare the middle with the shoulders (kurtosis). Middle bars above the line, bars around ±1σ to ±2σ below it and bars out at the edges are the usual "peaked with fat tails" shape of real stocks: quieter than the model most days, much wilder on a few. Kurtosis is then well above 3.
+4. Compare with the purple bars. Tails like SPY's mostly come from the market, and an index hedge covers them; tails fatter than SPY's are the stock's own.
+5. Read the conclusions on the right. They come from the same figures; the chart shows where they come from.
+
+**What a negative skew means.** Skew is the average of z³, where z is each day's move in standard deviations. Cubing keeps the sign and blows up large values: one −4σ day adds −64, while ten +1σ days add only +10. So skew is set mostly by a few extreme days, and a negative skew means the extreme drops were bigger or more frequent than the extreme jumps. The typical shape is many small gains and an occasional large fall (a bad earnings report, a market panic). For hedging this means Black-Scholes and expected value per buying power, which assume symmetric moves, understate the chance of a big drop: puts and other downside protection are worth more than they show, and selling puts or short straddles carries more risk than they show. Judge it against the standard error (about ±0.15 for a year): −0.1 is effectively 0, and the panel only calls a heavy downside tail at −0.5 or below and at least two standard errors from 0. Most stocks and indices are mildly negative (SPY −0.27, AAPL −0.45, TSLA −0.61 over the last year), which is why out-of-the-money puts usually carry a premium and put skew is usually positive. A positive skew is the reverse: big jumps up beat big drops (NVDA +1.88), and selling calls gives up more than a normal curve suggests.
 
 **The tail conclusion**, checked in this order:
 

@@ -3896,6 +3896,115 @@ body.studio-body:before {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.tail-hist-wrap {
+  position: relative;
+}
+.tail-hit {
+  fill: transparent;
+  cursor: default;
+}
+.tail-hit.on {
+  fill: rgba(128, 128, 128, 0.12);
+}
+.tail-card {
+  position: absolute;
+  top: calc(100% - 26px);
+  z-index: 20;
+  min-width: 260px;
+  max-width: 340px;
+  padding: 8px 10px;
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  border-radius: 8px;
+  background: #fff;
+  color: #172a33;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+  font-size: 11px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.studio[data-theme="dark"] .tail-card {
+  background: #111a20;
+  color: #e5edf2;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.tail-card-head {
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+.tail-card-head span {
+  font-weight: 400;
+  opacity: 0.7;
+}
+.tail-card table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.tail-card th,
+.tail-card td {
+  padding: 1px 4px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tail-card th:first-child,
+.tail-card td:first-child {
+  text-align: left;
+  opacity: 0.75;
+}
+.tail-card .bench {
+  color: #7c3aed;
+}
+.studio[data-theme="dark"] .tail-card .bench {
+  color: #a78bfa;
+}
+.tail-card-total td {
+  font-weight: 700;
+}
+.tail-card tr.empty td {
+  opacity: 0.45;
+}
+.tail-card-bar {
+  display: inline-block;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 2px;
+  background: #60a5fa;
+  vertical-align: 0;
+}
+.tail-card-bar.d1 {
+  background: #facc15;
+}
+.tail-card-bar.d2 {
+  background: #fb923c;
+}
+.tail-card-bar.d3 {
+  background: #ef4444;
+}
+.tail-card-bar.d4 {
+  background: #b91c1c;
+}
+.tail-card-bar.u1 {
+  background: #86efac;
+}
+.tail-card-bar.u2 {
+  background: #4ade80;
+}
+.tail-card-bar.u3 {
+  background: #22c55e;
+}
+.tail-card-bar.u4 {
+  background: #15803d;
+}
+.tail-card-bar.bench {
+  background: #8b5cf6;
+}
+.tail-card-bar.zero {
+  display: none;
+}
+.tail-card-foot {
+  margin-top: 4px;
+  opacity: 0.65;
+}
 .tail-hist {
   display: block;
   width: 100%;
@@ -3943,6 +4052,19 @@ body.studio-body:before {
 }
 .studio[data-theme="dark"] .metrics strong .metric-sub {
   color: #a78bfa;
+}
+.metrics span .metric-zh {
+  margin-left: 6px;
+  font-style: normal;
+  opacity: 0.75;
+}
+.tail-verdict.tail-zh {
+  margin-top: -2px;
+  opacity: 0.9;
+}
+.tail-zh-note {
+  display: block;
+  margin-top: 4px;
 }
 .tail-bin.bench {
   fill: #8b5cf6;

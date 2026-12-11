@@ -1764,9 +1764,12 @@ function Workspace({ demo, user, logout, presentation }) {
       <div className={`metrics ${panel === "payoff" ? "hero-metrics" : ""}`}>
         {entries
           .filter(([label]) => !metricHidden(panel, label))
-          .map(([label, value, t]) => (
+          .map(([label, value, t, zh]) => (
             <div key={label}>
-              <span>{label}</span>
+              <span>
+                {label}
+                {zh && <em className="metric-zh">{zh}</em>}
+              </span>
               <strong className={t || ""}>{value}</strong>
             </div>
           ))}
@@ -3147,6 +3150,7 @@ function Workspace({ demo, user, logout, presentation }) {
         return (
           <TailRiskView
             shape={tailShape}
+            label={symbol}
             benchmark={benchmarkShape}
             benchmarkLabel={BENCHMARK_SYMBOL}
             implied={impliedSkew}

@@ -90,3 +90,30 @@ test("a benchmark can be cut to the stock's last day with until", () => {
   assert.equal(cut.to, bars[150].date);
   assert.equal(cut.observations, 150);
 });
+
+test("every tail and put pricing verdict has a Chinese label and text", () => {
+  const kinds = new Set();
+  const check = (v) => {
+    assert.ok(v.labelZh && v.textZh, `${v.kind} has Chinese text`);
+    kinds.add(v.kind);
+  };
+  const base = { available: true, skewSE: 0.1, expectedTailDays: 0.3, downTailDays: 0, upTailDays: 0 };
+  check(shapeVerdict({ ...base, skew: -1, kurtosis: 4 }));
+  check(shapeVerdict({ ...base, skew: 1, kurtosis: 8 }));
+  check(shapeVerdict({ ...base, skew: 0, kurtosis: 8 }));
+  check(shapeVerdict({ ...base, skew: 0, kurtosis: 3 }));
+  const down = { available: true, skew: -1, verdict: { kind: "down" } },
+    calm = { available: true, skew: 0, verdict: { kind: "normal" } };
+  check(putPricingVerdict(down, { skew: 0.01 }));
+  check(putPricingVerdict(calm, { skew: 0.1 }));
+  check(putPricingVerdict(calm, { skew: 0.05 }));
+  assert.deepEqual([...kinds].sort(), ["cheap", "down", "fair", "fat", "normal", "rich", "up"]);
+});
+
+test("each bin counts its days by month, adding up to the bin's total", () => {
+  const rs = Array.from({ length: 200 }, (_, i) => Math.sin(i * 1.7) * 0.02);
+  const s = returnShape(barsFrom(rs));
+  for (const b of s.bins) assert.equal(Object.values(b.months).reduce((a, c) => a + c, 0), b.count);
+  assert.equal(s.bins.reduce((a, b) => a + b.count, 0), s.observations);
+  assert.ok(Object.keys(s.bins.find((b) => b.count).months)[0].match(/^\d{4}-\d{2}$/));
+});
