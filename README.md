@@ -273,7 +273,7 @@ The topology shows a few things that are designed but not finished. Each has a r
 - [Data sources roadmap](docs/topology/01-data-sources/ROADMAP.md): a more current Indonesia figure and more economies in Rest of World M2.
 - [Logic roadmap](docs/topology/04-logic/ROADMAP.md): the Macro Breakout and Calendar Spread hedge choices, and pricing limits.
 - [Quant engine roadmap](docs/topology/06-quant-engine/ROADMAP.md): seven of the eight quant measures.
-- [Topic radar roadmap](docs/topology/07-topic-radar/ROADMAP.md): semantic links with merge suggestions, lead and lag arrows, a price line on the timeline, and calibrating the projection weights.
+- [Topic radar roadmap](docs/topology/07-topic-radar/ROADMAP.md): tuning the duplicate suggestions, lead and lag arrows, a price line on the timeline, and calibrating the projection weights.
 - [Seeking Alpha roadmap](docs/topology/08-seeking-alpha/ROADMAP.md): rating-change alert emails, and newsletters and digests. Real portfolio exports have been imported and all three rating columns were found; a real export's header row still has to be added to the tests.
 
 ## Disclaimer

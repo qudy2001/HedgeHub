@@ -4,24 +4,14 @@
 
 What was designed for this section and is not built, and what is still unverified. Nothing here has a committed date.
 
-## 1. Semantic links and merge suggestions
+## 1. Tuning the duplicate suggestions
 
-**Today.** Every link in the network is one the AI reported. Two topics that describe the same story under different titles stay separate unless the AI files one as the predecessor of the other.
-
-**Idea.** A dotted link between topics whose text is similar, with a "Merge?" hint. This would use the text-similarity measure planned in the [quant engine roadmap](../06-quant-engine/ROADMAP.md).
-
-**Decided on 2026-12-11.**
-
-- **Text compared.** The title and the analysis text together. Evidence that points at the same source raises the score. Two topics that name different tickers are never suggested, however alike the text is.
-- **Chinese and English.** Each snapshot will carry an English reference name written by the AI, and titles are compared through that name. Shared tickers, event dates and evidence links count as a second signal that needs no text at all. No multilingual embedding model is added.
-- **Who merges.** The AI leads. On its next run it is shown the suggested pairs and may merge them by filing one topic as the predecessor of the other. A person can also merge from the page, which is expected to be rare.
-- **No undo.** A wrong merge stays as it is.
-- **Chinese text, for now.** Chinese analysis text is split with the word splitter built into Node (`Intl.Segmenter`), so no library is added. It breaks finance terms and company names into single characters, which lowers the score of Chinese pairs but still separates related text from unrelated text.
-- **Threshold, to start with.** Pairs scoring 0.35 or more are shown to the AI, at most the 5 highest per run. The score only chooses what the AI looks at and the AI makes the call, so the starting value is deliberately loose. It is a rule of thumb, not a value measured on HedgeHub data.
+**Today.** Possible duplicates are scored, offered to the AI and shown on the page, and the AI or an admin merges them: see [Possible duplicates](README.md#possible-duplicates). The threshold of 0.35, the limit of five pairs and the bonus sizes are starting values.
 
 **Still open.**
 
-- Tuning the threshold. After a few weeks of real runs, compare the pairs the AI merged with the pairs it declined and adjust the value.
+- Tuning the threshold. After a few weeks of real runs, compare the pairs the AI merged with the pairs it kept separate (both are stored with their score) and adjust the value.
+- Whether the AI names stories consistently. Without matching reference names, paraphrased text under unrelated titles scored just under the threshold in a hand-written test.
 - A proper Chinese word segmenter with a finance word list, if the built-in splitter turns out to miss too many pairs.
 
 ## 2. Lead and lag arrows

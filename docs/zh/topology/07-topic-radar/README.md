@@ -22,6 +22,7 @@
   - [主题热度流图](#主题热度流图)
   - [情绪与动量象限](#情绪与动量象限)
   - [关联网络图](#关联网络图)
+  - [疑似重复与合并](#疑似重复与合并)
   - [生命周期时间线](#生命周期时间线)
 - [规则](#规则)
 - [配置](#配置)
@@ -68,14 +69,16 @@
 
 | 工具 | 用途 | 说明 |
 |---|---|---|
-| `submit_topic_analysis` | 为一个已有话题提交一份快照 | 返回存入的快照及其版本号 |
-| `list_topic_analysis` | 读取某个话题此前的快照，最新的在前 | 标记为只读。每条记录附带相对上一次运行的热度变化 |
+| `submit_topic_analysis` | 为一个已有话题提交一份快照 | 返回存入的快照及其版本号。AI 对[疑似重复话题](#疑似重复与合并)的决定也随它提交 |
+| `list_topic_analysis` | 读取某个话题此前的快照，最新的在前 | 标记为只读。每条记录附带相对上一次运行的热度变化。话题有疑似重复的对象，或已被合并到别的话题时，结果后面会附一段说明 |
 
 服务端在存储前逐项校验字段，发现问题时拒绝整份快照并给出明确的原因：话题标题不存在、数值超出量程、阶段取值未知、日期格式有误、链接不是 `http` 或 `https`，或者话题关联了自己。
 
 ### 3 · 存储
 
 PostgreSQL 中的一张表 `market_topic_snapshots`。每个话题每次运行一行，只增不改。各项数值读数是独立的列，由数据库约束限定取值范围；证据、关键声音、事件、关联和前身一起存放在一个 JSON 列里。删除话题时，其快照一并删除。
+
+另一张表 `market_topic_merge_decisions` 为每一对被合并或被判定为不同事件的话题保存一行：由谁决定、何时决定，以及当时的相似度得分。
 
 ### 4 · 展示
 
@@ -99,7 +102,9 @@ PostgreSQL 中的一张表 `market_topic_snapshots`。每个话题每次运行�
 | `voices` | 最多 6 个 | 推动话题的账号与媒体 |
 | `events` | 最多 5 个 | 未来的关键日期 |
 | `relations` | 最多 8 条 | 与其他话题或标的的关联：支持或对立，强度 1 至 100，理由，最多 3 个来源 |
-| `predecessors` | 最多 5 个 | 本话题合并而来或拆分自的话题 |
+| `predecessors` | 最多 5 个 | 本话题合并而来或拆分自的话题。把一个现有话题填为 merged，就是把它永久并入本话题 |
+| `referenceName` | 最多 120 个字符，英文 | 用一个简短的英文名概括这件事，每次运行保持不变。HedgeHub 查找重复话题时按它比较 |
+| `keepSeparate` | 最多 5 个，各附理由 | 系统提示为疑似重复、但 AI 判断讲的不是同一件事的话题 |
 
 ## 页面
 
@@ -176,6 +181,33 @@ $$\mathrm{blend} = \mathrm{model} + w \cdot (\mathrm{AI} - \mathrm{model}) \qqua
 
 在任一视图中选中一个话题，右侧面板即显示它的明细：最新读数、阶段和版本、AI 的方向判断与预测位置、分析正文、已证实与未证实的证据及来源链接、关键声音、关键日期和版本列表。
 
+### 疑似重复与合并
+
+<img src="../../../images/product/topic-radar-duplicates.png" alt="关联网络图下方的疑似重复列表：一对话题的得分和共同点，以及已经做出的决定" width="100%">
+
+两个 AI 平台常常把同一件事写成两个标题，于是两个话题各自积累一半的历史。HedgeHub 把最近 30 天内分析过的话题两两比较，标出看起来是同一件事的话题对。得分只负责标出话题对，是否合并由 AI 决定，管理员也可以在页面上决定。
+
+$$\mathrm{score} = \min\left(1,\ \cos\theta + \mathrm{bonus}\right) \qquad \cos\theta = \frac{\mathbf{A}\cdot\mathbf{B}}{\lVert\mathbf{A}\rVert\,\lVert\mathbf{B}\rVert}$$
+
+- **文本。** A 和 B 是两个话题各自的 TF-IDF 词向量，取自话题的名称（标题和英文规范名，按三倍计）和最新一份快照的分析正文。英文单词只做粗略的词形归并。中文用 Node 自带的分词（`Intl.Segmenter`）切分；术语被拆成单字时，相邻的单字重新两两拼接。
+- **共同信号。** 两个话题引用同一个证据链接加 0.20，在同一天有关键日期加 0.10，有相同的标的加 0.05。这些信号不依赖语言，所以中文话题和英文话题也能配成一对。
+- **不会提示的话题对。** 双方都有标的但没有一个相同；其中一个已经登记为另一个的前身；这一对此前已有决定；其中一个已被合并。
+- **阈值。** 得分在 0.35 及以上的话题对才会提示，最多取得分最高的五对。这两个数和各项加分都是经验值，不是在 HedgeHub 数据上测出来的。
+
+英文规范名很重要。在一组手写的测试文本里，同一件事用两个毫不相干的标题、正文换了说法，没有规范名时得分是 0.34，刚好低于阈值；两份快照都带上一致的英文规范名后，得分是 0.59。所以提示词要求每份快照都填写它。
+
+| 由谁决定 | 方式 | 时机 |
+|---|---|---|
+| AI，为主 | `list_topic_analysis` 会列出即将分析的话题有哪些疑似重复的对象。AI 在这个话题的下一份快照里，把重复的话题填进 `predecessors` 并标为 `merged`，或者填进 `keepSeparate` 并写明理由 | 每次运行 |
+| 管理员 | 网络图下方的列表提供“Merge into”（并入任意一方，需要再确认一次）和“Keep separate” | 任何时候，预计很少用到 |
+
+- **合并**不可撤销。被并入的话题不再接收快照：服务端会拒绝，并指出应该提交到哪个话题。在时间线上，它的泳道以“Merged into”结束，并有连带连到保留的话题。
+- **保持分开**之后，这一对不再提示，但以后仍然可以合并。
+- 每个决定都列在“Decisions so far”下，注明由谁做出以及当时的得分。以后调整阈值就依据这份记录。
+- 任何决定都不改动话题的权重、评分和摘要。被并入的话题仍留在话题列表里，继续按每日研究台自己的规则处理。
+
+在网络图上，滑块停在最新日期时，一对话题之间有一条标着“Merge?”的虚线。
+
 ### 生命周期时间线
 
 <img src="../../../images/product/topic-radar-timeline.png" alt="生命周期时间线：每个话题一条泳道，版本区段、合并与拆分连带，以及版本说明框" width="100%">
@@ -187,13 +219,14 @@ $$\mathrm{blend} = \mathrm{model} + w \cdot (\mathrm{AI} - \mathrm{model}) \qqua
 - **快照不改动话题本身。** 权重、看多与看空评分、摘要和归档计时都不受影响，所以新闻话题跟踪不会改变任何对冲评分。
 - **版本由 AI 主导。** AI 为第一版命名，并判断核心论点何时变化到需要开启新版本。HedgeHub 只负责编号并保存原因。
 - **关联可以先于话题存在。** 指向 HedgeHub 尚未收录主题的关联会被保存，并以灰色节点显示；同名话题建立后，它自动归入这个话题。
+- **合并不可撤销。** 合并以 AI 为主，管理员也可以合并。没有撤销，相似度得分本身也不会触发合并。
 - **估算值有标注。** 除非这次运行实际统计了帖子或文章数量，热度都标为 "est."。每一项预测都标明是预测，而非观察值。
 - **示例数据有标注。** 演示模式和预览始终带有 "Sample data" 标记和提示。
 
 ## 配置
 
 1. 启动 MCP 服务（可选的 Compose profile）并把它接入 AI 平台，见[部署说明](../../deployment.md#可选组件)和 `mcp-server/README.md`。
-2. `MCP_ACCESS_TOKEN` 可以用逗号分隔填入多个密钥，这样每个 AI 平台可以各用一个。升级之后，请在 AI 平台上刷新连接器，确认它列出全部八个工具。
+2. `MCP_ACCESS_TOKEN` 可以用逗号分隔填入多个密钥，这样每个 AI 平台可以各用一个。升级之后，请在 AI 平台上刷新连接器，确认它列出全部八个工具和最新的字段（`submit_topic_analysis` 新增了 `referenceName` 和 `keepSeparate`）。
 3. 在**后台 → Analysis tasks** 打开 **Topic radar** 分组，选择侧重、平台和语言，把提示词复制到 AI 平台。先手动运行一次并阅读结果，再设为定时任务。
 4. 打开 **Main → Analysis → Topic radar**。流图和网络图在第一次运行后即有内容；同一话题累计三次运行后，才会出现模型区间。
 
@@ -203,12 +236,13 @@ $$\mathrm{blend} = \mathrm{model} + w \cdot (\mathrm{AI} - \mathrm{model}) \qqua
 
 | 部分 | 文件 |
 |---|---|
-| 数据表 | `db/init/013_market_topic_snapshots.sql` |
+| 数据表 | `db/init/013_market_topic_snapshots.sql`、`db/init/017_market_topic_merge_decisions.sql` |
 | 校验与上限 | `shared/topicSnapshots.js` |
 | MCP 工具 | `mcp-server/src/server.js` |
-| API 路由 | `server/index.js`（`/api/gpt/market-topics/analysis`）、`server/builder/service.js`（`/api/builder/topic-radar`） |
+| API 路由 | `server/index.js`（`/api/gpt/market-topics/analysis`）、`server/builder/service.js`（`/api/builder/topic-radar`、`/api/builder/topic-radar/merge-decision`） |
 | 提示词 | `shared/aiScheduleTemplates.js`、`shared/aiScheduleTemplates.zh.js` |
 | 图表计算 | `shared/topicRadar.js` |
+| 疑似重复 | `shared/topicSimilarity.js`（得分）、`server/topicMerges.js`（决定） |
 | 页面 | `src/builder/TopicRadar.jsx`、`src/builder/topicRadar.css` |
 | 示例数据 | `shared/topicRadarSample.js` |
-| 测试 | `tests/topicSnapshots.test.js`、`tests/topicRadar.test.js`、`tests/topicRadarApi.test.js`、`tests/marketTopicSnapshotsDb.test.js`、`tests/mcpTopicAnalysis.test.js` |
+| 测试 | `tests/topicSnapshots.test.js`、`tests/topicRadar.test.js`、`tests/topicRadarApi.test.js`、`tests/marketTopicSnapshotsDb.test.js`、`tests/mcpTopicAnalysis.test.js`、`tests/topicSimilarity.test.js`、`tests/topicMergesDb.test.js` |

@@ -275,7 +275,7 @@ docker compose up -d
 - [数据源后续安排](topology/01-data-sources/ROADMAP.md)：更及时的印尼数据，以及把更多经济体纳入世界其他地区的 M2。
 - [计算逻辑后续安排](topology/04-logic/ROADMAP.md)：Macro Breakout 和 Calendar Spread 两种对冲策略，以及定价模型的局限。
 - [量化引擎后续安排](topology/06-quant-engine/ROADMAP.md)：八项量化指标中的七项。
-- [新闻话题跟踪后续安排](topology/07-topic-radar/ROADMAP.md)：语义关联与合并建议、领先与滞后箭头、时间线上的价格线，以及预测权重的校准。
+- [新闻话题跟踪后续安排](topology/07-topic-radar/ROADMAP.md)：疑似重复提示的调整、领先与滞后箭头、时间线上的价格线，以及预测权重的校准。
 - [Seeking Alpha 后续安排](topology/08-seeking-alpha/ROADMAP.md)：评级变动提醒邮件和新闻简报类邮件。真实的组合导出文件已经导入过，三项评级列都能识别；还需要把真实导出文件的表头行加入测试。
 
 ## 免责声明

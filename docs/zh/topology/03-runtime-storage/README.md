@@ -52,7 +52,7 @@
 |---|---|
 | 行情历史 | `underlyings`、`underlying_prices`、`option_contracts`、`option_chain_snapshots`、`option_minute_aggregates`、`option_trade_ticks`、`iv`、`iv_rank_daily`、`tiger_iv_history` |
 | 扫描器 | `scanner_presets`、`scanner_runs`、`scanner_candidates`、`candidate_rank_history`、`scanner_promotions`、`market_regime_daily` |
-| AI | `market_topics`、`market_topic_history`、`market_topic_snapshots`（[新闻话题跟踪](../07-topic-radar/README.md)）、`analysis_task_definitions`、`analysis_tasks`，以及 [Seeking Alpha](../08-seeking-alpha/README.md) 的 `inbound_emails`、`seeking_alpha_briefs`、`seeking_alpha_rating_imports`、`seeking_alpha_ratings` |
+| AI | `market_topics`、`market_topic_history`、`market_topic_snapshots` 和 `market_topic_merge_decisions`（[新闻话题跟踪](../07-topic-radar/README.md)）、`analysis_task_definitions`、`analysis_tasks`，以及 [Seeking Alpha](../08-seeking-alpha/README.md) 的 `inbound_emails`、`seeking_alpha_briefs`、`seeking_alpha_rating_imports`、`seeking_alpha_ratings` |
 | 用户、交易、缓存 | `users`、`user_api_keys`、`monitored_stocks`、`paper_orders`、`strategy_watchlist`、`calendar_cache`、`macro_dashboard_snapshots` |
 
 ### `data/` 目录下的 SQLite 文件

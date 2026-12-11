@@ -22,6 +22,7 @@ On the topology it sits in the centre column between the Daily desk and TradingA
   - [Attention stream](#attention-stream)
   - [Sentiment and momentum](#sentiment-and-momentum)
   - [Relation network](#relation-network)
+  - [Possible duplicates](#possible-duplicates)
   - [Lifecycle timeline](#lifecycle-timeline)
 - [Rules](#rules)
 - [Setup](#setup)
@@ -68,14 +69,16 @@ Two MCP tools were added for this lane. The other four tools are unchanged.
 
 | Tool | Purpose | Notes |
 |---|---|---|
-| `submit_topic_analysis` | File one snapshot for one existing topic | Returns the stored snapshot with its version number |
-| `list_topic_analysis` | Read a topic's earlier snapshots, newest first | Marked read-only. Each entry carries the change in attention since the run before |
+| `submit_topic_analysis` | File one snapshot for one existing topic | Returns the stored snapshot with its version number. Also carries the AI's decisions on [possible duplicates](#possible-duplicates) |
+| `list_topic_analysis` | Read a topic's earlier snapshots, newest first | Marked read-only. Each entry carries the change in attention since the run before. A note follows when the topic has possible duplicates or was merged into another topic |
 
 The server checks every field before anything is stored and refuses the whole snapshot with a plain message when something is wrong: a topic title it does not hold, a score outside its scale, an unknown stage, a malformed date, a link that is not `http` or `https`, or a topic linked to itself.
 
 ### 3 · Store
 
 One table, `market_topic_snapshots`, in PostgreSQL. One row per topic per run, append-only. The scalar readings are columns with database-level range checks; evidence, voices, events, links and predecessors are kept together in one JSON column. Deleting a topic deletes its snapshots.
+
+A second table, `market_topic_merge_decisions`, holds one row per pair of topics that was merged or judged to be separate stories: who decided, when, and the similarity score at that moment.
 
 ### 4 · Read
 
@@ -99,7 +102,9 @@ The page makes one request, `GET /api/builder/topic-radar`, and receives every t
 | `voices` | up to 6 | Accounts and outlets driving the topic |
 | `events` | up to 5 | Dated events ahead |
 | `relations` | up to 8 | Links to other topics or tickers: supports or opposes, strength 1 to 100, reason, up to 3 sources |
-| `predecessors` | up to 5 | Topics this one merged in or was split from |
+| `predecessors` | up to 5 | Topics this one merged in or was split from. Naming an existing topic as merged folds it into this one for good |
+| `referenceName` | up to 120 characters, English | The story in a short English name, the same on every run. Topics are compared by it when HedgeHub looks for duplicates |
+| `keepSeparate` | up to 5, each with a reason | Topics offered as possible duplicates that the AI judges to be a different story |
 
 ## The page
 
@@ -176,6 +181,33 @@ The slider replays the network day by day across the window. Positions are compu
 
 Selecting a topic, here or in any other view, fills the panel on the right: the latest readings, stage and version, the AI's outlook and the projected position, the analysis text, confirmed and unconfirmed evidence with source links, key voices, dated events and the version list.
 
+### Possible duplicates
+
+<img src="../../images/product/topic-radar-duplicates.png" alt="Possible duplicates under the relation network: one pair with its score and what the two topics share, and the decisions taken so far" width="100%">
+
+Two AI platforms often open the same story under two titles, and each topic then collects half of the history. HedgeHub compares the topics analysed in the last 30 days pair by pair and flags the pairs that look like one story. The score only flags a pair: whether two topics are merged is decided by the AI, or by an admin on the page.
+
+$$\mathrm{score} = \min\left(1,\ \cos\theta + \mathrm{bonus}\right) \qquad \cos\theta = \frac{\mathbf{A}\cdot\mathbf{B}}{\lVert\mathbf{A}\rVert\,\lVert\mathbf{B}\rVert}$$
+
+- **Text.** A and B are TF-IDF word vectors, one per topic, built from the topic's name (its title and its English reference name, counted three times) and the analysis text of its newest snapshot. English words are cut to a crude stem. Chinese is split by the word splitter built into Node (`Intl.Segmenter`); where that breaks a term into single characters, neighbouring characters are joined into pairs again.
+- **Shared signals.** The bonus is +0.20 when both topics cite the same evidence link, +0.10 when both list a dated event on the same day, and +0.05 when they name a ticker in common. These need no common language, so a Chinese and an English topic can still be paired.
+- **Pairs never offered.** Two topics that both name tickers and share none; a topic and a predecessor it already records; a pair decided before; a topic that was already merged away.
+- **Threshold.** Pairs scoring 0.35 or more are offered, at most the five highest. These two numbers and the bonus sizes are rules of thumb, not values measured on HedgeHub data.
+
+The reference name matters. In a hand-written test, the same story under two unrelated titles with paraphrased text scored 0.34 without reference names, just under the threshold, and 0.59 once both snapshots carried a matching English reference name. That is why the prompt asks for it on every snapshot.
+
+| Who decides | How | When |
+|---|---|---|
+| The AI, which leads | `list_topic_analysis` lists the possible duplicates of the topic it is about to analyse. In that topic's next snapshot it names a duplicate in `predecessors` as `merged`, or in `keepSeparate` with a reason | On every run |
+| An admin | The list under the network offers "Merge into" either topic, which asks for confirmation, and "Keep separate" | At any time; expected to be rare |
+
+- **Merged** is final. The topic that was folded in takes no further snapshots: the server refuses them and names the topic to file under. On the timeline its lane ends with "Merged into" and a ribbon joins the two lanes.
+- **Kept separate** stops the pair being offered again. It can still be merged later.
+- Every decision is listed under "Decisions so far" with who took it and the score at that moment, which is the record the threshold will be tuned from.
+- A decision never changes a topic's weight, scores or summary. The folded topic stays in the topic list, where the Daily desk's own rules still apply to it.
+
+On the network a dotted line labelled "Merge?" joins the two topics of a pair while the slider is at the latest date.
+
 ### Lifecycle timeline
 
 <img src="../../images/product/topic-radar-timeline.png" alt="Lifecycle timeline with one lane per topic, version segments, merge and split ribbons, and a version's dialog" width="100%">
@@ -187,13 +219,14 @@ One lane per topic, oldest first, up to ten lanes. A lane is cut into the versio
 - **Snapshots never change the topic.** Weight, bullish and bearish scores, summary and the archive clock are untouched, so the radar cannot move a hedge score.
 - **Versions belong to the AI.** It names version 1 and decides when the core claim has changed enough to open the next. HedgeHub only numbers them and keeps the reason.
 - **Links may run ahead of the topic list.** A link to a theme HedgeHub does not hold is stored and drawn as a grey node. It joins the real topic as soon as one with that title exists.
+- **A merge is final.** The AI leads merging and an admin can also merge. There is no undo, and a similarity score alone never merges anything.
 - **Estimates are labelled.** Attention reads "est." unless the run counted posts or articles. Every projection is marked as projected, not observed.
 - **Sample data is labelled.** Demo mode and the preview always show a "Sample data" mark and a notice.
 
 ## Setup
 
 1. Start the MCP server (an optional Compose profile) and connect it to the AI platform: see the [deployment guide](../../deployment.md#optional-integrations) and `mcp-server/README.md`.
-2. `MCP_ACCESS_TOKEN` may hold several tokens separated by commas, so each AI platform can have its own. After an upgrade, refresh the connector on the AI platform so it lists all eight tools.
+2. `MCP_ACCESS_TOKEN` may hold several tokens separated by commas, so each AI platform can have its own. After an upgrade, refresh the connector on the AI platform so it lists all eight tools with their current fields (`referenceName` and `keepSeparate` were added to `submit_topic_analysis`).
 3. In **Admin → Analysis tasks**, open the **Topic radar** group, choose the focus, platform and language, and copy the prompt into the AI platform. Run it once by hand, read the report, then schedule it.
 4. Open **Main → Analysis → Topic radar**. The stream and the network fill in after the first run; the model range appears once a topic has three runs.
 
@@ -203,12 +236,13 @@ The feature needs the PostgreSQL backend. On SQLite the page says so and stays e
 
 | Part | File |
 |---|---|
-| Table | `db/init/013_market_topic_snapshots.sql` |
+| Tables | `db/init/013_market_topic_snapshots.sql`, `db/init/017_market_topic_merge_decisions.sql` |
 | Validation and limits | `shared/topicSnapshots.js` |
 | MCP tools | `mcp-server/src/server.js` |
-| API routes | `server/index.js` (`/api/gpt/market-topics/analysis`), `server/builder/service.js` (`/api/builder/topic-radar`) |
+| API routes | `server/index.js` (`/api/gpt/market-topics/analysis`), `server/builder/service.js` (`/api/builder/topic-radar`, `/api/builder/topic-radar/merge-decision`) |
 | Prompt | `shared/aiScheduleTemplates.js`, `shared/aiScheduleTemplates.zh.js` |
 | Chart arithmetic | `shared/topicRadar.js` |
+| Possible duplicates | `shared/topicSimilarity.js` (score), `server/topicMerges.js` (decisions) |
 | Page | `src/builder/TopicRadar.jsx`, `src/builder/topicRadar.css` |
 | Sample data | `shared/topicRadarSample.js` |
-| Tests | `tests/topicSnapshots.test.js`, `tests/topicRadar.test.js`, `tests/topicRadarApi.test.js`, `tests/marketTopicSnapshotsDb.test.js`, `tests/mcpTopicAnalysis.test.js` |
+| Tests | `tests/topicSnapshots.test.js`, `tests/topicRadar.test.js`, `tests/topicRadarApi.test.js`, `tests/marketTopicSnapshotsDb.test.js`, `tests/mcpTopicAnalysis.test.js`, `tests/topicSimilarity.test.js`, `tests/topicMergesDb.test.js` |
