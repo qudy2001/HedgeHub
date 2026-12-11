@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "tigeropen": {
+      "source": "tigerfintech/tigeropen-skill",
+      "sourceType": "github",
+      "skillPath": "skills/tigeropen/SKILL.md",
+      "computedHash": "f42af24ba732eae74de55e82eb012d568cf00e49968d2bdee7394023af852f20"
+    }
+  }
+}

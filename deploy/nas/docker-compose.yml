@@ -1,0 +1,192 @@
+# HedgeHub on the NAS. Lives in the NAS hedgehub folder next to a .env file
+# (see .env.example in this folder). Secrets come from .env, never from here.
+#
+# Container names and nocodb_network are unchanged from the NAS's previous
+# setup, so the existing Cloudflare tunnel keeps resolving hedgehub:8787.
+# The MCP server is new: point its tunnel hostname at http://hedgehub-mcp:8790.
+# TradingAgents is part of this project now; retire the separate NAS
+# TradingAgents project before the first `docker compose up`.
+
+x-hedgehub-env: &hedgehub-env
+  DB_TYPE: postgres
+  DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-hedgehub:5432/${POSTGRES_DB:-optionsdb}
+  POSTGRES_HOST: postgres-hedgehub
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB:-optionsdb}
+  POSTGRES_USER: ${POSTGRES_USER:-postgres}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+  SQLITE_DB_PATH: /app/data/hedgehub.db
+  NODE_ENV: production
+  PORT: 8787
+  TZ: Europe/London
+  MARKET_DATA_PROVIDER: tiger
+  TIGER_BRIDGE_URL: http://tiger-bridge:8788
+  TIGER_BRIDGE_TOKEN: ${TIGER_BRIDGE_TOKEN:?Set TIGER_BRIDGE_TOKEN in .env}
+  TIGER_OPTION_DEPTH: "false"
+  POLYGON_API_KEY: ${POLYGON_API_KEY:-}
+  LOG_LEVEL: info
+  HEDGEHUB_LOG_SLOW_REQUEST_MS: "2000"
+
+services:
+  postgres-hedgehub:
+    container_name: postgres-hedgehub
+    # Pinned to the TimescaleDB version the Mac database was dumped from;
+    # a newer one refuses the restore. Upgrade later, after the restore.
+    image: timescale/timescaledb:2.30.2-pg16
+    restart: unless-stopped
+    networks:
+      - nocodb_network
+    ports:
+      - "5435:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-optionsdb}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - ./postgres_data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-optionsdb}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  tiger-bridge:
+    container_name: tiger-bridge
+    image: ghcr.io/qudy2001/hedgehub-tiger-bridge:latest
+    init: true
+    restart: unless-stopped
+    networks:
+      - nocodb_network
+    environment:
+      TIGER_BRIDGE_HOST: 0.0.0.0
+      TIGER_CONFIG_DIR: /config
+      TIGER_BRIDGE_TOKEN: ${TIGER_BRIDGE_TOKEN:?Set TIGER_BRIDGE_TOKEN in .env}
+      # Takes the Tiger market-data device over from the Mac. Keep the Mac's
+      # tiger-bridge stopped once this one is running.
+      TIGER_CLAIM_DEVICE: "true"
+    volumes:
+      - ./tiger_openapi_config.properties:/config/tiger_openapi_config.properties:ro
+    expose:
+      - "8788"
+
+  hedgehub:
+    container_name: hedgehub
+    image: ${HEDGEHUB_IMAGE:-ghcr.io/qudy2001/hedgehub-postgresql:latest}
+    init: true
+    restart: unless-stopped
+    depends_on:
+      postgres-hedgehub:
+        condition: service_healthy
+      tiger-bridge:
+        condition: service_started
+    networks:
+      - nocodb_network
+    ports:
+      - "8788:8787"
+    environment:
+      <<: *hedgehub-env
+      HEDGEHUB_ROLE: web
+      HEDGEHUB_ENABLE_HTTP: "true"
+      HEDGEHUB_ENABLE_BACKGROUND_JOBS: "false"
+      TRADINGAGENTS_URL: http://tradingagents-web:8000
+      TRADINGAGENTS_TOKEN: ${TRADINGAGENTS_TOKEN:-}
+    volumes:
+      - ./data:/app/data
+      - ./dashboards:/app/dashboards
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8787/api/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  hedgehub-scanner:
+    container_name: hedgehub-scanner
+    image: ${HEDGEHUB_IMAGE:-ghcr.io/qudy2001/hedgehub-postgresql:latest}
+    init: true
+    restart: unless-stopped
+    depends_on:
+      postgres-hedgehub:
+        condition: service_healthy
+      tiger-bridge:
+        condition: service_started
+    networks:
+      - nocodb_network
+    environment:
+      <<: *hedgehub-env
+      HEDGEHUB_ROLE: scanner
+      HEDGEHUB_ENABLE_HTTP: "false"
+      HEDGEHUB_ENABLE_BACKGROUND_JOBS: "true"
+    volumes:
+      - ./data:/app/data
+      - ./dashboards:/app/dashboards
+
+  # AI research behind Builder. ./tradingagents_data holds settings, saved
+  # keys, run history and logs, restored from the Mac's
+  # hedgehub_tradingagents_data volume. It must be owned by uid 1000 (the
+  # container user): sudo chown -R 1000:1000 tradingagents_data
+  tradingagents-web:
+    container_name: tradingagents-web
+    image: ghcr.io/qudy2001/tradingagents:latest
+    restart: unless-stopped
+    networks:
+      - nocodb_network
+    environment:
+      TRADINGAGENTS_MODE: web
+      TRADINGAGENTS_WEB_HOST: 0.0.0.0
+      TRADINGAGENTS_WEB_PORT: 8000
+      TRADINGAGENTS_WEB_REQUIRE_AUTH: ${TRADINGAGENTS_WEB_REQUIRE_AUTH:-true}
+      TRADINGAGENTS_WEB_ADMIN_PASSWORD: ${TRADINGAGENTS_WEB_ADMIN_PASSWORD:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+    volumes:
+      - ./tradingagents_data:/home/appuser/.tradingagents
+
+  # MCP connector for ChatGPT / Claude / Grok. Built on the NAS from
+  # ./mcp-server, so it matches the NAS CPU. No host port: the tunnel reaches it.
+  hedgehub-mcp:
+    container_name: hedgehub-mcp
+    build:
+      context: ./mcp-server
+    image: hedgehub-mcp-server:local
+    init: true
+    restart: unless-stopped
+    depends_on:
+      hedgehub:
+        condition: service_healthy
+    networks:
+      - nocodb_network
+    environment:
+      NODE_ENV: production
+      HEDGEHUB_API_URL: http://hedgehub:8787
+      HEDGEHUB_API_KEY: ${HEDGEHUB_API_KEY:?Set HEDGEHUB_API_KEY in .env}
+      MCP_ACCESS_TOKEN: ${MCP_ACCESS_TOKEN:?Set MCP_ACCESS_TOKEN in .env}
+      # Shared with the Cloudflare Email Worker (deploy/cloudflare/). Unset = the /inbound/email door stays shut.
+      INBOUND_EMAIL_SECRET: ${INBOUND_EMAIL_SECRET:-}
+    expose:
+      - "8790"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8790/healthz').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+networks:
+  nocodb_network:
+    external: true
