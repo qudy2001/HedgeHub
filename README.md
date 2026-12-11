@@ -172,6 +172,28 @@ The Main interface works on a phone or iPad and installs to the home screen.
 
 <img src="docs/images/product/mobile-main.png" alt="Main workspace on a phone" width="300">
 
+## Prerequisites and reference prices
+
+**To try it out you need nothing but Docker, or Node.js 22.** Demo mode runs on built-in sample data, and without any account quotes fall back to Yahoo, Stooq, CoinGecko and Polymarket, which are free.
+
+Everything below is optional. Each item switches on one part of the system, and you can add them one at a time.
+
+| Subscription or account | What it switches on | Reference price |
+|---|---|---|
+| Tiger Brokers account with OpenAPI and the US options Level 1 quote permission | Live option chains, IV history, price bars and capital flow | The account and the API are free. The quote permission is sold in Tiger's Market Data Store, which shows the current price |
+| ChatGPT Plus | Daily desk: overall market view | About US$20 a month |
+| SuperGrok | Daily desk: social sentiment, and the Topic radar | About US$30 a month |
+| Claude Pro | Daily desk: deep research | About US$20 a month, or US$17 a month billed yearly |
+| Google AI Pro (Gemini) | Daily desk: news and calendar | About US$19.99 a month |
+| An API key for a large language model | TradingAgents stock research | Pay per use, depending on the model. Free with a local model through Ollama |
+| Cloudflare account and a domain name | The tunnel that lets the AI platforms reach the MCP server | The tunnel is free. A domain is roughly US$10 a year |
+| X API | Social feed, off by default | Pay per use, about US$0.005 per post read |
+| Interactive Brokers account | Paper trading sync with IBKR and TWS | A paper account is free |
+
+- The four AI subscriptions are independent. Each one runs its own lane of the Daily desk, so you can start with one. All four together come to about US$90 a month.
+- Each AI platform decides which plans may run scheduled tasks and connect to a custom MCP server, and these rules change. Check the platform's own plan page, and run the prompt by hand once before scheduling it.
+- Prices are US list prices before tax, checked in December 2026. They are for reference only and vary by country.
+
 ## Quick start
 
 ```bash
