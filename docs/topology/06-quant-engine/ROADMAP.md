@@ -77,7 +77,7 @@ $$\cos\theta=\frac{\mathbf{A}\cdot\mathbf{B}}{\lVert\mathbf{A}\rVert\,\lVert\mat
 
 - **Today.** Topics match only on an identical normalised title (`topicTitleKey` in `shared/marketTopics.js`). The same event written under two titles by two platforms becomes two topics.
 - **Work.** Compute similarity over title and summary words; above a threshold, suggest a merge and suggest which tracker item a new topic belongs to.
-- **Note.** Chinese topics need word segmentation first. Merge suggestions are prompts for a person to confirm, never automatic.
+- **Note.** Chinese text will be split with the word splitter built into Node to start with; a proper segmenter is still open. A similarity score alone never merges anything. Who decides was settled on 2026-12-11: the AI leads and a person can also merge, see the [Topic radar roadmap](../07-topic-radar/ROADMAP.md#1-semantic-links-and-merge-suggestions).
 - **Optional.** A sentiment word list (Loughran-McDonald) as a rule-based second opinion on each AI stance. That list is English only.
 
 ## 6. Backtest discipline
