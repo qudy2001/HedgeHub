@@ -1,10 +1,10 @@
 # 8 · Seeking Alpha
 
-[English](../../../topology/08-seeking-alpha/README.md) · **中文** · [返回首页](../../README.md) · 上一部分：[话题雷达](../07-topic-radar/README.md)
+[English](../../../topology/08-seeking-alpha/README.md) · **中文** · [返回首页](../../README.md) · 上一部分：[新闻话题跟踪](../07-topic-radar/README.md)
 
 订阅研究专线。Seeking Alpha 订阅发出的提醒邮件一到就推送进 HedgeHub，AI 每天两次阅读新邮件并提交一份简报；页面展示这份简报、由标签统计出的图表、每一封邮件，以及每只股票的三项 Seeking Alpha 评级。
 
-在拓扑中，它位于中间一列，话题雷达和 TradingAgents 之间，并与另外三个部分相连：MCP 服务（[AI 研究](../02-ai-research/README.md)）、PostgreSQL 中的四张表（[运行与存储](../03-runtime-storage/README.md)），以及 Main 中的一个页面和一个面板（[输出](../05-outputs/README.md)）。
+在拓扑中，它位于中间一列，新闻话题跟踪和 TradingAgents 之间，并与另外三个部分相连：MCP 服务（[AI 研究](../02-ai-research/README.md)）、PostgreSQL 中的四张表（[运行与存储](../03-runtime-storage/README.md)），以及 Main 中的一个页面和一个面板（[输出](../05-outputs/README.md)）。
 
 <img src="../../../images/zh/topology/section-seeking-alpha.png" alt="拓扑卡片：Seeking Alpha 流程，从邮件 Worker 经 PostgreSQL、AI 简报到 Seeking Alpha 页面，以及一份简报的字段和页面的四个标签" width="100%">
 

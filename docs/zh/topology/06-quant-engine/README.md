@@ -1,6 +1,6 @@
 # 6 · 量化引擎
 
-[English](../../../topology/06-quant-engine/README.md) · **中文** · [返回首页](../../README.md) · 上一部分：[输出](../05-outputs/README.md) · 下一部分：[话题雷达](../07-topic-radar/README.md)
+[English](../../../topology/06-quant-engine/README.md) · **中文** · [返回首页](../../README.md) · 上一部分：[输出](../05-outputs/README.md) · 下一部分：[新闻话题跟踪](../07-topic-radar/README.md)
 
 拓扑最下方的一栏。八项指标，每项衡量一类风险。
 

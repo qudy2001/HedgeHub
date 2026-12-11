@@ -36,7 +36,7 @@
 | `submit_topic_analysis` | 为一个话题提交一份分析快照 |
 | `list_topic_analysis` | 读取某个话题此前的快照 |
 
-最后两个工具属于[话题雷达](../07-topic-radar/README.md)，那是一条独立的深度分析线，有自己的提示词。它的快照不会改动话题的权重和评分。
+最后两个工具属于[新闻话题跟踪](../07-topic-radar/README.md)，那是一条独立的深度分析线，有自己的提示词。它的快照不会改动话题的权重和评分。
 
 另有两个工具 `list_seeking_alpha_emails` 和 `submit_seeking_alpha_brief` 属于 [Seeking Alpha](../08-seeking-alpha/README.md) 专线：前者读取上一份简报之后到达的提醒邮件，后者提交简报。提醒邮件也经由 MCP 服务进入系统，入口是带签名的 `POST /inbound/email`。
 
