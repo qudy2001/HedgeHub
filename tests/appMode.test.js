@@ -49,6 +49,13 @@ test("Legacy pages read and write their address under /legacy", () => {
   assert.equal(legacyPath("/strategies/strategy-2"), "/legacy/strategies/strategy-2");
 });
 
+test("the TradingAgents link follows the host the page was opened on", async () => {
+  const { agentsHref } = await import("../src/appMode.js");
+  assert.equal(agentsHref({ protocol: "http:", hostname: "localhost" }), "http://localhost:8000");
+  assert.equal(agentsHref({ protocol: "http:", hostname: "192.168.1.20" }), "http://192.168.1.20:8000");
+  assert.equal(agentsHref({ protocol: "http:", hostname: "localhost" }, "https://agents.example"), "https://agents.example");
+});
+
 test("the topic radar page is kept when switching between Main and Flex", () => {
   assert.equal(switchHref("flex", "/builder/radar", ""), "/flex/radar");
   assert.equal(switchHref("flex", "/builder/seeking-alpha", ""), "/flex/seeking-alpha");

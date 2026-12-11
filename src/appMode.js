@@ -9,6 +9,14 @@ export const MODES = [
   { id: "legacy", label: "Legacy", base: "/legacy" },
 ];
 
+// TradingAgents is a separate app on the same machine, published on its own port, so its link is
+// built from whatever host this page was opened on (localhost, or the machine's LAN address).
+// VITE_TRADINGAGENTS_LINK replaces it at build time where the app is reached some other way.
+export const AGENTS_PORT = 8000;
+export function agentsHref({ protocol, hostname }, override = "") {
+  return override || `${protocol}//${hostname}:${AGENTS_PORT}`;
+}
+
 const BASE = Object.fromEntries(MODES.map((mode) => [mode.id, mode.base]));
 // Views that exist in both Main and Flex, so switching between the two stays on the same one.
 const SHARED_VIEWS = ["tracker", "backtests", "economy", "radar", "seeking-alpha", "stock-analysis"];

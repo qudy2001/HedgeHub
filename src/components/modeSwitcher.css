@@ -34,6 +34,24 @@
   color: var(--mode-switch-active-fg, inherit);
   background: var(--mode-switch-active-bg, color-mix(in srgb, currentColor 18%, transparent));
 }
+/* The TradingAgents button: a pill of its own beside the three, as tall as they are. */
+.mode-switch .mode-switch__agents {
+  margin-left: 8px;
+  padding: 6px 12px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 999px;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+  opacity: 0.7;
+}
+.mode-switch .mode-switch__agents:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
 /* The class is doubled to outrank the app-wide themed rule for every select. */
 .mode-switch .mode-switch__select.mode-switch__select {
   display: none;
@@ -52,7 +70,8 @@
   color: initial;
 }
 @media (max-width: 900px) {
-  .mode-switch .mode-switch__segments {
+  .mode-switch .mode-switch__segments,
+  .mode-switch .mode-switch__agents {
     display: none;
   }
   .mode-switch .mode-switch__select.mode-switch__select {
@@ -83,6 +102,10 @@
 /* Legacy's toolbar buttons are taller pills; match them. */
 .app-toolbar .mode-switch .mode-switch__segments a {
   padding: 8px 14px;
+  font-size: 0.88rem;
+}
+.app-toolbar .mode-switch .mode-switch__agents {
+  padding: 10px 14px;
   font-size: 0.88rem;
 }
 .app-toolbar .mode-switch .mode-switch__select.mode-switch__select {
