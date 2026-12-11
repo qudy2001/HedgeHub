@@ -138,9 +138,9 @@ Exposure in dollars is shares × the latest close. Several orders on the same st
 
 <img src="../../images/product/main-portfolio-risk-column.png" alt="Scan results with the Portfolio risk / day column: +$74 for the AAPL collar, +$133 for the protective put, +$25 for the put credit spread" width="60%">
 
-**Main → Paper trading.** A page for what you hold: open orders with cost, value and P&L, delta shares and risk share, a Close button, the portfolio risk, and recently closed orders. Orders are placed from the Workspace with **+ Paper trade** on the Profit & loss panel (or **Add to paper trading** in the Portfolio risk panel), after a confirmation that lists the legs. Hedging plans, broker executions and leg-by-leg edits stay on the Legacy paper trading page, which also shows the portfolio risk above its open orders.
+**Main → Portfolio.** A page for what you hold: open orders with cost, value and P&L, a return-by-price colour bar, delta shares and risk share, a Close button, the portfolio risk, and recently closed orders. Orders are placed from the Workspace with **+ Portfolio** on the Profit & loss panel (or **Add to portfolio** in the Portfolio risk panel), after a confirmation that lists the legs. Hedging plans, broker executions and leg-by-leg edits stay on the Legacy paper trading page, which also shows the portfolio risk above its open orders.
 
-<img src="../../images/product/main-paper-trading.png" alt="Main paper trading page in the demo: two sample holdings, their cost and P&L, and the portfolio risk" width="100%">
+<img src="../../images/product/main-portfolio.png" alt="Main Portfolio page in the demo: two sample holdings, their cost and P&L, and the portfolio risk" width="100%">
 
 ### How to read it
 
@@ -156,6 +156,7 @@ The example is the demo above: 100 SPY shares and 30 MSFT shares, and the AAPL c
 | **Risk share** | 82% | Each symbol's share of the portfolio variance. Shares add up to 100%; a negative share means the position offsets the rest |
 | **If you add** | +43 shares · $9,549 | The selected trade's own delta exposure |
 | **Daily 1σ now → after** | $542 → $616, +$74 a day | The portfolio's daily risk with the trade added. Green and negative means the trade offsets what you hold |
+| **Return at expiry, by price** (Portfolio page) | $0.00 above $476 ━━▼━━ $714 (SPY) | Each order's P&L at its first option expiry (today for stock only) across prices of its stock: lower prices on the left, higher on the right. Colours are the payoff heatmap's, blended into a smooth gradient: losses run yellow, orange, red and gains light green to deep green as the amount grows against the largest move on the bar, so a small capped gain next to a large possible loss stays light green, as it does on the heatmap. The small arrow above the bar points at today's price, and the figure above it is the return if the price stays there until expiry; thin ticks are breakevens. Hover for the end values and breakevens. Later expiries are valued by Black-Scholes; Polymarket legs are left out |
 | **Correlation** | SPY / AAPL 0.72 | How closely two stocks' daily returns move together, from −1 to 1. Blue moves together, orange moves apart |
 
 - **Adding a hedge should lower the daily 1σ.** A long put on a stock you hold, or a short position in something highly correlated, shows in green. If a "hedge" shows in red, it adds risk.

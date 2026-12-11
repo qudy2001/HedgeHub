@@ -3816,3 +3816,68 @@ body.studio-body:before {
   color: var(--s-accent, #2f80ed);
   font-weight: 600;
 }
+
+/* Portfolio page: return at expiry by price, per open order */
+.payoff-bar {
+  position: relative;
+  min-width: 180px;
+  max-width: 240px;
+  padding-top: 24px;
+}
+.payoff-bar-value {
+  position: absolute;
+  top: 0;
+  display: flex;
+  gap: 5px;
+  align-items: baseline;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.payoff-bar-value b {
+  font-weight: 650;
+}
+.payoff-bar-value span {
+  font-size: 11px;
+  color: rgba(128, 128, 128, 0.95);
+}
+.payoff-bar-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+}
+/* Today's price: a small arrow above the bar pointing down at it, in the colour of the return shown above. */
+.payoff-bar-now {
+  position: absolute;
+  top: -9px;
+  width: 0;
+  height: 0;
+  margin-left: -5px;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 7px solid currentColor;
+  color: var(--s-text, #172a33);
+}
+.payoff-bar-now.positive,
+.payoff-bar-now.negative {
+  font-weight: inherit;
+}
+.payoff-bar-even {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: #0f172a;
+  opacity: 0.6;
+}
+.payoff-bar-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(128, 128, 128, 0.9);
+}

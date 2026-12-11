@@ -66,8 +66,8 @@ x 为每只股票的 delta 等效美元敞口，Σ 为日对数收益的年化�
 - **已完成（2026 年 12 月 11 日）。** 在所有股票共同拥有的最近 252 个交易日上计算协方差和相关系数（至少 60 天；历史最短的股票会被剔除并列出）。给出组合的年、日 1σ（美元）、净敞口和总敞口、通过各股票对 SPY 的 beta 得到的市场方差占比，以及每只股票的风险贡献 x_i(Σx)_i / Var，合计为 1。
 - **持仓。** 模拟交易里未平仓的订单。股票腿按原样计；期权腿按 Black-Scholes delta × 合约数 × 乘数折算；Polymarket 腿不计入并标出；已过到期日的期权腿不计入并标出。
 - **交易影响。** 把选中的 Builder 结果的 delta 敞口加进持仓，给出前后的日 1σ；每条扫描结果的同一变化放在可排序的 Portfolio risk / day 列。
-- **在 Main 下单。** Profit & loss 面板的 **+ Paper trade**，或 Portfolio risk 面板的 **Add to paper trading**，确认后把选中的结果按显示的价格存成模拟订单（股票、期权和 Polymarket 腿）。
-- **Main 里的 Paper trading 页面**（`/builder/paper`）：未平仓订单的成本、现值、盈亏、delta 股数、风险占比和平仓按钮，组合风险，以及最近 20 张已平仓订单。Legacy 的模拟交易页面在未平仓订单上方显示组合风险。
+- **在 Main 下单。** Profit & loss 面板的 **+ Portfolio**，或 Portfolio risk 面板的 **Add to portfolio**，确认后把选中的结果按显示的价格存成模拟订单（股票、期权和 Polymarket 腿）。
+- **Main 里的 Portfolio 页面**（`/builder/portfolio`）：未平仓订单的成本、现值、盈亏、按价格显示到期收益的色条、delta 股数、风险占比和平仓按钮，组合风险，以及最近 20 张已平仓订单。Legacy 的模拟交易页面在未平仓订单上方显示组合风险。
 - **代码。** `shared/quantStats.js` 的 `covarianceMatrix`、`portfolioRisk`、`tradeImpact`、`rowExposure`；`server/builder/portfolioRisk.js` 的 `paperHoldings`、`buildPortfolioRisk`；`GET /api/builder/portfolio-risk`；`shared/paperFromRow.js` 的 `paperOrderFromRow`；`src/components/PortfolioRiskView.jsx`、`src/builder/PaperPage.jsx`。测试在 `tests/quantStats.test.js`、`tests/paperFromRow.test.js`、`tests/builderBenchmark.test.js`。
 - **尚未实现。** 考虑 gamma 的大幅波动情景；把 Polymarket 腿算作敞口；用实测相关性取代 `server/scannerIntelligence.js` 里手写的"相关性分组"；把监控股票（不只是模拟订单）当作组合。
 

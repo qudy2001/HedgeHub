@@ -138,9 +138,9 @@ Builder 个股页的 Options analytics 下面有一个 **Market vs specific risk
 
 <img src="../../../images/product/main-portfolio-risk-column.png" alt="带 Portfolio risk / day 列的扫描结果：AAPL 领口 +$74，保护性看跌 +$133，看跌信用价差 +$25" width="60%">
 
-**Main → Paper trading 页面。** 专门看持仓的页面：未平仓订单的成本、现值和盈亏、delta 股数和风险占比、平仓按钮、组合风险，以及最近平仓的订单。下单在 Workspace 里进行：点 Profit & loss 面板上的 **+ Paper trade**（或 Portfolio risk 面板里的 **Add to paper trading**），确认框会列出每条腿，确认后才下单。对冲计划、券商执行和逐腿修改仍在 Legacy 的模拟交易页面里，那个页面的未平仓订单上方也加了组合风险。
+**Main → Portfolio 页面。** 专门看持仓的页面：未平仓订单的成本、现值和盈亏、按价格显示收益的色条、delta 股数和风险占比、平仓按钮、组合风险，以及最近平仓的订单。下单在 Workspace 里进行：点 Profit & loss 面板上的 **+ Portfolio**（或 Portfolio risk 面板里的 **Add to portfolio**），确认框会列出每条腿，确认后才下单。对冲计划、券商执行和逐腿修改仍在 Legacy 的模拟交易页面里，那个页面的未平仓订单上方也加了组合风险。
 
-<img src="../../../images/product/main-paper-trading.png" alt="demo 中 Main 的 Paper trading 页面：两笔示例持仓、成本与盈亏，以及组合风险" width="100%">
+<img src="../../../images/product/main-portfolio.png" alt="demo 中 Main 的 Portfolio 页面：两笔示例持仓、成本与盈亏，以及组合风险" width="100%">
 
 ### 怎么读
 
@@ -156,6 +156,7 @@ Builder 个股页的 Options analytics 下面有一个 **Market vs specific risk
 | **Risk share** | 82% | 每只股票占组合方差的比例，合计 100%；为负说明这个仓位在抵消其余仓位 |
 | **If you add** | +43 股 · $9,549 | 选中交易自身的 delta 敞口 |
 | **Daily 1σ now → after** | $542 → $616，每天 +$74 | 加入这笔交易后组合的日风险。绿色负数表示它在对冲你已有的持仓 |
+| **Return at expiry, by price**（Portfolio 页面） | $476 ━━▼━━ $714，上方 $0.00（SPY） | 每张订单在第一个期权到期日（只有股票时按今天）、对应股票不同价格下的盈亏：左边价格低，右边价格高。颜色和收益热力图一致，并连成平滑渐变：亏损从黄、橙到红，盈利从浅绿到深绿，按色条上最大的金额衡量深浅。所以封顶的小额盈利旁边有大得多的潜在亏损时，盈利部分是浅绿色（不会发白），和热力图一样。色条上方向下指的小三角是今天的价格，三角上方的数字是价格一直停在这里到期时的收益；细竖线是盈亏平衡点。鼠标悬停可以看到两端的数值和盈亏平衡点。更晚到期的期权按 Black-Scholes 估值；Polymarket 腿不计入 |
 | **Correlation** | SPY / AAPL 0.72 | 两只股票日收益同向程度，−1 到 1。蓝色同向，橙色反向 |
 
 - **加对冲应当让日 1σ 下降。** 对已持有股票买看跌，或做空高度相关的标的，会显示为绿色。如果一笔"对冲"显示为红色，它其实在加风险。

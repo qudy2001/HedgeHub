@@ -106,7 +106,7 @@ const PAGE_LABELS = {
   radar: "Topic radar",
   "seeking-alpha": "Seeking Alpha",
   "stock-analysis": "AI Stock Analysis",
-  paper: "Paper trading",
+  portfolio: "Portfolio",
 };
 const DEFAULT_LAYOUT = {
   order: [
@@ -920,11 +920,11 @@ function Workspace({ demo, user, logout, presentation }) {
           "seeking-alpha",
           "stock-analysis",
           "snapshots",
-          "paper",
+          "portfolio",
         ]
-      : ["tracker", "backtests", "economy", "radar", "seeking-alpha", "stock-analysis", "snapshots", "paper"]
-    ).includes(tail)
-      ? tail
+      : ["tracker", "backtests", "economy", "radar", "seeking-alpha", "stock-analysis", "snapshots", "portfolio"]
+    ).includes(tail === "paper" ? "portfolio" : tail)
+      ? tail === "paper" ? "portfolio" : tail
       : "workspace";
   };
   const [macro, setMacro] = useState(null),
@@ -1427,12 +1427,12 @@ function Workspace({ demo, user, logout, presentation }) {
       ...r.legs.map((l) => `${l.quantity > 0 ? "Buy" : "Sell"} ${Math.abs(l.quantity)} ${r.symbol} ${l.strike} ${l.type} ${l.expiry ?? r.expiry}`),
       ...(r.binary ? [`Buy ${r.binary.quantity} Polymarket ${r.binary.outcome}`] : []),
     ];
-    if (!window.confirm(`Place this paper trade at the prices shown?\n\n${legs.join("\n")}`)) return;
+    if (!window.confirm(`Add this trade to Portfolio as a paper order, at the prices shown?\n\n${legs.join("\n")}`)) return;
     setPaperStatus({ busy: true });
     try {
       await api("/paper-orders", paperOrderFromRow(r));
       setPaperStatus({ saved: `${r.symbol} ${r.name}` });
-      setNotice(`Placed ${r.symbol} ${r.name} as a paper trade. See it under Paper trading.`);
+      setNotice(`Added ${r.symbol} ${r.name} to Portfolio.`);
       setPortfolioTick((n) => n + 1);
     } catch (e) {
       setPaperStatus({ error: e.message });
@@ -2079,11 +2079,11 @@ function Workspace({ demo, user, logout, presentation }) {
                   ? "Not available in the demo"
                   : history
                     ? "Go back to live to trade"
-                    : `Place ${row.symbol} ${row.name} as an open paper trading order, at the prices shown`
+                    : `Add ${row.symbol} ${row.name} to your Portfolio as an open paper order, at the prices shown`
               }
               onClick={() => addToPaper(row)}
             >
-              {paperStatus?.busy ? "Placing…" : "+ Paper trade"}
+              {paperStatus?.busy ? "Adding…" : "+ Portfolio"}
             </button>
           )}
           <button
@@ -3106,19 +3106,19 @@ function Workspace({ demo, user, logout, presentation }) {
             loading={portfolioLoading}
             trade={trade}
             sample={demo}
-            emptyHint="No open paper orders. Pick a scan result and use “Add to paper trading” to hold it, or open paper trading in Legacy."
+            emptyHint="No open paper orders. Pick a scan result and use “Add to portfolio” to hold it, or open paper trading in Legacy."
             action={
               row && (
                 <div className="pr-add">
                   <button
                     className="secondary"
                     disabled={demo || paperStatus?.busy || Boolean(history)}
-                    title={demo ? "Not available in the demo" : history ? "Go back to live to trade" : "Save this trade as an open paper trading order"}
+                    title={demo ? "Not available in the demo" : history ? "Go back to live to trade" : "Add this trade to your Portfolio as an open paper order"}
                     onClick={() => addToPaper(row)}
                   >
-                    {paperStatus?.busy ? "Adding…" : "Add to paper trading"}
+                    {paperStatus?.busy ? "Adding…" : "Add to portfolio"}
                   </button>
-                  {paperStatus?.saved && <small className="subtle"> Added {paperStatus.saved} to paper trading.</small>}
+                  {paperStatus?.saved && <small className="subtle"> Added {paperStatus.saved} to Portfolio.</small>}
                   {paperStatus?.error && <small className="negative"> Not added: {paperStatus.error}</small>}
                 </div>
               )
@@ -4191,7 +4191,7 @@ function Workspace({ demo, user, logout, presentation }) {
               {/* Only items that switch page; panels on the workspace page are reached by scrolling. */}
               {[
                 ["workspace", "Workspace", "home"],
-                ["paper", "Paper trading", "wallet"],
+                ["portfolio", "Portfolio", "wallet"],
                 ["tracker", "AI tracking", "target"],
                 ["stock-analysis", "AI Stock Analysis", "chip"],
               ].map(([id, title, icon]) => (
@@ -4418,10 +4418,11 @@ function Workspace({ demo, user, logout, presentation }) {
                 </Suspense>
               ) : view === "stock-analysis" ? (
                 stockAnalysis()
-              ) : view === "paper" ? (
-                <Suspense fallback={<div className="studio-loading">Loading paper trading…</div>}>
+              ) : view === "portfolio" ? (
+                <Suspense fallback={<div className="studio-loading">Loading portfolio…</div>}>
                   <PaperPage
                     demo={demo}
+                    theme={layout.theme}
                     sampleOrders={(portfolioData?.holdings ?? []).map((h) => ({
                       id: h.orderId,
                       combinationLabel: h.label,
@@ -4432,7 +4433,8 @@ function Workspace({ demo, user, logout, presentation }) {
                       currentHoldingValue: h.dollars,
                       profitLossValue: 0,
                       profitLossPercent: 0,
-                      legs: [{ kind: "stock", action: "LONG", quantity: h.deltaShares }],
+                      legs: [{ kind: "stock", action: "LONG", quantity: h.deltaShares, entryPrice: h.spot }],
+                      valuationContext: { currentProxySpot: h.spot },
                     }))}
                     portfolio={portfolioData}
                     portfolioError={portfolioError}

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import PortfolioRiskView from "../components/PortfolioRiskView.jsx";
 import { money, num } from "./format.js";
+import { payoffStrip, pnlColor } from "../../shared/payoffStrip.js";
 
-// Main's Paper trading page: what is held, how risky it is together, and closing orders. Orders are placed from
-// the Workspace ("Paper trade" on the selected position). Hedging plans, broker executions and leg-by-leg edits
+// Main's Portfolio page: what is held, how risky it is together, and closing orders. Orders are placed from
+// the Workspace ("+ Portfolio" on the selected position). Hedging plans, broker executions and leg-by-leg edits
 // stay on the full Legacy page.
 const signedMoney = (v) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : ""}${money(v, 2)}`);
 const tone = (v) => (v > 0 ? "positive" : v < 0 ? "negative" : "");
@@ -16,11 +17,52 @@ function legText(l) {
   return `${side} ${num(l.quantity, 0)} ${l.strike} ${l.optionType ?? ""} ${shortDate(l.expiry)}`;
 }
 
+// Return at expiry across prices of the stock: lower prices on the left, higher on the right, in the payoff
+// heatmap's colours (yellow to red for losses, light to deep green for gains). The small arrow above the bar is today's price, thin ticks are breakevens; the figure above is the return if the price stays there.
+function PayoffBar({ order, spot, theme }) {
+  const s = payoffStrip(order, spot);
+  if (!s) return <span className="subtle">—</span>;
+  const pos = (price) => ((price - s.lo) / (s.hi - s.lo)) * 100;
+  const stops = s.curve.map((p) => `${pnlColor(p.pnl, s.maxAbs, theme)} ${pos(p.price).toFixed(2)}%`).join(", ");
+  const cost = Math.abs(Number(order.initialPurchaseValue)) || null;
+  const pct = (v) => (cost ? ` (${v > 0 ? "+" : ""}${num((v / cost) * 100, 1)}%)` : "");
+  const when = s.horizon ? `at expiry ${s.horizon}` : "now";
+  const title = [
+    `Return ${when}, by price of the stock`,
+    `If the price stays at ${money(spot, 2)}: ${signedMoney(s.pnlAtSpot)}${pct(s.pnlAtSpot)}`,
+    `At ${money(s.lo, 2)}: ${signedMoney(s.curve[0].pnl)}`,
+    `At ${money(s.hi, 2)}: ${signedMoney(s.curve.at(-1).pnl)}`,
+    s.breakevens.length ? `Breakeven ${s.breakevens.map((b) => money(b, 2)).join(", ")}` : "No breakeven in this range",
+    s.binaryLegs ? `${s.binaryLegs} Polymarket leg${s.binaryLegs === 1 ? "" : "s"} not included` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const now = pos(spot);
+  return (
+    <div className="payoff-bar" title={title}>
+      <div className="payoff-bar-value" style={{ left: `${now}%`, transform: `translateX(-${now}%)` }}>
+        <b className={tone(s.pnlAtSpot)}>{signedMoney(s.pnlAtSpot)}</b>
+        {cost && <span>{pct(s.pnlAtSpot).replace(/[() ]/g, "")}</span>}
+      </div>
+      <div className="payoff-bar-track" style={{ background: `linear-gradient(to right, ${stops})` }}>
+        {s.breakevens.map((b, i) => (
+          <i key={i} className="payoff-bar-even" style={{ left: `${pos(b)}%` }} />
+        ))}
+        <b className={`payoff-bar-now ${tone(s.pnlAtSpot)}`} style={{ left: `${now}%` }} />
+      </div>
+      <div className="payoff-bar-scale">
+        <span>{money(s.lo, 0)}</span>
+        <span>{money(s.hi, 0)}</span>
+      </div>
+    </div>
+  );
+}
+
 function orderSymbol(o) {
   return o.valuationContext?.proxySymbol || o.assetLabel || o.legs?.find((l) => l.rootSymbol)?.rootSymbol || "—";
 }
 
-export default function PaperPage({ demo, sampleOrders = [], portfolio, portfolioError, portfolioLoading, onChanged, onOpenWorkspace }) {
+export default function PaperPage({ demo, theme, sampleOrders = [], portfolio, portfolioError, portfolioLoading, onChanged, onOpenWorkspace }) {
   const [data, setData] = useState(null),
     [error, setError] = useState(""),
     [busyId, setBusyId] = useState(null),
@@ -80,9 +122,9 @@ export default function PaperPage({ demo, sampleOrders = [], portfolio, portfoli
     <div className="paper-page">
       <header className="paper-page-head">
         <div>
-          <h1>Paper trading</h1>
+          <h1>Portfolio</h1>
           <p className="subtle">
-            Trades you hold on paper. Place one from the Workspace with <b>Paper trade</b> on the selected position.
+            Trades you hold on paper. Add one from the Workspace with <b>+ Portfolio</b> on the selected position.
           </p>
         </div>
         <div className="paper-page-actions">
@@ -135,6 +177,9 @@ export default function PaperPage({ demo, sampleOrders = [], portfolio, portfoli
                   <th>Cost</th>
                   <th>Value now</th>
                   <th>P&amp;L</th>
+                  <th title="Return at the first expiry across prices of the stock: lower prices left, higher right; red loss, green gain; the arrow above the bar is today's price, thin ticks are breakevens">
+                    Return at expiry, by price
+                  </th>
                   <th title="Stock legs plus option legs converted to shares by delta">Shares (Δ)</th>
                   <th title="Share of the portfolio's daily risk, per symbol">Risk share</th>
                   <th />
@@ -166,6 +211,18 @@ export default function PaperPage({ demo, sampleOrders = [], portfolio, portfoli
                       <td className={tone(o.profitLossValue)}>
                         {signedMoney(o.profitLossValue)}
                         {Number.isFinite(o.profitLossPercent) && <small> ({num(o.profitLossPercent, 1)}%)</small>}
+                      </td>
+                      <td>
+                        <PayoffBar
+                          order={o}
+                          theme={theme}
+                          spot={
+                            Number(o.valuationContext?.currentProxySpot) ||
+                            h?.spot ||
+                            Number(o.marketContext?.currentProxySpot) ||
+                            null
+                          }
+                        />
                       </td>
                       <td>{h?.deltaShares == null ? "—" : num(h.deltaShares, 1)}</td>
                       <td>{h?.dollars ? `${Math.round((shareBySymbol.get(h.symbol) ?? 0) * 100)}%` : "—"}</td>
