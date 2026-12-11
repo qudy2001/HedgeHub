@@ -47,7 +47,7 @@ Each part of the map is shown on its own below, re-arranged to fit the page, and
 | 3 | [Runtime and storage](docs/topology/03-runtime-storage/README.md) | Docker Compose services, background jobs, PostgreSQL + TimescaleDB, SQLite files | Built |
 | 4 | [Logic](docs/topology/04-logic/README.md) | Builder score, covered-income score, scanner intelligence, IV rank, hedge choices, distributions, pricing | Built. Two hedge choices are planned: [roadmap](docs/topology/04-logic/ROADMAP.md) |
 | 5 | [Outputs](docs/topology/05-outputs/README.md) | Main, Flex and Legacy interfaces, paper trading, admin, MCP and API, Greeks reference | Built |
-| 6 | [Quant engine](docs/topology/06-quant-engine/README.md) | Volatility and Sharpe, beta, covariance, skew and kurtosis, entropy, calibration, text similarity, backtest practice | Volatility and Sharpe, and market beta and specific return, are built; entropy and Gini and text similarity are partly built. The others are planned: [roadmap](docs/topology/06-quant-engine/ROADMAP.md) |
+| 6 | [Quant engine](docs/topology/06-quant-engine/README.md) | Volatility and Sharpe, beta, covariance, skew and kurtosis, entropy, calibration, text similarity, backtest practice | Volatility and Sharpe, market beta and specific return, and covariance and portfolio variance are built; entropy and Gini and text similarity are partly built. The others are planned: [roadmap](docs/topology/06-quant-engine/ROADMAP.md) |
 | 7 | [Topic radar](docs/topology/07-topic-radar/README.md) | Deep-analysis snapshots filed through the MCP server, and the page that draws them: attention stream, sentiment quadrant, relation network, lifecycle timeline | Built. Additions under consideration: [roadmap](docs/topology/07-topic-radar/ROADMAP.md) |
 | 8 | [Seeking Alpha](docs/topology/08-seeking-alpha/README.md) | Alert emails pushed in by a Cloudflare Email Worker, the twice-daily AI brief, and the page: brief, charts, inbox and imported ratings | Built. Rating-change emails and newsletters are not read yet: [roadmap](docs/topology/08-seeking-alpha/ROADMAP.md) |
 
@@ -107,7 +107,7 @@ What each Greek measures and where HedgeHub uses it. [Read more →](docs/topolo
 
 ### Quant engine
 
-Eight risk measures. Volatility and Sharpe, and market beta and specific return, are built; entropy and Gini and text similarity are partly built; the others are planned and their example panels show sample numbers. [Read more →](docs/topology/06-quant-engine/README.md)
+Eight risk measures. Volatility and Sharpe, market beta and specific return, and covariance and portfolio variance are built; entropy and Gini and text similarity are partly built; the others are planned and their example panels show sample numbers. [Read more →](docs/topology/06-quant-engine/README.md)
 
 <img src="docs/images/en/topology/section-quant-engine.png" alt="Quant engine" width="100%">
 

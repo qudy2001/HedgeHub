@@ -22,7 +22,8 @@ import {
 import { fetchQuotes, fetchOptionChain } from "../providers/marketData.js";
 import { getTigerRateLimitState, withRateLimitWaiting } from "../providers/tiger.js";
 import { fetchStockDailyOhlcHistory } from "../stockOhlcHistory.js";
-import { createBenchmarkLoader } from "./benchmark.js";
+import { createBenchmarkLoader, createDailyBarsLoader } from "./benchmark.js";
+import { buildPortfolioRisk } from "./portfolioRisk.js";
 import { buildPriceZones } from "../coveredIncomeScanner.js";
 import {
   fetchCompanyEventsCalendar,
@@ -30,7 +31,7 @@ import {
   fetchEconomicCalendarWindow,
 } from "../providers/tradingViewCalendars.js";
 import { curatedCatalysts } from "../researchCatalysts.js";
-import { getCalendarCache, upsertCalendarCache, getLatestIvRankDaily, listMarketTopics, listMarketTopicHistory, listMarketTopicSnapshots, listRecentMarketTopicSnapshots, listMonitoredStocks, listInboundEmails, countInboundEmails, getInboundEmail, listSeekingAlphaBriefs, listInboundEmailTags, createSeekingAlphaRatingImport, listSeekingAlphaRatings, getLastSeekingAlphaRatingImport } from "../db.js";
+import { getCalendarCache, upsertCalendarCache, getLatestIvRankDaily, listMarketTopics, listMarketTopicHistory, listMarketTopicSnapshots, listRecentMarketTopicSnapshots, listMonitoredStocks, listInboundEmails, countInboundEmails, getInboundEmail, listSeekingAlphaBriefs, listInboundEmailTags, createSeekingAlphaRatingImport, listSeekingAlphaRatings, getLastSeekingAlphaRatingImport, listPaperOrders } from "../db.js";
 import { CHART_RANGES, buildCharts } from "../../shared/seekingAlphaCharts.js";
 import { ratingCard, sanitizeRatingsImport } from "../../shared/seekingAlphaRatings.js";
 import { briefCard, briefLine } from "../../shared/seekingAlphaBrief.js";
@@ -203,8 +204,12 @@ export function registerBuilderRoutes(
     researchService = null,
     loadMacro = defaultMacro,
     loadDistribution = createDistributionLoader(),
-    // Daily SPY closes for the market / specific risk split (shared/quantStats.js).
-    loadBenchmark = createBenchmarkLoader(),
+    // Daily closes per symbol for the quant measures, cached for hours (shared/quantStats.js).
+    loadDailyBars = createDailyBarsLoader(),
+    // Daily SPY closes for the market / specific risk split.
+    loadBenchmark = createBenchmarkLoader({ loadDailyBars }),
+    // A user's paper orders: the holdings for portfolio risk.
+    loadPaperOrders = (owner) => listPaperOrders(null, owner),
     // Fetch the full option chain as part of a single-stock scan, so its snapshot does not depend on the browser.
     captureChainOnScan = false,
     // Hourly rotating scan of each user's monitored stocks: { hedgeScan?(body), intervalMs?, firstRoundMs?,
@@ -290,6 +295,19 @@ export function registerBuilderRoutes(
   app.get("/api/builder/benchmark", async (req, res) => {
     try {
       res.json(await loadBenchmark());
+    } catch (e) {
+      res.status(503).json({ error: e.message });
+    }
+  });
+  // Portfolio risk of the open paper orders (quant engine item 3). `with` adds symbols to the covariance matrix
+  // so the page can work out the effect of trades in them.
+  app.get("/api/builder/portfolio-risk", async (req, res) => {
+    try {
+      const extraSymbols = String(req.query.with ?? "")
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .slice(0, 30);
+      res.json(await buildPortfolioRisk({ orders: loadPaperOrders(req.user.id), extraSymbols, loadDailyBars }));
     } catch (e) {
       res.status(503).json({ error: e.message });
     }

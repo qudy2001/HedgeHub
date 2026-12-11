@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import OptionMicrostructurePanel from "./OptionMicrostructurePanel.jsx";
+import PortfolioRiskView from "./PortfolioRiskView.jsx";
 import PaperPortfolioHistoryChart from "./PaperPortfolioHistoryChart.jsx";
 import PaperTradeHistoryChart from "./PaperTradeHistoryChart.jsx";
 import PaperTradeScenarioPanel, { buildPaperTradeHeatmapBenchmark } from "./PaperTradeScenarioPanel.jsx";
@@ -1923,6 +1924,24 @@ export default function PaperTradingWorkspace({
   const [historyEndDate, setHistoryEndDate] = useState("");
   const [historyStrategySource, setHistoryStrategySource] = useState("all");
   const [historyStrategyType, setHistoryStrategyType] = useState("all");
+  // Portfolio risk of the open orders (quant engine item 3): delta-equivalent exposure and covariance.
+  const [portfolioRisk, setPortfolioRisk] = useState({ data: null, error: "", loading: false });
+  const openOrderKey = openOrders.map((o) => `${o.id}:${o.updatedAt ?? ""}`).join(",");
+  useEffect(() => {
+    let live = true;
+    setPortfolioRisk((p) => ({ ...p, loading: true }));
+    fetch("/api/builder/portfolio-risk", { credentials: "same-origin" })
+      .then(async (r) => {
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
+        return body;
+      })
+      .then((data) => live && setPortfolioRisk({ data, error: "", loading: false }))
+      .catch((e) => live && setPortfolioRisk((p) => ({ ...p, error: e.message, loading: false })));
+    return () => {
+      live = false;
+    };
+  }, [openOrderKey]);
   const [historyAsset, setHistoryAsset] = useState("all");
   const [historyTag, setHistoryTag] = useState("all");
   const openOrderHeatmapBenchmarks = useMemo(
@@ -2409,6 +2428,25 @@ export default function PaperTradingWorkspace({
           <p>
             Save a configured hedge combination from the strategy page and it will appear here with live mark-to-market tracking.
           </p>
+        </section>
+      ) : null}
+
+      {activeTab === "open" && openOrders.length > 0 ? (
+        <section className="paper-group paper-portfolio-risk">
+          <div className="section-heading">
+            <span>Portfolio risk</span>
+            <span className="pill pill--ghost">options as delta shares</span>
+          </div>
+          <PortfolioRiskView
+            data={portfolioRisk.data}
+            error={portfolioRisk.error}
+            loading={portfolioRisk.loading}
+            emptyHint="No open orders hold stock or live options."
+            showTrade={false}
+          />
+          <small className="subtle">
+            To see how a new trade would change this, select it in Main (Builder) and open the Portfolio risk panel.
+          </small>
         </section>
       ) : null}
 

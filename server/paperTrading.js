@@ -1272,7 +1272,7 @@ export function attachPaperOrderHistory(paperPortfolio, historySnapshots, asOf =
   };
 }
 
-function computeOrderNetDeltaShares({
+export function computeOrderNetDeltaShares({
   legs,
   currentSpot,
   impliedVolatility,

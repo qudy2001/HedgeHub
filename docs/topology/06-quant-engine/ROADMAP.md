@@ -2,7 +2,7 @@
 
 **English** · [中文](../../zh/topology/06-quant-engine/ROADMAP.md) · [Back to Quant engine](README.md)
 
-The quant engine band on the topology shows what these features look like once they are done. Volatility and Sharpe ratio and item 1 (market beta and specific return) are built, item 2 (entropy and Gini) is built on the distribution panels; the other items have no code yet, and the numbers in their example panels are illustrative. Nothing here has a committed date. Each item can be developed and released on its own; item 3 reuses the results of item 1.
+The quant engine band on the topology shows what these features look like once they are done. Volatility and Sharpe ratio and item 1 (market beta and specific return) are built, item 2 (entropy and Gini) is built on the distribution panels, item 3 (covariance and portfolio variance) is built for paper trading orders; the other items have no code yet, and the numbers in their example panels are illustrative. Nothing here has a committed date. Each item can be developed and released on its own; item 3 reuses the results of item 1.
 
 Option pricing and IV rank formulas are already in the code and are out of scope here.
 
@@ -12,7 +12,7 @@ Option pricing and IV rank formulas are already in the code and are out of scope
 |---|---|---|---|---|---|
 | 1 | Market beta and specific return | Builder stock page; later Builder score, Delta Hedge, tracker | None; SPY daily bars come from the same providers | Small | **Built** (Builder panel) |
 | 2 | Entropy and Gini (concentration) | Open interest and volume distributions, portfolio impact | None | Small | Partly built (distribution panels) |
-| 3 | Covariance matrix and portfolio variance | Scanner intelligence, paper trading | None | Medium | Planned |
+| 3 | Covariance matrix and portfolio variance | Builder, scan results, paper trading | None | Medium | **Built** (paper orders) |
 | 4 | Skew and kurtosis | Scanner intelligence, Builder risk flags | None | Small | Planned |
 | 5 | Sigmoid and cross-entropy (calibration) | Builder score, Probability Mismatch, Daily desk status | Several months of snapshots with outcomes | Large | Planned |
 | 6 | Text similarity (topic de-duplication) | Market topics, tracker | None; Chinese needs a word segmenter | Medium | Partly built (Topic radar) |
@@ -59,15 +59,17 @@ $$\text{score}=100\left(1-\frac{H}{\log_2 n}\right),\qquad N_{\text{eff}}=2^{H}$
 
 ## 3. Covariance matrix and portfolio variance
 
-$$\mathrm{Var}(r_p)=\mathbf{x}^{T}\left(\mathbf{B}\mathbf{F}\mathbf{B}^{T}+\mathbf{S}\right)\mathbf{x}$$
+$$\mathrm{Var}=\mathbf{x}^{T}\Sigma\,\mathbf{x},\qquad \Sigma_{ij}=252\cdot\mathrm{Cov}(r_i,r_j)$$
 
-x is position weights, B betas, F factor variance, S the diagonal matrix of specific variances.
+x is each symbol's delta-equivalent dollar exposure, Σ the annualised sample covariance of daily log returns.
 
-- **Today.** "Correlation cluster" is a hand-written rule by sector and beta (`inferCorrelationCluster` in `server/scannerIntelligence.js`). "Portfolio impact" only counts positions in the same sector.
-- **Work.** Compute the measured correlation matrix and portfolio volatility for monitored stocks and paper positions; recompute with a new candidate added to get its risk increment.
-- **Output.** A correlation heatmap, current portfolio volatility, and "volatility after adding this trade".
-- **Depends on.** Beta and specific variance from item 1.
-- **Note.** Option positions must first be converted to delta-equivalent stock exposure. That step needs its own design.
+- **Built (11 Dec 2026).** Covariance and correlation over the last 252 trading days every included symbol shares (at least 60; the shortest histories are dropped and named). Portfolio annual and daily 1σ in dollars, net and gross exposure, market share of variance through each symbol's beta against SPY, and each symbol's risk contribution x_i(Σx)_i / Var, which adds up to 1.
+- **Holdings.** Open paper trading orders. Stock legs as they are; option legs converted by Black-Scholes delta × contracts × multiplier; Polymarket legs left out and flagged; option legs past expiry left out and flagged.
+- **Trade impact.** The selected Builder row's delta exposure added to the holdings: daily 1σ before and after. The same change for every scan row in the Portfolio risk / day column, which can be sorted.
+- **Placing orders from Main.** **+ Paper trade** on the Profit & loss panel, or **Add to paper trading** in the Portfolio risk panel, turns the selected row into a paper order (stock, option and Polymarket legs at the prices shown) after a confirmation.
+- **Paper trading page in Main** (`/builder/paper`): open orders with cost, value, P&L, delta shares, risk share and Close, the portfolio risk, and the last 20 closed orders. The Legacy paper trading page shows the portfolio risk above its open orders.
+- **Code.** `covarianceMatrix`, `portfolioRisk`, `tradeImpact`, `rowExposure` in `shared/quantStats.js`; `paperHoldings`, `buildPortfolioRisk` in `server/builder/portfolioRisk.js`; `GET /api/builder/portfolio-risk`; `paperOrderFromRow` in `shared/paperFromRow.js`; `src/components/PortfolioRiskView.jsx`, `src/builder/PaperPage.jsx`. Tests in `tests/quantStats.test.js`, `tests/paperFromRow.test.js`, `tests/builderBenchmark.test.js`.
+- **Not built yet.** A gamma-aware (scenario) view for large moves; Polymarket legs as exposure; replacing the hand-written "correlation cluster" rule in `server/scannerIntelligence.js` with measured correlation; monitored stocks (not only paper orders) as a portfolio.
 
 ## 4. Skew and kurtosis
 

@@ -2,7 +2,7 @@
 
 [English](../../../topology/06-quant-engine/ROADMAP.md) · **中文** · [返回量化引擎](README.md)
 
-拓扑底部"量化引擎"一栏展示的是这些功能做完后的样子。"波动率与夏普比率"和第 1 项（市场 beta 与特异收益）已经完成，第 2 项（熵与基尼系数）已在分布图上实现；其余各项还没有代码，示例面板里的数字是示意值。各项都没有确定日期。每一项都可以单独开发和上线；第 3 项复用第 1 项的结果。
+拓扑底部"量化引擎"一栏展示的是这些功能做完后的样子。"波动率与夏普比率"和第 1 项（市场 beta 与特异收益）已经完成，第 2 项（熵与基尼系数）已在分布图上实现，第 3 项（协方差与组合方差）已在模拟订单上实现；其余各项还没有代码，示例面板里的数字是示意值。各项都没有确定日期。每一项都可以单独开发和上线；第 3 项复用第 1 项的结果。
 
 期权定价与 IV 排名的公式已经在代码里，这里不再重复。
 
@@ -12,7 +12,7 @@
 |---|---|---|---|---|---|
 | 1 | 市场 beta 与特异收益 | Builder 个股页；以后接入 Builder 评分、Delta Hedge、追踪清单 | 无，SPY 日线从同样的数据源取得 | 小 | **已完成**（Builder 面板） |
 | 2 | 熵与基尼系数（集中度） | 未平仓量和成交量分布图、组合影响 | 无 | 小 | 部分完成（分布图） |
-| 3 | 协方差矩阵与组合方差 | 扫描器智能层、模拟交易 | 无 | 中 | 计划中 |
+| 3 | 协方差矩阵与组合方差 | Builder、扫描结果、模拟交易 | 无 | 中 | **已完成**（模拟订单） |
 | 4 | 偏度与峰度 | 扫描器智能层、Builder 风险标记 | 无 | 小 | 计划中 |
 | 5 | Sigmoid 与交叉熵（概率校准） | Builder 评分、Probability Mismatch、每日研究台状态 | 几个月带结果的快照 | 大 | 计划中 |
 | 6 | 文本相似度（话题去重） | 市场话题、追踪清单 | 无；中文需要分词库 | 中 | 部分完成（新闻话题跟踪） |
@@ -59,15 +59,17 @@ $$\text{score}=100\left(1-\frac{H}{\log_2 n}\right),\qquad N_{\text{eff}}=2^{H}$
 
 ## 3. 协方差矩阵与组合方差
 
-$$\mathrm{Var}(r_p)=\mathbf{x}^{T}\left(\mathbf{B}\mathbf{F}\mathbf{B}^{T}+\mathbf{S}\right)\mathbf{x}$$
+$$\mathrm{Var}=\mathbf{x}^{T}\Sigma\,\mathbf{x},\qquad \Sigma_{ij}=252\cdot\mathrm{Cov}(r_i,r_j)$$
 
-x 为持仓权重，B 为 beta，F 为因子方差，S 为特异方差的对角矩阵。
+x 为每只股票的 delta 等效美元敞口，Σ 为日对数收益的年化样本协方差。
 
-- **现状。** "相关性分组"是 `server/scannerIntelligence.js` 里 `inferCorrelationCluster` 按行业和 beta 手写的规则；"组合影响"只统计同一行业的持仓数量。
-- **做法。** 对监控股票和模拟持仓计算实测的相关系数矩阵和组合波动率；新候选加入后重新计算，得到它带来的风险增量。
-- **输出。** 相关性热力图、当前组合波动率、"加入这笔交易后波动率变为多少"。
-- **依赖。** 复用第 1 项的 beta 和特异方差。
-- **注意。** 期权持仓需要先按 delta 折算成等效股票敞口，这一步要单独设计。
+- **已完成（2026 年 12 月 11 日）。** 在所有股票共同拥有的最近 252 个交易日上计算协方差和相关系数（至少 60 天；历史最短的股票会被剔除并列出）。给出组合的年、日 1σ（美元）、净敞口和总敞口、通过各股票对 SPY 的 beta 得到的市场方差占比，以及每只股票的风险贡献 x_i(Σx)_i / Var，合计为 1。
+- **持仓。** 模拟交易里未平仓的订单。股票腿按原样计；期权腿按 Black-Scholes delta × 合约数 × 乘数折算；Polymarket 腿不计入并标出；已过到期日的期权腿不计入并标出。
+- **交易影响。** 把选中的 Builder 结果的 delta 敞口加进持仓，给出前后的日 1σ；每条扫描结果的同一变化放在可排序的 Portfolio risk / day 列。
+- **在 Main 下单。** Profit & loss 面板的 **+ Paper trade**，或 Portfolio risk 面板的 **Add to paper trading**，确认后把选中的结果按显示的价格存成模拟订单（股票、期权和 Polymarket 腿）。
+- **Main 里的 Paper trading 页面**（`/builder/paper`）：未平仓订单的成本、现值、盈亏、delta 股数、风险占比和平仓按钮，组合风险，以及最近 20 张已平仓订单。Legacy 的模拟交易页面在未平仓订单上方显示组合风险。
+- **代码。** `shared/quantStats.js` 的 `covarianceMatrix`、`portfolioRisk`、`tradeImpact`、`rowExposure`；`server/builder/portfolioRisk.js` 的 `paperHoldings`、`buildPortfolioRisk`；`GET /api/builder/portfolio-risk`；`shared/paperFromRow.js` 的 `paperOrderFromRow`；`src/components/PortfolioRiskView.jsx`、`src/builder/PaperPage.jsx`。测试在 `tests/quantStats.test.js`、`tests/paperFromRow.test.js`、`tests/builderBenchmark.test.js`。
+- **尚未实现。** 考虑 gamma 的大幅波动情景；把 Polymarket 腿算作敞口；用实测相关性取代 `server/scannerIntelligence.js` 里手写的"相关性分组"；把监控股票（不只是模拟订单）当作组合。
 
 ## 4. 偏度与峰度
 

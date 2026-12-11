@@ -12,6 +12,7 @@ const MacroHeatmapDashboard = lazy(() => import("../components/MacroHeatmapDashb
 const TopicRadar = lazy(() => import("./TopicRadar.jsx"));
 const SeekingAlpha = lazy(() => import("./SeekingAlpha.jsx"));
 const SnapshotsPage = lazy(() => import("./snapshots/SnapshotsPage.jsx"));
+const PaperPage = lazy(() => import("./PaperPage.jsx"));
 import SeekingAlphaPanel, { SeekingAlphaStrip } from "./SeekingAlphaPanel.jsx";
 import MonitoredStocksPanel from "../components/MonitoredStocksPanel.jsx";
 import MonitoredStocksTileGrid from "../components/MonitoredStocksTileGrid.jsx";
@@ -58,7 +59,17 @@ import {
   topicStanceCounts,
 } from "../../shared/catalystTracker.js";
 import { demoWorkspace } from "./demo.js";
-import { marketBetaSplit, BENCHMARK_SYMBOL, BETA_WINDOW } from "../../shared/quantStats.js";
+import {
+  marketBetaSplit,
+  BENCHMARK_SYMBOL,
+  BETA_WINDOW,
+  covarianceMatrix,
+  portfolioRisk,
+  rowExposure,
+  tradeImpact,
+} from "../../shared/quantStats.js";
+import { paperOrderFromRow } from "../../shared/paperFromRow.js";
+import PortfolioRiskView from "../components/PortfolioRiskView.jsx";
 import InteractiveChart from "./InteractiveChart.jsx";
 import Sparkline from "./Sparkline.jsx";
 import { captureElement, saveSnapshot } from "./snapshots/capture.js";
@@ -74,6 +85,7 @@ const PANELS = [
   ["technicals", "Stock technicals", "trend"],
   ["options", "Options analytics", "pie"],
   ["risk-split", "Market vs specific risk", "pie"],
+  ["portfolio-risk", "Portfolio risk", "shield"],
   ["valuation", "Agent valuation & options", "bulb"],
   ["seeking-alpha", "Seeking Alpha", "news"],
   ["oi-distribution", "Open interest distribution", "chart"],
@@ -94,6 +106,7 @@ const PAGE_LABELS = {
   radar: "Topic radar",
   "seeking-alpha": "Seeking Alpha",
   "stock-analysis": "AI Stock Analysis",
+  paper: "Paper trading",
 };
 const DEFAULT_LAYOUT = {
   order: [
@@ -105,6 +118,7 @@ const DEFAULT_LAYOUT = {
     "technicals",
     "options",
     "risk-split",
+    "portfolio-risk",
     "past",
     "future",
     "payoff",
@@ -112,7 +126,7 @@ const DEFAULT_LAYOUT = {
     "strategy-score",
     "results",
   ],
-  layoutVersion: 6,
+  layoutVersion: 7,
   hidden: [],
   collapsed: [],
   metrics: {},
@@ -145,6 +159,12 @@ function restoreLayout(saved = {}) {
     const at = order.indexOf("options");
     order = [...order];
     order.splice(at < 0 ? order.length : at + 1, 0, "risk-split");
+  }
+  // v7: the Portfolio risk panel goes under Market vs specific risk.
+  if ((saved.layoutVersion || 1) < 7 && !order.includes("portfolio-risk")) {
+    const at = order.indexOf("risk-split");
+    order = [...order];
+    order.splice(at < 0 ? order.length : at + 1, 0, "portfolio-risk");
   }
   return {
     ...DEFAULT_LAYOUT,
@@ -291,6 +311,7 @@ function Icon({ name = "chart", size = 18 }) {
     radar: "M12 3a9 9 0 109 9M12 8a4 4 0 104 4M12 12l7-7",
     news: "M4 5h13v14H6a2 2 0 01-2-2V5zM17 9h3v8a2 2 0 01-2 2H6M8 9h5M8 13h5",
     camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 110 7 3.5 3.5 0 010-7",
+    wallet: "M4 7h15v12H4zM4 7l11-3v3M15 12h4v3h-4z",
   };
   return (
     <svg
@@ -741,6 +762,7 @@ function spreadInRange(v, { min = -Infinity, max = Infinity } = {}) {
   return v != null && v >= min && v < max;
 }
 const SORT_VALUES = {
+  __v: (r) => r.v,
   symbol: (r) => r.symbol,
   strategy: (r) => r.name,
   quoteSize: (r) => minLegValue(r, quoteSize),
@@ -761,6 +783,8 @@ const SORT_VALUES = {
   iv: (r) => r.iv,
   minOi: (r) => r.minOi,
   overall: (r) => r.overall,
+  // Sorted from the portfolio impact map in Workspace; this entry only marks the key as numeric.
+  portRisk: () => 0,
 };
 function compareRows(a, b, { key, dir }) {
   const get = SORT_VALUES[key] ?? SORT_VALUES.overall;
@@ -896,8 +920,9 @@ function Workspace({ demo, user, logout, presentation }) {
           "seeking-alpha",
           "stock-analysis",
           "snapshots",
+          "paper",
         ]
-      : ["tracker", "backtests", "economy", "radar", "seeking-alpha", "stock-analysis", "snapshots"]
+      : ["tracker", "backtests", "economy", "radar", "seeking-alpha", "stock-analysis", "snapshots", "paper"]
     ).includes(tail)
       ? tail
       : "workspace";
@@ -911,6 +936,12 @@ function Workspace({ demo, user, logout, presentation }) {
   // Daily SPY closes for the Market vs specific risk panel (fetched once; the server keeps them for hours).
   const [benchmark, setBenchmark] = useState(null),
     [benchmarkError, setBenchmarkError] = useState("");
+  // Portfolio risk of the open paper orders (quant engine item 3).
+  const [portfolio, setPortfolio] = useState(null),
+    [portfolioError, setPortfolioError] = useState(""),
+    [portfolioLoading, setPortfolioLoading] = useState(false),
+    [portfolioTick, setPortfolioTick] = useState(0),
+    [paperStatus, setPaperStatus] = useState(null);
   const sample = useMemo(() => (demo ? demoWorkspace() : null), [demo]);
   const [strategy, setStrategy] = useState(
       sample?.definition ?? DEFAULT_STRATEGY,
@@ -1202,6 +1233,43 @@ function Workspace({ demo, user, logout, presentation }) {
       () => (dataset?.bars?.length && benchmarkBars?.length ? marketBetaSplit(dataset.bars, benchmarkBars) : null),
       [dataset, benchmarkBars],
     );
+  // Symbols the portfolio matrix must cover so every scan row's impact can be worked out.
+  const portfolioSymbols = useMemo(
+    () => [...new Set([...rows.map((r) => r.symbol), ...pmRows.map((r) => r.symbol), ...strategy.symbols, symbol].filter(Boolean))].sort().join(","),
+    [rows, pmRows, strategy.symbols, symbol],
+  );
+  // The demo builds a sample portfolio from its own price series: 100 SPY shares and 30 MSFT shares.
+  const portfolioData = useMemo(() => {
+    if (!demo) return portfolio;
+    const bars = Object.fromEntries(Object.entries(datasets).map(([s, d]) => [s, d.bars]));
+    const matrix = covarianceMatrix(bars);
+    const holdings = [
+      ["Sample · 100 SPY shares", "SPY", 100],
+      ["Sample · 30 MSFT shares", "MSFT", 30],
+    ]
+      .filter(([, s]) => datasets[s])
+      .map(([label, s, n], i) => {
+        const spot = datasets[s].bars.at(-1).close;
+        return { orderId: i + 1, label, symbol: s, spot, deltaShares: n, dollars: n * spot, binaryLegs: 0, expiredLegs: 0 };
+      });
+    const exposures = Object.fromEntries(holdings.map((h) => [h.symbol, h.dollars]));
+    return { holdings, exposures, matrix, risk: portfolioRisk(exposures, matrix), binaryLegs: 0, expiredLegs: 0 };
+  }, [demo, datasets, portfolio]);
+  const tradeOf = (r) => {
+    if (!r) return null;
+    const e = rowExposure(r);
+    return { label: `${r.symbol} ${r.name}${r.expiry ? ` · ${r.expiry}` : ""}`, ...e };
+  };
+  // Change in the portfolio's daily 1σ if each scan row were added.
+  const portfolioImpact = useMemo(() => {
+    const out = new Map();
+    if (!portfolioData?.matrix?.available) return out;
+    for (const r of [...rows, ...pmRows]) {
+      const t = tradeImpact(portfolioData.exposures ?? {}, rowExposure(r).exposures, portfolioData.matrix);
+      if (t && !t.missing.length) out.set(r.id, t.dailyChange);
+    }
+    return out;
+  }, [rows, pmRows, portfolioData]);
   // Stock-side inputs for the Option and price summary panel (underlying IV first, then the selected row's).
   const summaryStats = useMemo(
     () => ({
@@ -1253,8 +1321,12 @@ function Workspace({ demo, user, logout, presentation }) {
             (earningsFilter === "all" ||
               (earningsFilter === "clear" ? r.earnings === "Clear" : r.earnings !== "Before expiry")),
         )
-        .sort((a, b) => compareRows(a, b, sort)),
-    [tableRows, selectedMonitoredStock, templateFilter, expiryFilter, minRating, minAnnRet, minLiquidity, maxIvRank, minDte, maxDte, earningsFilter, quoteSizeFilter, spreadFilter, optVolFilter, maxLossFilter, sort],
+        .sort((a, b) =>
+          sort.key === "portRisk"
+            ? compareRows({ v: portfolioImpact.get(a.id) }, { v: portfolioImpact.get(b.id) }, { key: "__v", dir: sort.dir })
+            : compareRows(a, b, sort),
+        ),
+    [portfolioImpact, tableRows, selectedMonitoredStock, templateFilter, expiryFilter, minRating, minAnnRet, minLiquidity, maxIvRank, minDte, maxDte, earningsFilter, quoteSizeFilter, spreadFilter, optVolFilter, maxLossFilter, sort],
   );
   const valuation = history ? (history.scan.valuation ?? null) : agentResult(agent, symbol),
     valuationRun = agentRunFor(agent, symbol, researchingSymbols.has(symbol)),
@@ -1332,6 +1404,40 @@ function Workspace({ demo, user, logout, presentation }) {
       live = false;
     };
   }, [demo, symbol, benchmark]);
+  useEffect(() => {
+    if (demo || !portfolioSymbols) return;
+    let live = true;
+    setPortfolioLoading(true);
+    api(`/builder/portfolio-risk?with=${encodeURIComponent(portfolioSymbols)}`)
+      .then((data) => {
+        if (!live) return;
+        setPortfolio(data);
+        setPortfolioError("");
+      })
+      .catch((e) => live && setPortfolioError(e.message))
+      .finally(() => live && setPortfolioLoading(false));
+    return () => {
+      live = false;
+    };
+  }, [demo, portfolioSymbols, portfolioTick]);
+  async function addToPaper(r) {
+    if (!r || demo) return;
+    const legs = [
+      ...(r.shares ? [`${r.shares > 0 ? "Buy" : "Sell"} ${Math.abs(r.shares)} ${r.symbol} shares`] : []),
+      ...r.legs.map((l) => `${l.quantity > 0 ? "Buy" : "Sell"} ${Math.abs(l.quantity)} ${r.symbol} ${l.strike} ${l.type} ${l.expiry ?? r.expiry}`),
+      ...(r.binary ? [`Buy ${r.binary.quantity} Polymarket ${r.binary.outcome}`] : []),
+    ];
+    if (!window.confirm(`Place this paper trade at the prices shown?\n\n${legs.join("\n")}`)) return;
+    setPaperStatus({ busy: true });
+    try {
+      await api("/paper-orders", paperOrderFromRow(r));
+      setPaperStatus({ saved: `${r.symbol} ${r.name}` });
+      setNotice(`Placed ${r.symbol} ${r.name} as a paper trade. See it under Paper trading.`);
+      setPortfolioTick((n) => n + 1);
+    } catch (e) {
+      setPaperStatus({ error: e.message });
+    }
+  }
   useEffect(() => {
     setSnapshot(null);
     setSnapshotList([]);
@@ -1964,6 +2070,22 @@ function Workspace({ demo, user, logout, presentation }) {
               ⇄ {row.reversed ? "Reversed" : "Reverse"}
             </button>
           )}
+          {id === "payoff" && row && (
+            <button
+              className="quiet paper-trade"
+              disabled={demo || paperStatus?.busy || Boolean(history)}
+              title={
+                demo
+                  ? "Not available in the demo"
+                  : history
+                    ? "Go back to live to trade"
+                    : `Place ${row.symbol} ${row.name} as an open paper trading order, at the prices shown`
+              }
+              onClick={() => addToPaper(row)}
+            >
+              {paperStatus?.busy ? "Placing…" : "+ Paper trade"}
+            </button>
+          )}
           <button
             className="quiet"
             onClick={() =>
@@ -2407,6 +2529,7 @@ function Workspace({ demo, user, logout, presentation }) {
                 {!layout.hiddenColumns?.includes("iv") && sortTh("iv", "IV")}
                 {!layout.hiddenColumns?.includes("oi") && sortTh("minOi", "Min OI")}
                 {sortTh("earnings", "Earnings")}
+                {sortTh("portRisk", "Portfolio risk / day")}
                 <th>Data</th>
                 {sortTh("overall", "Score")}
               </tr>
@@ -2588,6 +2711,14 @@ function Workspace({ demo, user, logout, presentation }) {
                     >
                       {r.earnings ?? "—"}
                     </span>
+                  </td>
+                  <td
+                    className={`port-risk-cell ${(portfolioImpact.get(r.id) ?? 0) < -0.5 ? "lower" : (portfolioImpact.get(r.id) ?? 0) > 0.5 ? "higher" : ""}`}
+                    title="Change in the portfolio's daily 1σ (one standard deviation of the dollar move) if this trade were added to the open paper orders"
+                  >
+                    {portfolioImpact.has(r.id)
+                      ? `${portfolioImpact.get(r.id) > 0 ? "+" : portfolioImpact.get(r.id) < 0 ? "−" : "±"}${money(Math.abs(portfolioImpact.get(r.id)))}`
+                      : "—"}
                   </td>
                   <td>
                     <span
@@ -2964,6 +3095,35 @@ function Workspace({ demo, user, logout, presentation }) {
               {r.observations < BETA_WINDOW ? ` (fewer than the usual ${BETA_WINDOW})` : ""}
             </small>
           </>
+        );
+      }
+      case "portfolio-risk": {
+        const trade = tradeOf(row);
+        return (
+          <PortfolioRiskView
+            data={portfolioData}
+            error={portfolioError}
+            loading={portfolioLoading}
+            trade={trade}
+            sample={demo}
+            emptyHint="No open paper orders. Pick a scan result and use “Add to paper trading” to hold it, or open paper trading in Legacy."
+            action={
+              row && (
+                <div className="pr-add">
+                  <button
+                    className="secondary"
+                    disabled={demo || paperStatus?.busy || Boolean(history)}
+                    title={demo ? "Not available in the demo" : history ? "Go back to live to trade" : "Save this trade as an open paper trading order"}
+                    onClick={() => addToPaper(row)}
+                  >
+                    {paperStatus?.busy ? "Adding…" : "Add to paper trading"}
+                  </button>
+                  {paperStatus?.saved && <small className="subtle"> Added {paperStatus.saved} to paper trading.</small>}
+                  {paperStatus?.error && <small className="negative"> Not added: {paperStatus.error}</small>}
+                </div>
+              )
+            }
+          />
         );
       }
       case "oi-distribution":
@@ -4031,6 +4191,7 @@ function Workspace({ demo, user, logout, presentation }) {
               {/* Only items that switch page; panels on the workspace page are reached by scrolling. */}
               {[
                 ["workspace", "Workspace", "home"],
+                ["paper", "Paper trading", "wallet"],
                 ["tracker", "AI tracking", "target"],
                 ["stock-analysis", "AI Stock Analysis", "chip"],
               ].map(([id, title, icon]) => (
@@ -4257,6 +4418,29 @@ function Workspace({ demo, user, logout, presentation }) {
                 </Suspense>
               ) : view === "stock-analysis" ? (
                 stockAnalysis()
+              ) : view === "paper" ? (
+                <Suspense fallback={<div className="studio-loading">Loading paper trading…</div>}>
+                  <PaperPage
+                    demo={demo}
+                    sampleOrders={(portfolioData?.holdings ?? []).map((h) => ({
+                      id: h.orderId,
+                      combinationLabel: h.label,
+                      strategyName: "Sample",
+                      assetLabel: h.symbol,
+                      purchaseDate: "2026-12-01",
+                      initialPurchaseValue: h.dollars,
+                      currentHoldingValue: h.dollars,
+                      profitLossValue: 0,
+                      profitLossPercent: 0,
+                      legs: [{ kind: "stock", action: "LONG", quantity: h.deltaShares }],
+                    }))}
+                    portfolio={portfolioData}
+                    portfolioError={portfolioError}
+                    portfolioLoading={portfolioLoading}
+                    onChanged={() => setPortfolioTick((n) => n + 1)}
+                    onOpenWorkspace={() => navigate("workspace")}
+                  />
+                </Suspense>
               ) : view === "snapshots" ? (
                 <Suspense fallback={<div className="studio-loading">Loading snapshots…</div>}>
                   <SnapshotsPage

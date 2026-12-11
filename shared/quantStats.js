@@ -1,5 +1,6 @@
 // Quant engine measures. Pure functions only (no I/O), shared by the server and the browser.
 // Roadmap: docs/topology/06-quant-engine/ROADMAP.md
+import { optionDelta } from "./optionMath.js";
 
 export const TRADING_DAYS = 252;
 // Item 1: market beta and specific return.
@@ -137,4 +138,135 @@ export function concentration(weights = [], { top = 3 } = {}) {
     top: ranked.map((w) => ({ key: w.key, value: w.value, share: w.value / total })),
     topShare: ranked.reduce((t, w) => t + w.value, 0) / total,
   };
+}
+
+// Item 3: covariance matrix and portfolio variance.
+export const COVARIANCE_WINDOW = 252;
+export const COVARIANCE_MIN_OBSERVATIONS = 60;
+
+// Annualised sample covariance of daily log returns over the dates every included symbol has. A symbol with
+// fewer than the minimum shared days (a recent listing, a failed download) is left out and listed in
+// `excluded`, so one short history does not cut the window for all the others.
+export function covarianceMatrix(barsBySymbol = {}, { window = COVARIANCE_WINDOW, until = null } = {}) {
+  const closes = new Map(),
+    excluded = [];
+  for (const [symbol, bars] of Object.entries(barsBySymbol)) {
+    const byDate = new Map();
+    for (const b of bars ?? []) {
+      const date = b?.date ? String(b.date).slice(0, 10) : null;
+      if (date && b.close > 0 && (!until || date <= until)) byDate.set(date, b.close);
+    }
+    if (byDate.size > COVARIANCE_MIN_OBSERVATIONS) closes.set(symbol, byDate);
+    else excluded.push({ symbol, reason: "not enough daily history" });
+  }
+  // Drop the shortest histories until the shared window is long enough.
+  const shared = () => {
+    const lists = [...closes.values()].map((m) => new Set([...m.keys()].sort().slice(-(window + 1) * 2)));
+    if (!lists.length) return [];
+    return [...lists[0]].filter((d) => lists.every((s) => s.has(d))).sort();
+  };
+  let dates = shared();
+  while (closes.size > 1 && dates.length <= COVARIANCE_MIN_OBSERVATIONS) {
+    const [shortest] = [...closes].sort((a, b) => a[1].size - b[1].size)[0];
+    closes.delete(shortest);
+    excluded.push({ symbol: shortest, reason: "too few trading days shared with the others" });
+    dates = shared();
+  }
+  dates = dates.slice(-(window + 1));
+  const symbols = [...closes.keys()],
+    n = dates.length - 1;
+  if (!symbols.length || n < COVARIANCE_MIN_OBSERVATIONS)
+    return { available: false, symbols: [], excluded, observations: Math.max(n, 0) };
+  const returns = symbols.map((s) => {
+    const m = closes.get(s);
+    return dates.slice(1).map((d, i) => Math.log(m.get(d) / m.get(dates[i])));
+  });
+  const means = returns.map((r) => r.reduce((t, v) => t + v, 0) / n);
+  const cov = symbols.map((_, i) =>
+    symbols.map((__, j) => {
+      let sum = 0;
+      for (let k = 0; k < n; k += 1) sum += (returns[i][k] - means[i]) * (returns[j][k] - means[j]);
+      return (sum / (n - 1)) * TRADING_DAYS;
+    }),
+  );
+  const vol = cov.map((row, i) => Math.sqrt(row[i]));
+  const corr = cov.map((row, i) => row.map((v, j) => (vol[i] > 0 && vol[j] > 0 ? v / (vol[i] * vol[j]) : 0)));
+  return { available: true, symbols, cov, corr, vol, observations: n, from: dates[1], to: dates.at(-1), excluded };
+}
+
+// Portfolio risk from dollar exposures (delta-equivalent stock value, signed) and a covariance matrix.
+//   Var(P) = xᵀ Σ x, in dollars² a year; risk contribution of i = x_i (Σ x)_i / Var(P), which adds up to 1.
+// With the benchmark in the matrix, the market part uses the single-factor split of item 1:
+//   market variance = (Σ β_i x_i)² Var(m), β_i = Cov(i, m) / Var(m).
+export function portfolioRisk(exposures = {}, matrix, { benchmark = BENCHMARK_SYMBOL } = {}) {
+  if (!matrix?.available) return null;
+  const index = new Map(matrix.symbols.map((s, i) => [s, i]));
+  const x = matrix.symbols.map(() => 0),
+    missing = [];
+  for (const [symbol, dollars] of Object.entries(exposures)) {
+    if (!Number.isFinite(dollars) || dollars === 0) continue;
+    if (index.has(symbol)) x[index.get(symbol)] += dollars;
+    else missing.push(symbol);
+  }
+  const sigmaX = matrix.cov.map((row) => row.reduce((t, v, j) => t + v * x[j], 0));
+  const variance = Math.max(x.reduce((t, v, i) => t + v * sigmaX[i], 0), 0);
+  const m = index.get(benchmark);
+  let marketShare = null;
+  if (m != null && matrix.cov[m][m] > 0 && variance > 0) {
+    const betaDollars = x.reduce((t, v, i) => t + v * (matrix.cov[i][m] / matrix.cov[m][m]), 0);
+    marketShare = Math.min((betaDollars ** 2 * matrix.cov[m][m]) / variance, 1);
+  }
+  const gross = x.reduce((t, v) => t + Math.abs(v), 0),
+    net = x.reduce((t, v) => t + v, 0);
+  return {
+    variance,
+    annualVol: Math.sqrt(variance),
+    dailyVol: Math.sqrt(variance / TRADING_DAYS),
+    gross,
+    net,
+    volOfGross: gross > 0 ? Math.sqrt(variance) / gross : null,
+    marketShare,
+    contributions: matrix.symbols
+      .map((symbol, i) => ({ symbol, dollars: x[i], share: variance > 0 ? (x[i] * sigmaX[i]) / variance : 0 }))
+      .filter((c) => c.dollars !== 0),
+    missing,
+  };
+}
+
+// The same portfolio before and after adding a trade's exposures.
+export function tradeImpact(holdings = {}, trade = {}, matrix) {
+  const before = portfolioRisk(holdings, matrix);
+  if (!before) return null;
+  const combined = { ...holdings };
+  for (const [s, d] of Object.entries(trade)) combined[s] = (combined[s] ?? 0) + d;
+  const after = portfolioRisk(combined, matrix);
+  return {
+    before,
+    after,
+    change: after.annualVol - before.annualVol,
+    dailyChange: after.dailyVol - before.dailyVol,
+    missing: [...new Set(Object.keys(trade).filter((s) => !matrix.symbols.includes(s)))],
+  };
+}
+
+// Delta-equivalent dollar exposure of a Builder scan row: shares plus each option leg's Black-Scholes delta × 100,
+// at spot. A Polymarket leg has no share equivalent here and is reported, not counted.
+export function rowExposure(row, asOf = row?.asOf ?? new Date().toISOString()) {
+  const binaryLegs = row?.binary ? 1 : 0;
+  if (!row?.symbol || !(row.spot > 0)) return { exposures: {}, binaryLegs, deltaShares: null };
+  const today = String(asOf).slice(0, 10);
+  let deltaShares = Number(row.shares) || 0;
+  for (const l of row.legs ?? []) {
+    const expiry = String(l.expiry ?? row.expiry ?? "").slice(0, 10);
+    if (!expiry || expiry < today || !(l.strike > 0)) continue;
+    const d = optionDelta({
+      type: l.type === "put" ? "put" : "call",
+      spot: row.spot,
+      strike: l.strike,
+      timeYears: Math.max((Date.parse(expiry) - Date.parse(today)) / 86400000 / 365, 1 / 365),
+      volatility: l.iv > 0 ? l.iv : row.iv > 0 ? row.iv : row.hv > 0 ? row.hv : 0.3,
+    });
+    if (Number.isFinite(d)) deltaShares += d * (Number(l.quantity) || 0) * 100;
+  }
+  return { exposures: { [row.symbol]: deltaShares * row.spot }, binaryLegs, deltaShares };
 }

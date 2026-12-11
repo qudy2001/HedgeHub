@@ -149,3 +149,73 @@ test("option distribution reports concentration over individual strikes, calls a
   assert.equal(model.concentration.top[0].key, 100);
   assert.ok(Math.abs(model.concentration.top[0].share - 0.6) < 1e-12);
 });
+
+import { covarianceMatrix, portfolioRisk, tradeImpact, rowExposure } from "../shared/quantStats.js";
+
+function correlatedBars(seed, n = 300) {
+  const next = rng(seed),
+    m = Array.from({ length: n }, () => next() * 0.02),
+    a = m.map((r) => 1.2 * r + next() * 0.01),
+    b = m.map((r) => -0.5 * r + next() * 0.02);
+  return { SPY: bars(m, 500), AAA: bars(a, 100), BBB: bars(b, 50), m, a, b };
+}
+
+test("covariance matrix matches a direct calculation and is symmetric", () => {
+  const d = correlatedBars(11);
+  const mx = covarianceMatrix({ SPY: d.SPY, AAA: d.AAA, BBB: d.BBB });
+  assert.equal(mx.available, true);
+  assert.equal(mx.observations, 252);
+  const x = d.m.slice(-252),
+    y = d.a.slice(-252),
+    mean = (v) => v.reduce((t, w) => t + w, 0) / v.length,
+    cov = x.reduce((t, v, i) => t + (v - mean(x)) * (y[i] - mean(y)), 0) / 251 * 252;
+  const i = mx.symbols.indexOf("SPY"),
+    j = mx.symbols.indexOf("AAA");
+  assert.ok(Math.abs(mx.cov[i][j] - cov) < 1e-12);
+  assert.equal(mx.cov[i][j], mx.cov[j][i]);
+  assert.ok(Math.abs(mx.corr[i][i] - 1) < 1e-12);
+  assert.ok(mx.corr[i][j] > 0.8);
+  assert.ok(mx.corr[i][mx.symbols.indexOf("BBB")] < 0);
+});
+
+test("a symbol with too little history is left out instead of shrinking everyone's window", () => {
+  const d = correlatedBars(5);
+  const mx = covarianceMatrix({ SPY: d.SPY, AAA: d.AAA, NEW: d.BBB.slice(-30) });
+  assert.deepEqual(mx.symbols.sort(), ["AAA", "SPY"]);
+  assert.equal(mx.excluded[0].symbol, "NEW");
+  assert.equal(mx.observations, 252);
+});
+
+test("portfolio variance is xᵀΣx, contributions add to 1 and a short hedge lowers risk", () => {
+  const d = correlatedBars(9);
+  const mx = covarianceMatrix({ SPY: d.SPY, AAA: d.AAA, BBB: d.BBB });
+  const k = (s) => mx.symbols.indexOf(s);
+  const x = { AAA: 10000, BBB: 5000 };
+  const r = portfolioRisk(x, mx);
+  const direct =
+    10000 ** 2 * mx.cov[k("AAA")][k("AAA")] +
+    5000 ** 2 * mx.cov[k("BBB")][k("BBB")] +
+    2 * 10000 * 5000 * mx.cov[k("AAA")][k("BBB")];
+  assert.ok(Math.abs(r.variance - direct) < 1e-6);
+  assert.ok(Math.abs(r.dailyVol - Math.sqrt(direct / 252)) < 1e-9);
+  assert.ok(Math.abs(r.contributions.reduce((t, c) => t + c.share, 0) - 1) < 1e-12);
+  assert.ok(r.marketShare > 0 && r.marketShare <= 1);
+  const hedge = tradeImpact(x, { SPY: -10000 }, mx);
+  assert.ok(hedge.change < 0);
+  assert.deepEqual(tradeImpact(x, { ZZZ: 100 }, mx).missing, ["ZZZ"]);
+});
+
+test("a Builder row's exposure is shares plus option deltas, times spot; Polymarket legs are counted, not converted", () => {
+  const stock = rowExposure({ symbol: "AAPL", spot: 200, shares: 100, legs: [] });
+  assert.deepEqual(stock.exposures, { AAPL: 20000 });
+  // A protective put lowers the exposure; a deep in-the-money put takes off nearly all of it.
+  const hedged = rowExposure({
+    symbol: "AAPL", spot: 200, shares: 100, asOf: "2026-12-11", expiry: "2027-01-15",
+    legs: [{ type: "put", strike: 300, quantity: 1, iv: 0.3 }],
+  });
+  assert.ok(hedged.deltaShares < 5 && hedged.deltaShares > -1);
+  // An expired leg adds nothing.
+  const expired = rowExposure({ symbol: "AAPL", spot: 200, shares: 0, asOf: "2026-12-11", legs: [{ type: "put", strike: 210, quantity: 1, expiry: "2026-12-01", iv: 0.3 }] });
+  assert.equal(expired.deltaShares, 0);
+  assert.equal(rowExposure({ symbol: "SPY", spot: 600, shares: 0, legs: [], binary: { quantity: 5 } }).binaryLegs, 1);
+});

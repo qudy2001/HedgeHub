@@ -81,3 +81,39 @@ test("GET /api/builder/benchmark returns the bars, or 503 when they cannot be lo
     server.close();
   }
 });
+
+test("GET /api/builder/portfolio-risk counts the user's open paper orders and adds requested symbols", async () => {
+  const day = (i) => new Date(Date.UTC(2025, 0, 1) + i * 86400000).toISOString().slice(0, 10);
+  const series = (k) => Array.from({ length: 300 }, (_, i) => ({ date: day(i), close: 100 * Math.exp(0.01 * Math.sin(i * k) + i * 0.0001) }));
+  const seen = [];
+  const app = express();
+  app.use((req, res, next) => {
+    req.user = { id: "owner-1" };
+    next();
+  });
+  registerBuilderRoutes(app, {
+    store: createBuilderStore(":memory:"),
+    loadDailyBars: async (s) => ({ symbol: s, bars: series({ SPY: 0.3, AAPL: 0.7, NVDA: 1.1 }[s] ?? 0.5) }),
+    loadPaperOrders: (owner) => {
+      seen.push(owner);
+      return [
+        { id: 1, position: { status: "open", marketContext: { proxySymbol: "AAPL" }, legs: [{ kind: "stock", action: "LONG", quantity: 50, status: "open" }] } },
+        { id: 2, position: { status: "closed", marketContext: { proxySymbol: "TSLA" }, legs: [{ kind: "stock", action: "LONG", quantity: 5 }] } },
+      ];
+    },
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/builder/portfolio-risk?with=NVDA`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.deepEqual(seen, ["owner-1"]);
+    assert.deepEqual(body.holdings.map((h) => [h.orderId, h.symbol, h.deltaShares]), [[1, "AAPL", 50]]);
+    assert.deepEqual([...body.matrix.symbols].sort(), ["AAPL", "NVDA", "SPY"]);
+    assert.ok(body.risk.dailyVol > 0);
+    assert.equal(body.risk.contributions[0].symbol, "AAPL");
+  } finally {
+    server.close();
+  }
+});

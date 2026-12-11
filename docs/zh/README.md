@@ -47,7 +47,7 @@
 | 3 | [运行环境与存储](topology/03-runtime-storage/README.md) | Docker Compose 服务、后台任务、PostgreSQL + TimescaleDB、SQLite 文件 | 已完成 |
 | 4 | [计算逻辑](topology/04-logic/README.md) | Builder 评分、备兑收益评分、扫描器智能层、IV 排名、对冲策略清单、分布图、定价 | 已完成。两种对冲策略尚在计划中：[后续安排](topology/04-logic/ROADMAP.md) |
 | 5 | [输出](topology/05-outputs/README.md) | Main、Flex、Legacy 三套界面，模拟交易，管理后台，MCP 与 API，希腊字母对应表 | 已完成 |
-| 6 | [量化引擎](topology/06-quant-engine/README.md) | 波动率与夏普比率、beta、协方差、偏度与峰度、熵、概率校准、文本相似度、回测实践 | 波动率与夏普比率、市场 beta 与特异收益已完成，熵与基尼系数、文本相似度部分完成，其余尚在计划中：[后续安排](topology/06-quant-engine/ROADMAP.md) |
+| 6 | [量化引擎](topology/06-quant-engine/README.md) | 波动率与夏普比率、beta、协方差、偏度与峰度、熵、概率校准、文本相似度、回测实践 | 波动率与夏普比率、市场 beta 与特异收益、协方差与组合方差已完成，熵与基尼系数、文本相似度部分完成，其余尚在计划中：[后续安排](topology/06-quant-engine/ROADMAP.md) |
 | 7 | [新闻话题跟踪](topology/07-topic-radar/README.md) | 通过 MCP 服务提交的深度分析快照，以及展示它们的页面：主题热度流图、情绪与动量象限、关联网络图、生命周期时间线 | 已完成。仍在考虑的补充功能见[后续安排](topology/07-topic-radar/ROADMAP.md) |
 | 8 | [Seeking Alpha](topology/08-seeking-alpha/README.md) | 由 Cloudflare 邮件 Worker 推送进来的提醒邮件、每天两次的 AI 简报，以及页面：简报、图表、收件箱和导入的评级 | 已完成。评级变动邮件和新闻简报类邮件暂未读取，见[后续安排](topology/08-seeking-alpha/ROADMAP.md) |
 
@@ -107,7 +107,7 @@ Docker Compose 服务和后台任务，以及它们读写的数据库和文件�
 
 ### 量化引擎
 
-八项风险指标。波动率与夏普比率、市场 beta 与特异收益已完成，熵与基尼系数、文本相似度部分完成；其余尚在计划中，示例面板里是示意数字。 [详细讲解 →](topology/06-quant-engine/README.md)
+八项风险指标。波动率与夏普比率、市场 beta 与特异收益、协方差与组合方差已完成，熵与基尼系数、文本相似度部分完成；其余尚在计划中，示例面板里是示意数字。 [详细讲解 →](topology/06-quant-engine/README.md)
 
 <img src="../images/zh/topology/section-quant-engine.png" alt="量化引擎" width="100%">
 

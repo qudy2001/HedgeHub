@@ -4,7 +4,7 @@
 
 The band along the bottom of the topology. Eight measures, each answering one question about risk.
 
-> **Read this first.** The topology shows this band as the finished design. Today **Volatility and Sharpe ratio** and **Market beta and specific return** are in the code, and Entropy and Gini and Text similarity are partly built. The other cards are planned, and the numbers in their example panels are sample numbers, not output from the product. The work for each is described in the [roadmap](ROADMAP.md).
+> **Read this first.** The topology shows this band as the finished design. Today **Volatility and Sharpe ratio**, **Market beta and specific return** and **Covariance matrix and portfolio variance** are in the code, and Entropy and Gini and Text similarity are partly built. The other cards are planned, and the numbers in their example panels are sample numbers, not output from the product. The work for each is described in the [roadmap](ROADMAP.md).
 
 <img src="../../images/en/topology/section-quant-engine.png" alt="Topology band: the eight quant engine cards" width="100%">
 
@@ -12,7 +12,7 @@ The band along the bottom of the topology. Eight measures, each answering one qu
 |---|---|---|---|
 | 1 | [Volatility and Sharpe ratio](#volatility-and-sharpe-ratio) | How much does the price swing, and what did a backtest earn for its risk? | **Built** |
 | 2 | [Market beta and specific return](#market-beta-and-specific-return) | Is this stock's risk the market's, or its own? | **Built** |
-| 3 | [Covariance matrix and portfolio variance](#covariance-matrix-and-portfolio-variance) | How much risk does a new trade add to the portfolio? | Planned |
+| 3 | [Covariance matrix and portfolio variance](#covariance-matrix-and-portfolio-variance) | How much risk does a new trade add to the portfolio? | **Built** |
 | 4 | [Skew and kurtosis](#skew-and-kurtosis) | Are large drops more likely than the model assumes? | Planned |
 | 5 | [Entropy and Gini](#entropy-and-gini) | Is open interest or portfolio weight crowded in a few places? | Partly built |
 | 6 | [Sigmoid and cross-entropy](#sigmoid-and-cross-entropy) | What probability does a score really correspond to? | Planned |
@@ -111,11 +111,65 @@ Code: `marketBetaSplit` in `shared/quantStats.js`; SPY prices from `GET /api/bui
 
 ## Covariance matrix and portfolio variance
 
-**Status: planned.** [Roadmap item 3](ROADMAP.md#3-covariance-matrix-and-portfolio-variance).
+**Status: built** for open paper trading orders. [Roadmap item 3](ROADMAP.md#3-covariance-matrix-and-portfolio-variance).
 
 <img src="../../images/en/topology/quant-covariance.png" alt="Topology card: covariance matrix and portfolio variance, with sample numbers" width="870">
 
-Measures co-movement between positions from price history instead of inferring it from sector labels, and reports portfolio volatility before and after a new trade.
+Measures how the positions move together from a year of daily prices, rather than from sector labels, and shows how much a new trade would change the portfolio's risk before you place it.
+
+### What counts as the portfolio
+
+The portfolio is your **open paper trading orders**. Each order is turned into a number of shares of its stock:
+
+- **Stock legs** count as they are: long 100 shares is +100, short 100 is −100.
+- **Option legs** count as their **delta-equivalent shares**: Black-Scholes delta × contracts × 100. A long put is negative, a short call is negative, a long call is positive. A collar of 100 shares, a long put and a short call usually comes to about +40 shares.
+- **Polymarket legs** cannot be turned into shares. They are left out and flagged.
+- **Option legs past their expiry** add nothing and are flagged, because the order should be closed.
+
+Exposure in dollars is shares × the latest close. Several orders on the same stock add up.
+
+### In the product
+
+**Main → Workspace → Portfolio risk panel.** It shows the open orders, their combined risk and the impact of the scan result you have selected:
+
+<img src="../../images/product/main-portfolio-risk.png" alt="Portfolio risk panel in the demo: daily 1 sigma $542, annual $8,597, two sample holdings of SPY and MSFT, and adding the AAPL collar raises daily 1 sigma to $616" width="100%">
+
+**Main → Scan results → Portfolio risk / day column.** The same impact for every scan result, so trades can be sorted by how much risk they add or take away:
+
+<img src="../../images/product/main-portfolio-risk-column.png" alt="Scan results with the Portfolio risk / day column: +$74 for the AAPL collar, +$133 for the protective put, +$25 for the put credit spread" width="60%">
+
+**Main → Paper trading.** A page for what you hold: open orders with cost, value and P&L, delta shares and risk share, a Close button, the portfolio risk, and recently closed orders. Orders are placed from the Workspace with **+ Paper trade** on the Profit & loss panel (or **Add to paper trading** in the Portfolio risk panel), after a confirmation that lists the legs. Hedging plans, broker executions and leg-by-leg edits stay on the Legacy paper trading page, which also shows the portfolio risk above its open orders.
+
+<img src="../../images/product/main-paper-trading.png" alt="Main paper trading page in the demo: two sample holdings, their cost and P&L, and the portfolio risk" width="100%">
+
+### How to read it
+
+The example is the demo above: 100 SPY shares and 30 MSFT shares, and the AAPL collar selected.
+
+| Figure | Example | Meaning |
+|---|---|---|
+| **Daily 1σ** | $542 | One standard deviation of the portfolio's dollar move in a day. About two days in three move less than this |
+| **Annual 1σ** | $8,597 | The same over a year (daily × √252) |
+| **Net / Gross exposure** | $72,157 | Long minus short, and long plus short, in delta dollars |
+| **Market part** | 100% | Share of the variance explained by SPY. Near 100% means an index hedge would cover most of the risk |
+| **Shares (Δ)** | +100 | Stock plus option legs converted to shares |
+| **Risk share** | 82% | Each symbol's share of the portfolio variance. Shares add up to 100%; a negative share means the position offsets the rest |
+| **If you add** | +43 shares · $9,549 | The selected trade's own delta exposure |
+| **Daily 1σ now → after** | $542 → $616, +$74 a day | The portfolio's daily risk with the trade added. Green and negative means the trade offsets what you hold |
+| **Correlation** | SPY / AAPL 0.72 | How closely two stocks' daily returns move together, from −1 to 1. Blue moves together, orange moves apart |
+
+- **Adding a hedge should lower the daily 1σ.** A long put on a stock you hold, or a short position in something highly correlated, shows in green. If a "hedge" shows in red, it adds risk.
+- **Two stocks with correlation near 1 are nearly the same bet.** Holding both does not diversify.
+- **Risk share larger than exposure share** means that position is the volatile one.
+- **The column is the quickest screen.** Sort Scan results by Portfolio risk / day to see which trades reduce the portfolio's risk.
+
+### Limits
+
+- **Delta is a straight-line view.** It is right for small moves; on large moves option exposure changes (gamma), so 1σ understates or overstates the risk of option-heavy portfolios.
+- **The window is the last 252 shared trading days.** A stock with less history is left out and named under the panel.
+- **Polymarket legs are not counted**, and Main can only place orders on the symbols it has scanned.
+
+Code: `covarianceMatrix`, `portfolioRisk`, `tradeImpact` and `rowExposure` in `shared/quantStats.js`; holdings in `server/builder/portfolioRisk.js` from `GET /api/builder/portfolio-risk?with=…`; Builder row to paper order in `shared/paperFromRow.js`; panel in `src/components/PortfolioRiskView.jsx`; page in `src/builder/PaperPage.jsx`.
 
 ## Skew and kurtosis
 

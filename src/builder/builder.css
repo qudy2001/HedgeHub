@@ -3755,3 +3755,64 @@ body.studio-body:before {
   font-size: 12px;
   line-height: 1.5;
 }
+/* Portfolio risk (quant engine item 3) */
+.panel-portfolio-risk {
+  grid-column: 1/-1;
+}
+.port-risk-cell {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.port-risk-cell.lower {
+  color: #1f9d55;
+}
+.port-risk-cell.higher {
+  color: #d64545;
+}
+/* Main's Paper trading page */
+.paper-page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.paper-page-head h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+.paper-page-actions {
+  display: flex;
+  gap: 8px;
+}
+.paper-page-actions a.button {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+.paper-page-metrics {
+  margin-bottom: 12px;
+}
+.paper-page-section {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+}
+.paper-page-section h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.paper-legs {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.paper-legs .expired {
+  text-decoration: line-through;
+  color: var(--s-muted);
+}
+.paper-orders-table td {
+  vertical-align: top;
+}
+.paper-trade:not(:disabled) {
+  color: var(--s-accent, #2f80ed);
+  font-weight: 600;
+}
