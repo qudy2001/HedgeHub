@@ -1,6 +1,6 @@
 # 7 · 话题雷达
 
-[English](../../../topology/07-topic-radar/README.md) · **中文** · [返回首页](../../README.md) · 上一部分：[量化引擎](../06-quant-engine/README.md)
+[English](../../../topology/07-topic-radar/README.md) · **中文** · [返回首页](../../README.md) · 上一部分：[量化引擎](../06-quant-engine/README.md) · 下一部分：[Seeking Alpha](../08-seeking-alpha/README.md)
 
 针对社交媒体和新闻话题的深度分析线。由 AI 平台逐个研究话题，每次运行通过 MCP 服务为每个话题提交一份结构化快照；HedgeHub 把累积下来的快照画成四个视图：热度随时间的变化、情绪与动量的位置、话题与标的之间的关联，以及每个话题的版本历史。
 
@@ -193,7 +193,7 @@ $$\mathrm{blend} = \mathrm{model} + w \cdot (\mathrm{AI} - \mathrm{model}) \qqua
 ## 配置
 
 1. 启动 MCP 服务（可选的 Compose profile）并把它接入 AI 平台，见[部署说明](../../deployment.md#可选组件)和 `mcp-server/README.md`。
-2. `MCP_ACCESS_TOKEN` 可以用逗号分隔填入多个密钥，这样每个 AI 平台可以各用一个。升级之后，请在 AI 平台上刷新连接器，确认它列出全部六个工具。
+2. `MCP_ACCESS_TOKEN` 可以用逗号分隔填入多个密钥，这样每个 AI 平台可以各用一个。升级之后，请在 AI 平台上刷新连接器，确认它列出全部八个工具。
 3. 在**后台 → Analysis tasks** 打开 **Topic radar** 分组，选择侧重、平台和语言，把提示词复制到 AI 平台。先手动运行一次并阅读结果，再设为定时任务。
 4. 打开 **Main → Analysis → Topic radar**。流图和网络图在第一次运行后即有内容；同一话题累计三次运行后，才会出现模型区间。
 

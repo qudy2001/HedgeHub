@@ -1,6 +1,6 @@
 # 7 · Topic radar
 
-**English** · [中文](../../zh/topology/07-topic-radar/README.md) · [Back to README](../../../README.md) · Previous: [Quant engine](../06-quant-engine/README.md)
+**English** · [中文](../../zh/topology/07-topic-radar/README.md) · [Back to README](../../../README.md) · Previous: [Quant engine](../06-quant-engine/README.md) · Next: [Seeking Alpha](../08-seeking-alpha/README.md)
 
 A deep-analysis lane for social-media and news topics. An AI platform researches each topic, files one structured snapshot per topic per run through the MCP server, and HedgeHub draws the accumulated snapshots as four views: attention over time, sentiment against momentum, links between topics and tickers, and each topic's version history.
 
@@ -193,7 +193,7 @@ One lane per topic, oldest first, up to ten lanes. A lane is cut into the versio
 ## Setup
 
 1. Start the MCP server (an optional Compose profile) and connect it to the AI platform: see the [deployment guide](../../deployment.md#optional-integrations) and `mcp-server/README.md`.
-2. `MCP_ACCESS_TOKEN` may hold several tokens separated by commas, so each AI platform can have its own. After an upgrade, refresh the connector on the AI platform so it lists all six tools.
+2. `MCP_ACCESS_TOKEN` may hold several tokens separated by commas, so each AI platform can have its own. After an upgrade, refresh the connector on the AI platform so it lists all eight tools.
 3. In **Admin → Analysis tasks**, open the **Topic radar** group, choose the focus, platform and language, and copy the prompt into the AI platform. Run it once by hand, read the report, then schedule it.
 4. Open **Main → Analysis → Topic radar**. The stream and the network fill in after the first run; the model range appears once a topic has three runs.
 

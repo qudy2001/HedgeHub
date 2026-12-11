@@ -52,7 +52,7 @@ Splitting `web` from `scanner` keeps page loads fast: the web process never runs
 |---|---|
 | Market history | `underlyings`, `underlying_prices`, `option_contracts`, `option_chain_snapshots`, `option_minute_aggregates`, `option_trade_ticks`, `iv`, `iv_rank_daily`, `tiger_iv_history` |
 | Scanners | `scanner_presets`, `scanner_runs`, `scanner_candidates`, `candidate_rank_history`, `scanner_promotions`, `market_regime_daily` |
-| AI | `market_topics`, `market_topic_history`, `market_topic_snapshots` ([Topic radar](../07-topic-radar/README.md)), `analysis_task_definitions`, `analysis_tasks` |
+| AI | `market_topics`, `market_topic_history`, `market_topic_snapshots` ([Topic radar](../07-topic-radar/README.md)), `analysis_task_definitions`, `analysis_tasks`, and for [Seeking Alpha](../08-seeking-alpha/README.md): `inbound_emails`, `seeking_alpha_briefs`, `seeking_alpha_rating_imports`, `seeking_alpha_ratings` |
 | Users, trading, caches | `users`, `user_api_keys`, `monitored_stocks`, `paper_orders`, `strategy_watchlist`, `calendar_cache`, `macro_dashboard_snapshots` |
 
 ### SQLite files in `data/`

@@ -24,6 +24,7 @@
 - **Shows where the option market is positioned.** Open interest, volume, unusual-volume marks and order-size capital flow by strike and expiry.
 - **Runs an AI research desk.** Four AI platforms each own a research lane and write market topics back through an MCP server. A 12-role TradingAgents workflow produces a rating, a price target and the evidence behind it.
 - **Follows topics over time.** The Topic radar keeps a structured AI analysis snapshot of each social-media and news topic per run, and draws attention, sentiment, links between topics and tickers, and each topic's version history.
+- **Reads your subscription research.** Alert emails from a Seeking Alpha subscription are pushed in as they arrive. Twice a day an AI files a brief of them, and the page adds charts, a searchable inbox and the three Seeking Alpha ratings per stock.
 - **Compares option prices with event odds.** Polymarket markets are matched to a stock's price thresholds for threshold hedges and probability-mismatch checks.
 - **Keeps a person in the loop.** Nothing an AI writes counts as evidence until someone reviews it.
 
@@ -48,6 +49,7 @@ Each part of the map is shown on its own below, re-arranged to fit the page, and
 | 5 | [Outputs](docs/topology/05-outputs/README.md) | Main, Flex and Legacy interfaces, paper trading, admin, MCP and API, Greeks reference | Built |
 | 6 | [Quant engine](docs/topology/06-quant-engine/README.md) | Volatility and Sharpe, beta, covariance, skew and kurtosis, entropy, calibration, text similarity, backtest practice | Volatility and Sharpe are built. The other seven are planned: [roadmap](docs/topology/06-quant-engine/ROADMAP.md) |
 | 7 | [Topic radar](docs/topology/07-topic-radar/README.md) | Deep-analysis snapshots filed through the MCP server, and the page that draws them: attention stream, sentiment quadrant, relation network, lifecycle timeline | Built. Additions under consideration: [roadmap](docs/topology/07-topic-radar/ROADMAP.md) |
+| 8 | [Seeking Alpha](docs/topology/08-seeking-alpha/README.md) | Alert emails pushed in by a Cloudflare Email Worker, the twice-daily AI brief, and the page: brief, charts, inbox and imported ratings | Built. Rating-change emails and newsletters are not read yet: [roadmap](docs/topology/08-seeking-alpha/ROADMAP.md) |
 
 ### Data sources
 
@@ -66,6 +68,12 @@ Four AI platforms each own a research lane and write market topics back through 
 A separate deep-analysis lane. An AI files one structured snapshot per topic per run, and the page draws the series four ways. [Read more →](docs/topology/07-topic-radar/README.md)
 
 <img src="docs/images/en/topology/section-topic-radar.png" alt="Topic radar" width="100%">
+
+### Seeking Alpha
+
+A lane for subscription research. Alert emails are pushed in as they arrive, an AI files a brief twice a day, and ratings are imported from the portfolio export. The Seeking Alpha site is never fetched. [Read more →](docs/topology/08-seeking-alpha/README.md)
+
+<img src="docs/images/en/topology/section-seeking-alpha.png" alt="Seeking Alpha" width="100%">
 
 ### AI research · TradingAgents
 
@@ -156,6 +164,12 @@ How much attention each social-media and news topic holds, which way sentiment l
 
 <img src="docs/images/product/main-topic-radar.png" alt="Topic radar page with the attention stream, in demo mode with sample data" width="100%">
 
+### Seeking Alpha
+
+A read of your Seeking Alpha alert emails, written by an AI before the open and after the close: the mood of the emails, the themes they share, what they say about your stocks and the headlines that are easy to miss. Three more tabs hold charts counted from the AI's tags, every email, and the Quant, SA Analysts and Wall Street ratings. The brief is a summary of email text and does not feed position scoring. The screenshot shows the built-in sample data. [What each tab shows →](docs/topology/08-seeking-alpha/README.md#the-page)
+
+<img src="docs/images/product/main-seeking-alpha.png" alt="Seeking Alpha page on the Brief tab, in demo mode with sample data" width="100%">
+
 ### Flex interface
 
 The same data in a denser layout, with a stock rail and a scanner view that explains why a candidate ranks where it does.
@@ -183,10 +197,11 @@ Everything below is optional. Each item switches on one part of the system, and 
 | Tiger Brokers account with OpenAPI and the US options Level 1 quote permission | Live option chains, IV history, price bars and capital flow | The account and the API are free. The quote permission is sold in Tiger's Market Data Store, which shows the current price |
 | ChatGPT Plus | Daily desk: overall market view | About US$20 a month |
 | SuperGrok | Daily desk: social sentiment, and the Topic radar | About US$30 a month |
+| Seeking Alpha subscription | The Seeking Alpha page: brief, charts, inbox and ratings | See seekingalpha.com for the current price |
 | Claude Pro | Daily desk: deep research | About US$20 a month, or US$17 a month billed yearly |
 | Google AI Pro (Gemini) | Daily desk: news and calendar | About US$19.99 a month |
 | An API key for a large language model | TradingAgents stock research | Pay per use, depending on the model. Free with a local model through Ollama |
-| Cloudflare account and a domain name | The tunnel that lets the AI platforms reach the MCP server | The tunnel is free. A domain is roughly US$10 a year |
+| Cloudflare account and a domain name | The tunnel that lets the AI platforms reach the MCP server, and the Email Worker that receives Seeking Alpha alerts | The tunnel is free. A domain is roughly US$10 a year |
 | X API | Social feed, off by default | Pay per use, about US$0.005 per post read |
 | Interactive Brokers account | Paper trading sync with IBKR and TWS | A paper account is free |
 
@@ -259,6 +274,7 @@ The topology shows a few things that are designed but not finished. Each has a r
 - [Logic roadmap](docs/topology/04-logic/ROADMAP.md): the Macro Breakout and Calendar Spread hedge choices, and pricing limits.
 - [Quant engine roadmap](docs/topology/06-quant-engine/ROADMAP.md): seven of the eight quant measures.
 - [Topic radar roadmap](docs/topology/07-topic-radar/ROADMAP.md): semantic links with merge suggestions, lead and lag arrows, a price line on the timeline, and calibrating the projection weights.
+- [Seeking Alpha roadmap](docs/topology/08-seeking-alpha/ROADMAP.md): rating-change alert emails, newsletters and digests, and checking the import against a real portfolio export.
 
 ## Disclaimer
 
