@@ -42,7 +42,7 @@ Each part of the map is shown on its own below, re-arranged to fit the page, and
 
 | # | Section | What it covers | Status |
 |---|---|---|---|
-| 1 | [Data sources](docs/topology/01-data-sources/README.md) | Tiger, Yahoo, Stooq, CoinGecko, Polymarket, TradingView, global M2, social feeds, manual input | Built. Rest of World M2 is an estimate and Other Asia is partial: [roadmap](docs/topology/01-data-sources/ROADMAP.md) |
+| 1 | [Data sources](docs/topology/01-data-sources/README.md) | Tiger, Yahoo, Stooq, CoinGecko, Polymarket, TradingView, global M2, social feeds, manual input | Built. Rest of World M2 is an estimate: [roadmap](docs/topology/01-data-sources/ROADMAP.md) |
 | 2 | [AI research](docs/topology/02-ai-research/README.md) | Daily desk on four AI platforms, MCP server, TradingAgents 12-role workflow | Built |
 | 3 | [Runtime and storage](docs/topology/03-runtime-storage/README.md) | Docker Compose services, background jobs, PostgreSQL + TimescaleDB, SQLite files | Built |
 | 4 | [Logic](docs/topology/04-logic/README.md) | Builder score, covered-income score, scanner intelligence, IV rank, hedge choices, distributions, pricing | Built. Two hedge choices are planned: [roadmap](docs/topology/04-logic/ROADMAP.md) |
@@ -270,7 +270,7 @@ Admin pages are at `/admin/*`.
 
 The topology shows a few things that are designed but not finished. Each has a roadmap page:
 
-- [Data sources roadmap](docs/topology/01-data-sources/ROADMAP.md): Korea, Singapore and Indonesia in the Other Asia M2 figure, and a measured Rest of World.
+- [Data sources roadmap](docs/topology/01-data-sources/ROADMAP.md): a measured Rest of World M2 and a more current Indonesia figure.
 - [Logic roadmap](docs/topology/04-logic/ROADMAP.md): the Macro Breakout and Calendar Spread hedge choices, and pricing limits.
 - [Quant engine roadmap](docs/topology/06-quant-engine/ROADMAP.md): seven of the eight quant measures.
 - [Topic radar roadmap](docs/topology/07-topic-radar/ROADMAP.md): semantic links with merge suggestions, lead and lag arrows, a price line on the timeline, and calibrating the projection weights.

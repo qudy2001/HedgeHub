@@ -29,6 +29,7 @@ services:
     ports:
       - "${HEDGEHUB_PORT:-8787}:8787"
     environment:
+      BOK_ECOS_API_KEY: ${BOK_ECOS_API_KEY:-}
       NODE_ENV: production
       PORT: 8787
       HEDGEHUB_ROLE: web

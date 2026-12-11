@@ -1,6 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildLiveSparklines, parseBoeCsv, parseCbcM2, parseImfCsv, sumCommonMonths } from "../server/macroM2.js";
+import {
+  buildLiveSparklines,
+  carryForward,
+  parseBoeCsv,
+  parseCbcM2,
+  parseEcbCsv,
+  parseEcosRows,
+  parseImfCsv,
+  parseSingStatSeries,
+  sumCommonMonths
+} from "../server/macroM2.js";
 import { buildMacroDashboardPayload, setLiveM2 } from "../server/macroDashboard.js";
 
 // 73 months of steady 1% monthly growth ending at 100T.
@@ -132,6 +142,65 @@ test("a regional total only covers months every member has reported", () => {
   assert.deepEqual(total, [
     { ym: "2026-08", usd: 21 },
     { ym: "2026-09", usd: 12 }
+  ]);
+});
+
+test("Bank of Korea rows become months, and an error reply is reported", () => {
+  const rows = parseEcosRows({
+    StatisticSearch: { list_total_count: 2, row: [{ TIME: "202608", DATA_VALUE: "4400000.5" }, { TIME: "202609", DATA_VALUE: "4430000.1" }] }
+  });
+
+  assert.deepEqual(rows, [
+    { ym: "2026-08", value: 4400000.5 },
+    { ym: "2026-09", value: 4430000.1 }
+  ]);
+  assert.throws(() => parseEcosRows({ RESULT: { CODE: "ERROR-301", MESSAGE: "You can search sample data maximum 10 rows." } }), /maximum 10 rows/);
+});
+
+test("the SingStat M2 row is read oldest first whatever order it arrives in", () => {
+  const rows = parseSingStatSeries({
+    Data: { row: [{ seriesNo: "1.1", rowText: "M2", columns: [{ key: "2026 Oct", value: "901171.6" }, { key: "2026 Sep", value: "895000.0" }, { key: "2026 Nov", value: "na" }] }] }
+  });
+
+  assert.deepEqual(rows, [
+    { ym: "2026-09", value: 895000 },
+    { ym: "2026-10", value: 901171.6 }
+  ]);
+  assert.throws(() => parseSingStatSeries({ Data: { row: [] } }), /no M2 row/);
+});
+
+test("the ECB rate file keeps the last print of each month", () => {
+  const fx = parseEcbCsv(
+    [
+      "KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE,OBS_STATUS,TITLE",
+      'EXR.D.IDR.EUR.SP00.A,D,IDR,EUR,SP00,A,2026-09-29,20100.5,A,"Indonesian rupiah/Euro, 2.15 pm"',
+      'EXR.D.IDR.EUR.SP00.A,D,IDR,EUR,SP00,A,2026-09-30,20150.25,A,"Indonesian rupiah/Euro, 2.15 pm"',
+      'EXR.D.IDR.EUR.SP00.A,D,IDR,EUR,SP00,A,2026-10-01,,H,"Indonesian rupiah/Euro, 2.15 pm"',
+      'EXR.D.IDR.EUR.SP00.A,D,IDR,EUR,SP00,A,2026-10-02,20170,A,"Indonesian rupiah/Euro, 2.15 pm"'
+    ].join("\n")
+  );
+
+  assert.deepEqual([...fx.byMonth.entries()], [["2026-09", 20150.25], ["2026-10", 20170]]);
+});
+
+test("a late member is held at its last level for a limited number of months", () => {
+  const late = [{ ym: "2026-11", usd: 5 }, { ym: "2026-12", usd: 6 }];
+  const held = carryForward(late, 2);
+
+  assert.deepEqual(held.map((point) => [point.ym, point.usd, Boolean(point.carried)]), [
+    ["2026-11", 5, false],
+    ["2026-12", 6, false],
+    ["2027-01", 6, true],
+    ["2027-02", 6, true]
+  ]);
+  assert.equal(late.length, 2);
+
+  // The total reaches the months the hold covers and no further.
+  const prompt = ["2026-12", "2027-01", "2027-02", "2027-03"].map((ym) => ({ ym, usd: 10 }));
+  assert.deepEqual(sumCommonMonths([prompt, held]).map((point) => [point.ym, point.usd]), [
+    ["2026-12", 16],
+    ["2027-01", 16],
+    ["2027-02", 16]
   ]);
 });
 

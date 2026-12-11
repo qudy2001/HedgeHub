@@ -8,11 +8,14 @@
 //          (the UK's own headline measure is M4; this series is the one comparable with the Euro tile)
 //   India  IMF depository corporations survey broad money (compiled from RBI returns), monthly, rupees.
 //          India's headline measure is M3; the IMF figure is the same idea on the IMF's standard definition.
-//   Other Asia  Hong Kong (HKMA M2), Taiwan (CBC M2, daily average), Thailand and Malaysia (IMF broad money),
-//          summed over the months all four have reported. Korea, Singapore and Indonesia are not included:
-//          no keyless official feed is current for them.
+//   Other Asia  Hong Kong (HKMA M2), Taiwan (CBC M2, daily average), Korea (Bank of Korea ECOS M2, average),
+//          Singapore (MAS M2 via SingStat), Thailand, Malaysia and Indonesia (IMF broad money),
+//          summed over the months all seven have reported. The IMF publishes Indonesia a few months late,
+//          so its latest level is held for up to INDONESIA_CARRY_MONTHS months and the tile says so.
+//          Korea uses BOK_ECOS_API_KEY when set; without it the public sample key is read ten rows at a time.
 // Rest of World has no measurable source and stays a labelled estimate.
-// FX is FRED daily H.10 (DEXUSEU, DEXJPUS, DEXCHUS, DEXUSUK, DEXINUS, DEXHKUS, DEXTAUS, DEXTHUS, DEXMAUS).
+// FX is FRED daily H.10 (DEXUSEU, DEXJPUS, DEXCHUS, DEXUSUK, DEXINUS, DEXHKUS, DEXTAUS, DEXTHUS, DEXMAUS,
+// DEXKOUS, DEXSIUS). FRED has no rupiah rate, so Indonesia uses the ECB rupiah reference rate crossed with DEXUSEU.
 
 const FETCH_TIMEOUT_MS = 30000;
 const HISTORY_START = "2020-09-01";
@@ -201,6 +204,120 @@ async function fetchCbcM2() {
   return parseCbcM2(await getJson("https://cpx.cbc.gov.tw/API/DataAPI/Get?FileName=EF15M01"));
 }
 
+// Bank of Korea ECOS rows: { TIME: "202609", DATA_VALUE: "4430000.1" }, billions of won.
+export function parseEcosRows(json) {
+  const rows = json?.StatisticSearch?.row;
+
+  if (!Array.isArray(rows)) {
+    throw new Error(`Bank of Korea ECOS: ${json?.RESULT?.MESSAGE ?? "no rows"}`);
+  }
+
+  return rows
+    .map((row) => ({ ym: `${String(row.TIME).slice(0, 4)}-${String(row.TIME).slice(4, 6)}`, value: Number(row.DATA_VALUE) }))
+    .filter((row) => /^\d{4}-\d{2}$/.test(row.ym) && Number.isFinite(row.value) && row.value > 0);
+}
+
+const ECOS_SAMPLE_PAGE = 10;
+
+// M2, monthly average, not seasonally adjusted (table 161Y006, item BBHA00).
+async function fetchBokM2() {
+  const key = process.env.BOK_ECOS_API_KEY || "sample";
+  const page = (from, to) =>
+    getJson(`https://ecos.bok.or.kr/api/StatisticSearch/${key}/json/en/${from}/${to}/161Y006/M/202009/209912/BBHA00`);
+
+  if (key !== "sample") {
+    return parseEcosRows(await page(1, 1000));
+  }
+
+  // The sample key answers ten rows a request, so the history is read page by page.
+  const first = await page(1, ECOS_SAMPLE_PAGE);
+  const total = Number(first?.StatisticSearch?.list_total_count) || 0;
+  const starts = [];
+
+  for (let from = ECOS_SAMPLE_PAGE + 1; from <= total; from += ECOS_SAMPLE_PAGE) {
+    starts.push(from);
+  }
+
+  const rest = await Promise.all(starts.map((from) => page(from, from + ECOS_SAMPLE_PAGE - 1)));
+  return [first, ...rest].flatMap(parseEcosRows).sort((a, b) => a.ym.localeCompare(b.ym));
+}
+
+// SingStat table M701111 (MAS money supply, end of period), M2 row, SGD millions.
+export function parseSingStatSeries(json) {
+  const columns = json?.Data?.row?.[0]?.columns;
+
+  if (!Array.isArray(columns)) {
+    throw new Error("SingStat money supply response had no M2 row");
+  }
+
+  return columns
+    .map((column) => {
+      const [year, month] = String(column.key).split(" ");
+      return { ym: `${year}-${MONTH_NUMBERS[month]}`, value: Number(column.value) };
+    })
+    .filter((row) => /^\d{4}-\d{2}$/.test(row.ym) && Number.isFinite(row.value) && row.value > 0)
+    .sort((a, b) => a.ym.localeCompare(b.ym));
+}
+
+async function fetchSingaporeM2() {
+  return parseSingStatSeries(await getJson("https://tablebuilder.singstat.gov.sg/api/table/tabledata/M701111?seriesNoORrowNo=1.1"));
+}
+
+// ECB reference rate CSV (rupiah per euro, daily); the last print of each month is kept.
+export function parseEcbCsv(text) {
+  const lines = text.trim().split(/\r?\n/);
+  const header = lines[0].split(",");
+  const [period, value] = [header.indexOf("TIME_PERIOD"), header.indexOf("OBS_VALUE")];
+  const byMonth = new Map();
+
+  for (const line of lines.slice(1)) {
+    const cells = line.split(",");
+    const rate = Number(cells[value]);
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(cells[period] ?? "") && cells[value] !== "" && Number.isFinite(rate) && rate > 0) {
+      byMonth.set(cells[period].slice(0, 7), rate);
+    }
+  }
+
+  return { byMonth };
+}
+
+async function fetchIdrPerUsd() {
+  const [idrPerEur, usdPerEur] = await Promise.all([
+    getText(`https://data-api.ecb.europa.eu/service/data/EXR/D.IDR.EUR.SP00.A?startPeriod=${HISTORY_START}&format=csvdata`).then(parseEcbCsv),
+    fetchDailyFx("DEXUSEU")
+  ]);
+  const byMonth = new Map();
+
+  for (const [ym, rate] of idrPerEur.byMonth) {
+    if (usdPerEur.byMonth.get(ym)) {
+      byMonth.set(ym, rate / usdPerEur.byMonth.get(ym));
+    }
+  }
+
+  return { byMonth };
+}
+
+function nextMonth(ym) {
+  const [year, month] = ym.split("-").map(Number);
+  return month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, "0")}`;
+}
+
+// Repeats a late series' last level for up to `months` further months, so one slow
+// publisher does not hold the whole total back. Carried points are marked.
+export function carryForward(series, months) {
+  const extended = [...series];
+
+  for (let step = 0; step < months && extended.length; step += 1) {
+    const last = extended.at(-1);
+    extended.push({ ...last, ym: nextMonth(last.ym), carried: true });
+  }
+
+  return extended;
+}
+
+const INDONESIA_CARRY_MONTHS = 3;
+
 // Adds member series month by month, keeping only months every member has reported,
 // so the total never mixes one economy's October with another's July.
 export function sumCommonMonths(memberSeries) {
@@ -288,26 +405,37 @@ const loaders = {
     );
   },
   "m2-other-asia": async () => {
-    const [hk, tw, imf, hkd, twd, thb, myr] = await Promise.all([
+    const [hk, tw, kr, sg, imf, hkd, twd, krw, sgd, thb, myr, idr] = await Promise.all([
       fetchHkmaM2(),
       fetchCbcM2(),
-      fetchImfBroadMoney(["THA", "MYS"]),
+      fetchBokM2(),
+      fetchSingaporeM2(),
+      fetchImfBroadMoney(["THA", "MYS", "IDN"]),
       fetchDailyFx("DEXHKUS"),
       fetchDailyFx("DEXTAUS"),
+      fetchDailyFx("DEXKOUS"),
+      fetchDailyFx("DEXSIUS"),
       fetchDailyFx("DEXTHUS"),
-      fetchDailyFx("DEXMAUS")
+      fetchDailyFx("DEXMAUS"),
+      fetchIdrPerUsd()
     ]);
+    const indonesia = buildUsdMonthly(imf.IDN, idr, perUsd(1));
     const monthly = sumCommonMonths([
       buildUsdMonthly(hk, hkd, perUsd(1e6)),
       buildUsdMonthly(tw, twd, perUsd(1e6)),
+      buildUsdMonthly(kr, krw, perUsd(1e9)),
+      buildUsdMonthly(sg, sgd, perUsd(1e6)),
       buildUsdMonthly(imf.THA, thb, perUsd(1)),
-      buildUsdMonthly(imf.MYS, myr, perUsd(1))
+      buildUsdMonthly(imf.MYS, myr, perUsd(1)),
+      carryForward(indonesia, INDONESIA_CARRY_MONTHS)
     ]);
+    const indonesiaAsOf = indonesia.at(-1)?.ym;
+    const held = monthly.length && indonesiaAsOf < monthly.at(-1).ym ? ` Indonesia is held at its ${indonesiaAsOf} level, the latest the IMF has published.` : "";
     return finish(
       "m2-other-asia",
-      "HKMA, CBC Taiwan and IMF (Thailand, Malaysia), FX FRED",
+      "HKMA, CBC Taiwan, Bank of Korea, MAS and IMF (Thailand, Malaysia, Indonesia), FX FRED and ECB",
       monthly,
-      "Hong Kong, Taiwan, Thailand and Malaysia combined, in USD. Korea, Singapore and Indonesia are not included."
+      `Hong Kong, Taiwan, Korea, Singapore, Thailand, Malaysia and Indonesia combined, in USD.${held}`
     );
   }
 };
