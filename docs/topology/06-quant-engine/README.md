@@ -4,7 +4,7 @@
 
 The band along the bottom of the topology. Eight measures, each answering one question about risk.
 
-> **Read this first.** The topology shows this band as the finished design. Today **Volatility and Sharpe ratio**, **Market beta and specific return** and **Covariance matrix and portfolio variance** are in the code, and Entropy and Gini and Text similarity are partly built. The other cards are planned, and the numbers in their example panels are sample numbers, not output from the product. The work for each is described in the [roadmap](ROADMAP.md).
+> **Read this first.** The topology shows this band as the finished design. Today **Volatility and Sharpe ratio**, **Market beta and specific return**, **Covariance matrix and portfolio variance** and **Skew and kurtosis** are in the code, and Entropy and Gini and Text similarity are partly built. The other cards are planned, and the numbers in their example panels are sample numbers, not output from the product. The work for each is described in the [roadmap](ROADMAP.md).
 
 <img src="../../images/en/topology/section-quant-engine.png" alt="Topology band: the eight quant engine cards" width="100%">
 
@@ -13,7 +13,7 @@ The band along the bottom of the topology. Eight measures, each answering one qu
 | 1 | [Volatility and Sharpe ratio](#volatility-and-sharpe-ratio) | How much does the price swing, and what did a backtest earn for its risk? | **Built** |
 | 2 | [Market beta and specific return](#market-beta-and-specific-return) | Is this stock's risk the market's, or its own? | **Built** |
 | 3 | [Covariance matrix and portfolio variance](#covariance-matrix-and-portfolio-variance) | How much risk does a new trade add to the portfolio? | **Built** |
-| 4 | [Skew and kurtosis](#skew-and-kurtosis) | Are large drops more likely than the model assumes? | Planned |
+| 4 | [Skew and kurtosis](#skew-and-kurtosis) | Are large drops more likely than the model assumes? | **Built** |
 | 5 | [Entropy and Gini](#entropy-and-gini) | Is open interest or portfolio weight crowded in a few places? | Partly built |
 | 6 | [Sigmoid and cross-entropy](#sigmoid-and-cross-entropy) | What probability does a score really correspond to? | Planned |
 | 7 | [Text similarity](#text-similarity) | Are two AI topics the same event? | Partly built |
@@ -174,11 +174,79 @@ Code: `covarianceMatrix`, `portfolioRisk`, `tradeImpact` and `rowExposure` in `s
 
 ## Skew and kurtosis
 
-**Status: planned.** [Roadmap item 4](ROADMAP.md#4-skew-and-kurtosis).
+**Status: built** (Builder panel). [Roadmap item 4](ROADMAP.md#4-skew-and-kurtosis).
 
 <img src="../../images/en/topology/quant-skew-kurtosis.png" alt="Topology card: skew and kurtosis, with sample numbers" width="870">
 
-Quantifies how lopsided and how fat-tailed a stock's returns are. A normal curve scores 0 and 3. Stocks with a heavy downside tail would be flagged.
+Quantifies how lopsided and how fat-tailed a stock's returns are. Volatility treats a stock's daily moves as a normal curve; skew and kurtosis say how far the real moves differ from that curve, and so how much the volatility-based models in HedgeHub (expected value per buying power assumes lognormal prices) understate large moves.
+
+Over the last 252 daily log returns $r_i$ (at least 60), with $z_i=(r_i-\bar r)/\sigma$ and $\sigma$ taken over $n$:
+
+$$\gamma=\frac{1}{n}\sum z_i^{3},\qquad \kappa=\frac{1}{n}\sum z_i^{4}$$
+
+A normal curve gives $\gamma=0$ and $\kappa=3$. By chance alone the two move by about $\sqrt{6/n}$ and $\sqrt{24/n}$ (0.15 and 0.31 for a year).
+
+### In the product
+
+**Main → Tail risk**, under Market vs specific risk. It shows the five figures below, a histogram of daily moves measured in standard deviations against a normal curve, and two conclusions: one on the tail shape and one on how the option market prices the downside.
+
+<img src="../../images/product/main-tail-risk.png" alt="Tail risk panel for the demo AAPL: skew 0.00, kurtosis 3.9, tail days 1 down and 3 up, worst day −3.1%, put skew +5.5 points, histogram against a normal curve, conclusions Close to normal and Put pricing in line" width="100%">
+
+### How to read the panel
+
+| Figure | Example | Meaning |
+|---|---|---|
+| **Skew** | 0.00 | Negative: the big moves were mostly drops. Positive: mostly jumps up. 0 is balanced |
+| **Kurtosis** | 3.9 | 3 is a normal curve. Higher means more very large moves (both ways) and fewer middling ones |
+| **Tail days** | 1 down · 3 up | Days that moved more than 3 standard deviations. A normal curve expects about 0.3 a year on each side |
+| **Worst day** | −3.1% | The largest one-day fall in the window; the small print gives its date and the best day |
+| **Put skew** | +5.5 pts | Implied volatility of the put nearest 90% of spot minus at-the-money implied volatility, at the listed expiry nearest 30 days (7 to 120 days). How much extra the market charges for protection against a fall |
+
+**The histogram.** Bars are days, grouped by how many standard deviations the stock moved; red bars are days below −3σ and green bars days above +3σ. The dashed line is what a normal curve would give. Bars standing above the line at the edges are the fat tails. Heights use a square-root scale so single tail days stay visible next to the crowded middle.
+
+**The tail conclusion**, checked in this order:
+
+| Conclusion | When | What it means |
+|---|---|---|
+| **Heavy downside tail** | Skew ≤ −0.5 and at least two standard errors from 0, or negative skew with at least 3 days below −3σ, at least three times the normal count and more than the days above +3σ | Large drops came more often than the models assume; protection is worth more than they show |
+| **Upside tail** | Skew ≥ +0.5 and at least two standard errors from 0 | Large jumps up dominated; selling calls gives up more than it looks. If kurtosis is also 6 or more the text adds that a big drop is still more likely than volatility implies |
+| **Fat tails both ways** | Kurtosis ≥ 6 | Big moves either way, more often than volatility alone suggests |
+| **Close to normal** | None of the above | Volatility-based models describe the stock reasonably well |
+
+**The put pricing conclusion** compares the put skew with the tail:
+
+| Conclusion | When |
+|---|---|
+| **Puts look cheap for this tail** | Heavy downside tail, yet put skew below 2 vol points |
+| **Puts look expensive for this tail** | No downside tail (skew above −0.2), yet put skew above 8 vol points |
+| **Put pricing in line** | Otherwise |
+
+The 2 and 8 point marks are a rough guide, not a measured history of the stock's own put skew; HedgeHub does not store that history yet.
+
+### What real stocks look like
+
+Computed on 11 December 2026 over the last 252 sessions:
+
+| Stock | Skew | Kurtosis | Tail days (down / up) | Worst day | Conclusion |
+|---|---|---|---|---|---|
+| SPY | −0.27 | 7.2 | 3 / 1 | −4.4% | Heavy downside tail |
+| AAPL | −0.45 | 6.2 | 3 / 1 | −7.4% | Heavy downside tail |
+| TSLA | −0.61 | 6.4 | 3 / 1 | −14.5% | Heavy downside tail |
+| MSFT | +0.87 | 12.1 | 1 / 2 | −10.0% | Upside tail |
+| NVDA | +1.88 | 23.9 | 1 / 1 | −14.0% | Upside tail |
+
+- **Every one has kurtosis well above 3.** Real daily returns have fatter tails than a normal curve, even for the index.
+- **SPY, AAPL and TSLA had three days below −3σ each**, against about 0.3 for a normal curve: ten times as many large drops as volatility implies.
+- **NVDA's skew is positive** because its biggest moves this year were jumps up, but its kurtosis of 24 means large moves of any kind were far more common than its volatility suggests.
+
+### Limits
+
+- One year of daily closes: a single crash or a single earnings jump moves the figures a lot. The standard errors in the small print show how much is noise.
+- Moves between closes only; intraday swings and gaps that recover by the close do not count.
+- Put skew uses one expiry and one strike, and needs the option chain to be loaded (the Open interest distribution panel loads it).
+- Not yet used in any score. Whether to weight the −30% scenario of the protection score by the tail is still to be agreed (see the roadmap).
+
+Code: `returnShape`, `shapeVerdict`, `impliedPutSkew` and `putPricingVerdict` in `shared/quantStats.js`; the panel is `src/builder/TailRiskView.jsx`.
 
 ## Entropy and Gini
 

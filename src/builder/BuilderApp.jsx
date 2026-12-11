@@ -4,6 +4,7 @@ import AgentReport, { AgentHighlights, CompanySummary } from "./AgentReport.jsx"
 import { companySummary, reportHighlights } from "../../shared/agentReport.js";
 import { CONTENT_LANGUAGES, normalizeContentLanguage } from "../../shared/contentLanguage.js";
 import OptionChainView from "./OptionChainView.jsx";
+import TailRiskView from "./TailRiskView.jsx";
 import TigerSubscriptions from "./TigerSubscriptions.jsx";
 import AiBilling from "./AiBilling.jsx";
 import { money, num, pct, pillTone } from "./format.js";
@@ -61,6 +62,9 @@ import {
 import { demoWorkspace } from "./demo.js";
 import {
   marketBetaSplit,
+  impliedPutSkew,
+  putPricingVerdict,
+  returnShape,
   BENCHMARK_SYMBOL,
   BETA_WINDOW,
   covarianceMatrix,
@@ -85,6 +89,7 @@ const PANELS = [
   ["technicals", "Stock technicals", "trend"],
   ["options", "Options analytics", "pie"],
   ["risk-split", "Market vs specific risk", "pie"],
+  ["tail-risk", "Tail risk", "chart"],
   ["portfolio-risk", "Portfolio risk", "shield"],
   ["valuation", "Agent valuation & options", "bulb"],
   ["seeking-alpha", "Seeking Alpha", "news"],
@@ -120,6 +125,7 @@ const DEFAULT_LAYOUT = {
     "technicals",
     "options",
     "risk-split",
+    "tail-risk",
     "portfolio-risk",
     "past",
     "future",
@@ -128,7 +134,7 @@ const DEFAULT_LAYOUT = {
     "strategy-score",
     "results",
   ],
-  layoutVersion: 7,
+  layoutVersion: 8,
   hidden: [],
   collapsed: [],
   metrics: {},
@@ -168,6 +174,12 @@ function restoreLayout(saved = {}) {
     order = [...order];
     order.splice(at < 0 ? order.length : at + 1, 0, "portfolio-risk");
   }
+  // v8: the Tail risk panel goes under Market vs specific risk.
+  if ((saved.layoutVersion || 1) < 8 && !order.includes("tail-risk")) {
+    const at = order.indexOf("risk-split");
+    order = [...order];
+    order.splice(at < 0 ? order.length : at + 1, 0, "tail-risk");
+  }
   return {
     ...DEFAULT_LAYOUT,
     ...saved,
@@ -206,6 +218,7 @@ const METRICS = {
   technicals: ["RSI", "EMA average", "Support", "Resistance"],
   options: ["IV", "HV", "IV rank", "Min OI"],
   "risk-split": ["Beta", "Market part", "Specific part", "Specific vol", "Total vol"],
+  "tail-risk": ["Skew", "Kurtosis", "Tail days", "Worst day", "Put skew"],
   valuation: ["Target", "Agent view", "What's happening", ...SUMMARY_SECTIONS],
 };
 const EVENT_EXTRA_GROUPS = [
@@ -1241,6 +1254,16 @@ function Workspace({ demo, user, logout, presentation }) {
       () => (dataset?.bars?.length && benchmarkBars?.length ? marketBetaSplit(dataset.bars, benchmarkBars) : null),
       [dataset, benchmarkBars],
     );
+  // Item 4: tail shape of the stock's own daily returns, and the option chain's put skew next to it.
+  const tailShape = useMemo(() => (dataset?.bars?.length ? returnShape(dataset.bars) : null), [dataset]),
+    impliedSkew = useMemo(
+      () =>
+        distributionData?.contracts?.length && dataset?.spot > 0
+          ? impliedPutSkew(distributionData.contracts, dataset.spot, distributionData.asOf ?? new Date().toISOString())
+          : null,
+      [distributionData, dataset],
+    ),
+    putPricing = useMemo(() => putPricingVerdict(tailShape, impliedSkew), [tailShape, impliedSkew]);
   // Symbols the portfolio matrix must cover so every scan row's impact can be worked out.
   const portfolioSymbols = useMemo(
     () => [...new Set([...rows.map((r) => r.symbol), ...pmRows.map((r) => r.symbol), ...strategy.symbols, symbol].filter(Boolean))].sort().join(","),
@@ -3111,6 +3134,16 @@ function Workspace({ demo, user, logout, presentation }) {
           </>
         );
       }
+      case "tail-risk":
+        if (!dataset?.bars?.length) return <p className="subtle">Scan a stock to load its price history.</p>;
+        return (
+          <TailRiskView
+            shape={tailShape}
+            implied={impliedSkew}
+            pricing={putPricing}
+            metrics={(entries) => metrics("tail-risk", entries)}
+          />
+        );
       case "portfolio-risk": {
         const trade = tradeOf(row);
         return (

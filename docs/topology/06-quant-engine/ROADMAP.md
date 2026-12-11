@@ -2,7 +2,7 @@
 
 **English** · [中文](../../zh/topology/06-quant-engine/ROADMAP.md) · [Back to Quant engine](README.md)
 
-The quant engine band on the topology shows what these features look like once they are done. Volatility and Sharpe ratio and item 1 (market beta and specific return) are built, item 2 (entropy and Gini) is built on the distribution panels, item 3 (covariance and portfolio variance) is built for paper trading orders; the other items have no code yet, and the numbers in their example panels are illustrative. Nothing here has a committed date. Each item can be developed and released on its own; item 3 reuses the results of item 1.
+The quant engine band on the topology shows what these features look like once they are done. Volatility and Sharpe ratio and item 1 (market beta and specific return) are built, item 2 (entropy and Gini) is built on the distribution panels, item 3 (covariance and portfolio variance) is built for paper trading orders, item 4 (skew and kurtosis) is built as a Builder panel; the other items have no code yet, and the numbers in their example panels are illustrative. Nothing here has a committed date. Each item can be developed and released on its own; item 3 reuses the results of item 1.
 
 Option pricing and IV rank formulas are already in the code and are out of scope here.
 
@@ -13,7 +13,7 @@ Option pricing and IV rank formulas are already in the code and are out of scope
 | 1 | Market beta and specific return | Builder stock page; later Builder score, Delta Hedge, tracker | None; SPY daily bars come from the same providers | Small | **Built** (Builder panel) |
 | 2 | Entropy and Gini (concentration) | Open interest and volume distributions, portfolio impact | None | Small | Partly built (distribution panels) |
 | 3 | Covariance matrix and portfolio variance | Builder, scan results, paper trading | None | Medium | **Built** (paper orders) |
-| 4 | Skew and kurtosis | Scanner intelligence, Builder risk flags | None | Small | Planned |
+| 4 | Skew and kurtosis | Scanner intelligence, Builder risk flags | None | Small | **Built** (Builder panel) |
 | 5 | Sigmoid and cross-entropy (calibration) | Builder score, Probability Mismatch, Daily desk status | Several months of snapshots with outcomes | Large | Planned |
 | 6 | Text similarity (topic de-duplication) | Market topics, tracker | None; Chinese needs a word segmenter | Medium | Partly built (Topic radar) |
 | 7 | Backtest discipline | Backtests page | None | Medium | On hold |
@@ -75,10 +75,13 @@ x is each symbol's delta-equivalent dollar exposure, Σ the annualised sample co
 
 $$\gamma=E\left[\left(\frac{r-\mu}{\sigma}\right)^{3}\right],\qquad \kappa=E\left[\left(\frac{r-\mu}{\sigma}\right)^{4}\right]$$
 
-- **Today.** Expected value per buying power assumes lognormal prices, which have thin tails. There is no skew or kurtosis in the code.
-- **Work.** Add measured skew and kurtosis next to the volatility metrics.
-- **Output.** A "heavy downside tail" flag when skew is negative or kurtosis is clearly above 3, and a comparison with the option market's `putCallSkew` to judge whether puts are cheap or expensive against history.
-- **To decide.** Whether to adjust the weight of the −30% scenario in the protection score. Changing the score formula changes existing behaviour and needs agreement first.
+**Built** (see [Skew and kurtosis](README.md#skew-and-kurtosis) for how to read it).
+
+- **Measured.** Skew, kurtosis, days beyond 3σ against the normal count, worst and best day, over the last 252 daily log returns (at least 60), with the standard errors √(6/n) and √(24/n).
+- **Tail flag.** "Heavy downside tail", "Upside tail", "Fat tails both ways" or "Close to normal" (rules in the README).
+- **Option market.** Put skew = IV of the put nearest 90% of spot minus at-the-money IV at the expiry nearest 30 days, from the option chain Main already loads; "Puts look cheap / expensive for this tail" against the measured tail. This replaces the planned comparison with the Legacy scanner's `putCallSkew`, which Main does not load.
+- **In the product.** A Tail risk panel in Main under Market vs specific risk, with a histogram against a normal curve.
+- **Still to decide.** Whether to adjust the weight of the −30% scenario in the protection score. Changing the score formula changes existing behaviour and needs agreement first. Judging put skew against the stock's own history needs a stored daily put-skew series, which does not exist yet.
 
 ## 5. Sigmoid and cross-entropy
 

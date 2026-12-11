@@ -1,6 +1,6 @@
 // Quant engine measures. Pure functions only (no I/O), shared by the server and the browser.
 // Roadmap: docs/topology/06-quant-engine/ROADMAP.md
-import { optionDelta } from "./optionMath.js";
+import { normalCdf, optionDelta } from "./optionMath.js";
 
 export const TRADING_DAYS = 252;
 // Item 1: market beta and specific return.
@@ -269,4 +269,160 @@ export function rowExposure(row, asOf = row?.asOf ?? new Date().toISOString()) {
     if (Number.isFinite(d)) deltaShares += d * (Number(l.quantity) || 0) * 100;
   }
   return { exposures: { [row.symbol]: deltaShares * row.spot }, binaryLegs, deltaShares };
+}
+
+// Item 4: skew and kurtosis of daily returns, and how the option market prices the downside.
+//   z = (r − μ) / σ over the daily log returns; skew γ = mean(z³), kurtosis κ = mean(z⁴) (σ with n, so a
+//   normal curve gives 0 and 3). Standard errors under normality: √(6/n) and √(24/n).
+export const SHAPE_WINDOW = 252;
+export const SHAPE_MIN_OBSERVATIONS = 60;
+export const SKEW_HEAVY = -0.5; // at or below, and at least two standard errors from 0: a heavy downside tail
+export const SKEW_UPSIDE = 0.5;
+export const KURTOSIS_FAT = 6; // at or above: fat tails on both sides
+export const TAIL_Z = 3; // a "tail day" is a move beyond 3σ; a normal curve has 0.135% of days on each side
+
+export function closeLogReturns(bars = [], { window = SHAPE_WINDOW } = {}) {
+  const closes = [];
+  for (const b of bars) {
+    const date = b?.date ? String(b.date).slice(0, 10) : null;
+    if (!date || !(b.close > 0) || closes.at(-1)?.date === date) continue;
+    closes.push({ date, close: b.close });
+  }
+  const span = closes.slice(-(window + 1)),
+    out = [];
+  for (let i = 1; i < span.length; i += 1) out.push({ date: span[i].date, r: Math.log(span[i].close / span[i - 1].close) });
+  return out;
+}
+
+export function returnShape(bars, { window = SHAPE_WINDOW, binWidth = 0.5, binLimit = 5 } = {}) {
+  const returns = closeLogReturns(bars, { window }),
+    n = returns.length;
+  if (n < SHAPE_MIN_OBSERVATIONS)
+    return { available: false, observations: n, reason: `Needs at least ${SHAPE_MIN_OBSERVATIONS} trading days; found ${n}.` };
+  const rs = returns.map((x) => x.r),
+    mu = mean(rs),
+    sd = Math.sqrt(mean(rs.map((r) => (r - mu) ** 2)));
+  if (!(sd > 0)) return { available: false, observations: n, reason: "Prices did not move over the window." };
+  const zs = rs.map((r) => (r - mu) / sd),
+    skew = mean(zs.map((z) => z ** 3)),
+    kurtosis = mean(zs.map((z) => z ** 4)),
+    skewSE = Math.sqrt(6 / n),
+    kurtosisSE = Math.sqrt(24 / n),
+    tailP = 1 - normalCdf(TAIL_Z);
+  let worst = 0,
+    best = 0;
+  for (let i = 1; i < n; i += 1) {
+    if (rs[i] < rs[worst]) worst = i;
+    if (rs[i] > rs[best]) best = i;
+  }
+  // Histogram of z in bins of `binWidth` from −binLimit to +binLimit (moves beyond go in the end bins), next
+  // to what a normal curve would put in each bin.
+  const nb = Math.round((2 * binLimit) / binWidth),
+    bins = Array.from({ length: nb }, (_, k) => {
+      const lo = -binLimit + k * binWidth,
+        hi = lo + binWidth;
+      return { lo, hi, count: 0, normal: n * ((k === nb - 1 ? 1 : normalCdf(hi)) - (k === 0 ? 0 : normalCdf(lo))) };
+    });
+  for (const z of zs) bins[Math.min(Math.max(Math.floor((z + binLimit) / binWidth), 0), nb - 1)].count += 1;
+  const shape = {
+    available: true,
+    observations: n,
+    from: returns[0].date,
+    to: returns.at(-1).date,
+    dailyVol: sd,
+    annualVol: sd * Math.sqrt(TRADING_DAYS),
+    skew,
+    skewSE,
+    kurtosis,
+    excessKurtosis: kurtosis - 3,
+    kurtosisSE,
+    worstDay: { date: returns[worst].date, r: rs[worst], z: zs[worst] },
+    bestDay: { date: returns[best].date, r: rs[best], z: zs[best] },
+    downTailDays: zs.filter((z) => z <= -TAIL_Z).length,
+    upTailDays: zs.filter((z) => z >= TAIL_Z).length,
+    expectedTailDays: n * tailP,
+    bins,
+  };
+  return { ...shape, verdict: shapeVerdict(shape) };
+}
+
+export function shapeVerdict(s) {
+  if (!s?.available) return null;
+  const sigSkew = Math.abs(s.skew) >= 2 * s.skewSE,
+    manyDownTail = s.downTailDays >= 3 && s.downTailDays >= 3 * s.expectedTailDays && s.downTailDays > s.upTailDays;
+  if ((s.skew <= SKEW_HEAVY && sigSkew) || (s.skew < 0 && manyDownTail))
+    return {
+      kind: "down",
+      label: "Heavy downside tail",
+      text: "Large drops came more often than a normal curve allows. Models that assume lognormal prices, like expected value per buying power, understate them, so downside protection is worth more than they show.",
+    };
+  if (s.skew >= SKEW_UPSIDE && sigSkew)
+    return {
+      kind: "up",
+      label: "Upside tail",
+      text: `Large jumps up came more often than large drops. Selling calls gives up more than a normal curve suggests.${
+        s.kurtosis >= KURTOSIS_FAT ? " Tails are fat as well, so a big drop is still more likely than volatility alone implies." : ""
+      }`,
+    };
+  if (s.kurtosis >= KURTOSIS_FAT)
+    return {
+      kind: "fat",
+      label: "Fat tails both ways",
+      text: "Big moves in either direction came far more often than a normal curve allows. Volatility alone understates the risk of a large move.",
+    };
+  return {
+    kind: "normal",
+    label: "Close to normal",
+    text: "Tails were near what a normal curve allows, so volatility-based models describe this stock reasonably well.",
+  };
+}
+
+// The option market's view of the downside: implied volatility of the put nearest 90% of spot minus the
+// at-the-money implied volatility, at the listed expiry closest to 30 days out (between 7 and 120 days).
+// Contracts are the option chain's ({ expiration, optionType, strike, impliedVolatility }).
+export function impliedPutSkew(contracts = [], spot, asOf = new Date().toISOString(), { target = 30, otm = 0.9 } = {}) {
+  if (!(spot > 0)) return null;
+  const today = String(asOf).slice(0, 10),
+    days = (e) => (Date.parse(e) - Date.parse(today)) / 86400000;
+  const usable = contracts.filter(
+    (c) => c?.expiration && c.strike > 0 && c.impliedVolatility > 0.01 && c.impliedVolatility < 5 && days(String(c.expiration).slice(0, 10)) >= 7,
+  );
+  const expiries = [...new Set(usable.map((c) => String(c.expiration).slice(0, 10)))].filter((e) => days(e) <= 120);
+  if (!expiries.length) return null;
+  const expiry = expiries.sort((a, b) => Math.abs(days(a) - target) - Math.abs(days(b) - target))[0],
+    at = usable.filter((c) => String(c.expiration).slice(0, 10) === expiry),
+    nearest = (list, k) => list.slice().sort((a, b) => Math.abs(a.strike - k) - Math.abs(b.strike - k))[0],
+    puts = at.filter((c) => String(c.optionType).toLowerCase() === "put"),
+    calls = at.filter((c) => String(c.optionType).toLowerCase() === "call"),
+    otmPut = nearest(puts, spot * otm),
+    atmPut = nearest(puts, spot),
+    atmCall = nearest(calls, spot);
+  if (!otmPut || !(atmPut || atmCall)) return null;
+  // Too far from the wanted strike and the comparison means little.
+  if (Math.abs(otmPut.strike / spot - otm) > 0.04) return null;
+  const atmIv = mean([atmPut, atmCall].filter((c) => c && Math.abs(c.strike / spot - 1) <= 0.03).map((c) => c.impliedVolatility));
+  if (!Number.isFinite(atmIv)) return null;
+  return {
+    expiry,
+    days: Math.round(days(expiry)),
+    otmStrike: otmPut.strike,
+    otmIv: otmPut.impliedVolatility,
+    atmStrike: (atmPut ?? atmCall).strike,
+    atmIv,
+    skew: otmPut.impliedVolatility - atmIv,
+  };
+}
+
+// Puts against the measured tail. A rough guide: below 2 vol points the market charges little extra for a
+// fall; above 8 it charges a lot.
+export const PUT_SKEW_LOW = 0.02;
+export const PUT_SKEW_HIGH = 0.08;
+export function putPricingVerdict(shape, implied) {
+  if (!shape?.available || !implied) return null;
+  const down = shape.verdict?.kind === "down";
+  if (down && implied.skew < PUT_SKEW_LOW)
+    return { kind: "cheap", label: "Puts look cheap for this tail", text: "The stock has fallen hard more often than normal, yet out-of-the-money puts cost little more than at-the-money ones." };
+  if (!down && shape.skew > -0.2 && implied.skew > PUT_SKEW_HIGH)
+    return { kind: "rich", label: "Puts look expensive for this tail", text: "Out-of-the-money puts carry a large premium, though large drops have not been unusually common over the last year." };
+  return { kind: "fair", label: "Put pricing in line", text: "The premium on out-of-the-money puts is in line with how the stock has actually moved." };
 }
