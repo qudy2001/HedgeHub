@@ -45,7 +45,69 @@ In the product:
 
 Splits each stock's return into a market part and a stock-specific part. When the market part dominates, an index hedge covers most of the risk at lower cost. When the specific part dominates, a hedge on the stock itself applies.
 
-In the Builder this is the **Market vs specific risk** panel: β against SPY over 252 trading days, the market and specific shares of the variance, specific and total volatility, and the conclusion (market-driven at R² of 0.6 or more, stock-driven at 0.3 or less, mixed in between). Code: `marketBetaSplit` in `shared/quantStats.js`.
+### In the product
+
+The Builder stock page has a **Market vs specific risk** panel under Options analytics. It answers one question: how much of this stock's movement follows the market, and how much is its own? The answer decides what to hedge with.
+
+<img src="../../images/product/main-risk-split.png" alt="Market vs specific risk panel for the demo AAPL: beta 0.97, market part 52%, specific part 48%, conclusion Mixed" width="100%">
+
+The panel compares the stock's daily moves with SPY's on the same days over the last 252 trading days (about a year):
+
+> stock's daily move = β × SPY's daily move + the stock's own part
+
+- **β × SPY's move** is the market part: the market moves and the stock follows.
+- **What is left** is the specific part: earnings, products, sector news and anything else that concerns only this stock.
+
+### How to read the panel
+
+The example is AAPL in the demo:
+
+| Item | Example | Meaning |
+|---|---|---|
+| **Beta** | 0.97 | When SPY rises 1%, the stock rises 0.97% on average. Above 1 moves more than the market, below 1 less, negative moves against it |
+| **Market part** | 52% | The share of the stock's variance the market explains (R²) |
+| **Specific part** | 48% | The share that is the stock's own and the market cannot explain |
+| **Specific vol** | 11.2% | Annualised volatility of the stock's own part only |
+| **Total vol** | 16.1% | Annualised volatility of the stock as a whole |
+
+The **bar** under the numbers draws the two parts: blue is the market part, purple the specific part.
+
+**The conclusion line** uses the market part:
+
+- **60% or more, Market-driven.** Most of the risk comes from the market, so an SPY hedge covers most of it, usually at lower cost.
+- **30% or less, Stock-driven.** Most of the risk is the stock's own. Shorting SPY does little; hedge the stock itself, for example with its puts.
+- **In between, Mixed.** Both matter.
+
+For market-driven and mixed stocks the line adds a hedge ratio, for example "short about $0.97 of SPY per $1 of stock, which removes about 52% of the variance". With $10,000 of the stock, shorting about $9,700 of SPY takes out roughly half of the swings; the other half needs a hedge on the stock itself. A stock with negative β gets no index hedge ratio.
+
+**The small print** at the bottom, for example `β 0.97 ± 0.06 · market vol 11.6% · … 252 sessions 2025-12-25 to 2026-12-11`:
+
+- **± 0.06** is the standard error of β. The smaller it is, the more β can be trusted. When it is about as large as β itself (say 0.3 ± 0.25), do not rely on β.
+- **market vol** is the annualised volatility that comes from the market part.
+- **252 sessions** and the dates are the data used. With fewer than 60 shared trading days the panel shows a note and no split.
+
+Selecting SPY itself shows 100% market and β = 1, with a note that it is the benchmark. The panel is for reading only: it does not change the Builder score, Delta Hedge or the tracker yet.
+
+### What real stocks look like
+
+Computed on 11 December 2026:
+
+| Stock | β | Market part | Conclusion |
+|---|---|---|---|
+| QQQ | 1.46 | 88% | Market-driven |
+| NVDA | 2.38 | 51% | Mixed |
+| TSLA | 2.07 | 43% | Mixed |
+| AAPL | 0.57 | 12% | Stock-driven |
+| KO | −0.22 | 3% | Stock-driven |
+
+- **An ETF such as QQQ is almost all market**, as expected.
+- **Most single stocks have a small market part.** Over this year most of AAPL's moves were its own, so AAPL is better hedged with AAPL options than by shorting SPY.
+- **NVDA has a high β but only about half its variance is market.** It moves with the market and amplifies it, but it also has a lot of movement of its own.
+- **KO has a negative β.** Over the year it moved slightly against the market, so an index hedge makes no sense for it.
+
+Because most single stocks fall below 30%, the 0.6 and 0.3 thresholds may turn out to be high and can be lowered after some use.
+
+Code: `marketBetaSplit` in `shared/quantStats.js`; SPY prices from `GET /api/builder/benchmark`.
 
 ## Covariance matrix and portfolio variance
 
