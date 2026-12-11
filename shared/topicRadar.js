@@ -35,6 +35,18 @@ export function sentimentTone(netSentiment) {
 // lens. A topic can be analysed both on social media and in the news, and the two attention scales are not the same
 // thing, so a topic is read through one source at a time: the one asked for, or with "all" the source of its newest
 // snapshot. Topics with no run inside the window are left out.
+// Whether a topic concerns a ticker: listed among its symbols, or linked to it in any filed snapshot.
+export function topicMentionsTicker(topic, symbol) {
+  const want = String(symbol ?? "").trim().toUpperCase();
+  if (!want) return true;
+  if ((topic?.symbols ?? []).some((s) => String(s).toUpperCase() === want)) return true;
+  return (topic?.snapshots ?? []).some((snapshot) =>
+    (snapshot.detail?.relations ?? []).some(
+      (relation) => relation.targetType === "ticker" && String(relation.target).toUpperCase() === want
+    )
+  );
+}
+
 export function prepareRadar(topics, { now = Date.now(), days = RADAR_WINDOWS[0], source = "all" } = {}) {
   const from = now - days * DAY;
   return (topics ?? [])

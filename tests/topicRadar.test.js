@@ -10,7 +10,8 @@ import {
   quadrantModel,
   radarPayload,
   streamModel,
-  timelineModel
+  timelineModel,
+  topicMentionsTicker
 } from "../shared/topicRadar.js";
 import { sampleTopicRadar } from "../shared/topicRadarSample.js";
 import * as snapshotRules from "../shared/topicSnapshots.js";
@@ -360,4 +361,17 @@ test("timeline: a merge decided on the page shows as lineage and ends the folded
   assert.equal(folded.live, false);
   assert.deepEqual([folded.mergedInto.topicId, folded.mergedInto.title, folded.mergedInto.decidedBy], [1, "Launch", "person"]);
   assert.equal(folded.versions.at(-1).open, false);
+});
+
+test("topicMentionsTicker matches a topic's symbols or a ticker link in any snapshot", () => {
+  const listed = { symbols: ["AAPL"], snapshots: [] };
+  const linked = {
+    symbols: [],
+    snapshots: [{ detail: { relations: [{ targetType: "topic", target: "AAPL" }] } }, { detail: { relations: [{ targetType: "ticker", target: "nvda" }] } }]
+  };
+  assert.equal(topicMentionsTicker(listed, "aapl"), true);
+  assert.equal(topicMentionsTicker(listed, "NVDA"), false);
+  assert.equal(topicMentionsTicker(linked, "NVDA"), true);
+  assert.equal(topicMentionsTicker(linked, "AAPL"), false, "a link to a topic titled AAPL is not a ticker link");
+  assert.equal(topicMentionsTicker(linked, ""), true, "no ticker means no filter");
 });

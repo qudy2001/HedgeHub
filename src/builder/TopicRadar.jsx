@@ -14,7 +14,8 @@ import {
   prepareRadar,
   quadrantModel,
   streamModel,
-  timelineModel
+  timelineModel,
+  topicMentionsTicker
 } from "../../shared/topicRadar.js";
 import { sampleTopicRadar } from "../../shared/topicRadarSample.js";
 import { SnapshotSlot, useSnapshotChart } from "./snapshots/capture.js";
@@ -943,7 +944,7 @@ const Toggle = ({ label, value, options, onChange }) => (
   </span>
 );
 
-export default function TopicRadar({ demo = false, theme = "light", isAdmin = false }) {
+export default function TopicRadar({ demo = false, theme = "light", isAdmin = false, symbol = "" }) {
   const [live, setLive] = useState(null);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(false);
@@ -975,7 +976,11 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
   const sample = demo || preview;
   const data = useMemo(() => (sample ? sampleTopicRadar() : live), [sample, live]);
   const now = useMemo(() => (data ? Date.parse(data.generatedAt) : Date.now()), [data]);
-  const prepared = useMemo(() => prepareRadar(data?.topics, { now, days, source }), [data, now, days, source]);
+  const topics = useMemo(
+    () => (symbol ? (data?.topics ?? []).filter((topic) => topicMentionsTicker(topic, symbol)) : data?.topics),
+    [data, symbol]
+  );
+  const prepared = useMemo(() => prepareRadar(topics, { now, days, source }), [topics, now, days, source]);
   const stream = useMemo(() => streamModel(prepared, { now, days }), [prepared, now, days]);
   const quadrant = useMemo(() => quadrantModel(prepared, { now }), [prepared, now]);
   const timeline = useMemo(
@@ -1079,7 +1084,14 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
       {!prepared.length ? (
         <section className="panel tr-empty">
           <h2>Nothing in this view</h2>
-          <p>No {source === "all" ? "" : `${SOURCE[source].toLowerCase()} `}topic was analysed in the last {days} days. Try another source or a longer window.</p>
+          {symbol && !topics.length ? (
+            <p>No topic names {symbol}. Show all stocks to see every topic.</p>
+          ) : (
+            <p>
+              No {source === "all" ? "" : `${SOURCE[source].toLowerCase()} `}topic{symbol ? ` naming ${symbol}` : ""} was analysed in the last {days} days. Try
+              another source or a longer window.
+            </p>
+          )}
         </section>
       ) : (
         <>

@@ -97,6 +97,8 @@ const PANELS = [
   ["strategy-score", "Strategy score", "target"],
   ["results", "Scan results", "search"],
 ];
+// Pages that can narrow to the selected stock; the ticker bar shows only on these.
+const TICKER_FILTER_PAGES = new Set(["tracker", "stock-analysis", "radar", "seeking-alpha"]);
 // Module names of whole pages in a page snapshot (panels use their PANELS title).
 const PAGE_LABELS = {
   workspace: "Workspace",
@@ -1040,6 +1042,12 @@ function Workspace({ demo, user, logout, presentation }) {
   });
   const [liveHedgeScan, setHedgeScan] = useState({ busy: false, error: "", results: {}, at: null, waitingUntil: null });
   const [selectedMonitoredStock, setSelectedMonitoredStock] = useState(null);
+  // The ticker bar on AI tracking, AI Stock Analysis, Topic radar and Seeking Alpha: on by default, back on whenever another stock is picked.
+  const [tickerFilterOn, setTickerFilterOn] = useState(true);
+  useEffect(() => setTickerFilterOn(true), [selectedMonitoredStock]);
+  const pageTicker = tickerFilterOn ? selectedMonitoredStock : null;
+  // The ticker the bar names: Seeking Alpha may narrow to a stock picked on its own page.
+  const barTicker = view === "seeking-alpha" ? saSymbol || pageTicker : pageTicker;
   // The server scans the monitored stocks hourly, one at a time; this is that queue as the server last reported it.
   const [autoScan, setAutoScan] = useState(null);
   useEffect(() => {
@@ -1521,8 +1529,14 @@ function Workspace({ demo, user, logout, presentation }) {
     const panel = panelId ? PANELS.find((p) => p[0] === panelId) : null;
     const root = panelId ? document.getElementById("studio-" + panelId) : mainRef.current;
     if (!root) return;
-    const stockPage = view === "workspace" || view === "stock-analysis";
-    const sym = (view === "seeking-alpha" ? saSymbol : stockPage ? selectedMonitoredStock : "") || null;
+    const sym =
+      (view === "seeking-alpha"
+        ? saSymbol || pageTicker
+        : view === "workspace"
+          ? selectedMonitoredStock
+          : TICKER_FILTER_PAGES.has(view)
+            ? pageTicker
+            : "") || null;
     const moduleLabel = panel
       ? panel[1]
       : view === "workspace" && !selectedMonitoredStock
@@ -3394,6 +3408,9 @@ function Workspace({ demo, user, logout, presentation }) {
     }
   }
   function tracker() {
+    const trackerTopics = pageTicker
+      ? marketTopics.filter((t) => (t.symbols ?? []).includes(pageTicker))
+      : marketTopics;
     // Group everything per ticker: the selected stock always gets a folder, "General" holds items with no ticker.
     const byTicker = new Map();
     const folderFor = (key) => {
@@ -3408,7 +3425,7 @@ function Workspace({ demo, user, logout, presentation }) {
       folderFor(i.symbol || GENERAL_FOLDER).items.push(i);
     }
     const rank = (key) => (key === symbol ? 0 : key === GENERAL_FOLDER ? 2 : 1);
-    const folders = [...byTicker.values()].sort(
+    const folders = [...byTicker.values()].filter((f) => !pageTicker || f.key === pageTicker).sort(
       (a, b) => rank(a.key) - rank(b.key) || a.key.localeCompare(b.key),
     );
     const folderOpen = (key) => trackerFolders[key] ?? (key === symbol || folders.length === 1);
@@ -3422,11 +3439,11 @@ function Workspace({ demo, user, logout, presentation }) {
     // AI market topics, pinned above the ticker folders. A category the sentiment filter has emptied falls back to all.
     const topicsOpen = trackerFolders[TOPICS_FOLDER] ?? true,
       topicsShowAll = trackerShowAll[TOPICS_FOLDER] === true,
-      shownCategory = topicCategoryCounts(marketTopics, agentFilter).some(([c]) => c === topicCategory)
+      shownCategory = topicCategoryCounts(trackerTopics, agentFilter).some(([c]) => c === topicCategory)
         ? topicCategory
         : "all",
-      topics = rankTopics(marketTopics, { category: shownCategory, filter: agentFilter }),
-      topicsUpdated = latestChecked(marketTopics.map((t) => ({ checkedAt: t.updatedAt })));
+      topics = rankTopics(trackerTopics, { category: shownCategory, filter: agentFilter }),
+      topicsUpdated = latestChecked(trackerTopics.map((t) => ({ checkedAt: t.updatedAt })));
     const trackedFor = (s) =>
       items.find((i) => i.eventKey === s.eventKey && (i.symbol || "") === (s.symbol || ""));
     const trackSuggestion = (s) =>
@@ -3506,7 +3523,7 @@ function Workspace({ demo, user, logout, presentation }) {
             Show resolved
           </label>
         </div>
-        {marketTopics.length > 0 && (
+        {trackerTopics.length > 0 && (
           <section className="ticker-folder topics-folder">
             <header className="ticker-folder-head">
               <button
@@ -3519,16 +3536,16 @@ function Workspace({ demo, user, logout, presentation }) {
                 </span>
                 <strong>AI market topics</strong>
                 <small>
-                  {marketTopics.length} active
+                  {trackerTopics.length} active
                   {topicsUpdated ? ` · updated ${shortDate(topicsUpdated)}` : ""}
                 </small>
-                <StanceBar counts={topicStanceCounts(marketTopics)} />
+                <StanceBar counts={topicStanceCounts(trackerTopics)} />
               </button>
             </header>
             {topicsOpen && (
               <div className="ticker-folder-body">
                 <div className="topic-chips">
-                  {topicCategoryCounts(marketTopics, agentFilter).map(([category, count]) => (
+                  {topicCategoryCounts(trackerTopics, agentFilter).map(([category, count]) => (
                     <button
                       key={category}
                       className={shownCategory === category ? "active" : ""}
@@ -3710,9 +3727,9 @@ function Workspace({ demo, user, logout, presentation }) {
     );
   }
   function stockAnalysis() {
-    const symbols = [
-      ...new Set([...strategy.symbols, ...rows.map((r) => r.symbol)]),
-    ];
+    const symbols = pageTicker
+      ? [pageTicker]
+      : [...new Set([...strategy.symbols, ...rows.map((r) => r.symbol)])];
     return (
       <div className="stock-analysis-page">
         <div className="page-title">
@@ -4243,6 +4260,15 @@ function Workspace({ demo, user, logout, presentation }) {
             </aside>
             <main className="studio-main" ref={mainRef}>
               <div className="studio-toolbar">
+                {view === "workspace" && selectedMonitoredStock && (
+                  <button
+                    className="all-stocks"
+                    onClick={() => setSelectedMonitoredStock(null)}
+                    title="Back to every monitored stock"
+                  >
+                    ← All stocks
+                  </button>
+                )}
                 <span className="toolbar-label">Strategy</span>
                 <button
                   className="strategy-picker"
@@ -4254,6 +4280,33 @@ function Workspace({ demo, user, logout, presentation }) {
                   <span className="auto-scan-status" title="Monitored stocks are scanned once an hour, one after another, with the settings of your last manual scan. A scan you start while another stock is scanning runs right after it.">
                     {autoScanStatus(autoScan, selectedMonitoredStock, shownScan)}
                   </span>
+                )}
+                {!demo && view === "workspace" && selectedMonitoredStock && (
+                  <label
+                    className="snapshot-picker"
+                    title="Each scan is saved (up to 5 per market day) and kept for 30 days."
+                  >
+                    View
+                    <select
+                      aria-label="Live data or a saved snapshot"
+                      value={history?.id ?? ""}
+                      disabled={snapshotBusy || busy}
+                      onChange={(e) => openSnapshot(e.target.value)}
+                    >
+                      <option value="">Live</option>
+                      {snapshotList.length ? (
+                        <optgroup label="Saved scans · last 30 days">
+                          {snapshotList.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {snapshotLabel(s)}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : (
+                        <option disabled>No saved scans yet</option>
+                      )}
+                    </select>
+                  </label>
                 )}
                 <span className="spacer" />
                 <button onClick={() => setModal({ type: "layout" })}>
@@ -4285,44 +4338,39 @@ function Workspace({ demo, user, logout, presentation }) {
                   </button>
                 )}
               </div>
-              {selectedMonitoredStock && (
+              {TICKER_FILTER_PAGES.has(view) && (barTicker || selectedMonitoredStock) && (
                 <div className="filter-breadcrumb">
-                  <span>📊 Filtered to: <strong>{selectedMonitoredStock}</strong></span>
-                  <span className="breadcrumb-actions">
-                    {!demo && (
-                      <label
-                        className="snapshot-picker"
-                        title="Each scan is saved (up to 5 per market day) and kept for 30 days."
-                      >
-                        View
-                        <select
-                          aria-label="Live data or a saved snapshot"
-                          value={history?.id ?? ""}
-                          disabled={snapshotBusy || busy}
-                          onChange={(e) => openSnapshot(e.target.value)}
-                        >
-                          <option value="">Live</option>
-                          {snapshotList.length ? (
-                            <optgroup label="Saved scans · last 30 days">
-                              {snapshotList.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                  {snapshotLabel(s)}
-                                </option>
-                              ))}
-                            </optgroup>
-                          ) : (
-                            <option disabled>No saved scans yet</option>
-                          )}
-                        </select>
-                      </label>
+                  <span>
+                    {barTicker ? (
+                      <>
+                        Showing <strong>{barTicker}</strong> only
+                      </>
+                    ) : (
+                      "Showing all stocks"
                     )}
-                    <button
-                      className="clear-filter"
-                      onClick={() => setSelectedMonitoredStock(null)}
-                      title="Clear filter"
-                    >
-                      ✕ Clear filter
-                    </button>
+                  </span>
+                  <span className="breadcrumb-actions">
+                    {barTicker ? (
+                      <button
+                        className="clear-filter"
+                        onClick={() => {
+                          setSaSymbol("");
+                          setTickerFilterOn(false);
+                        }}
+                      >
+                        ✕ Show all stocks
+                      </button>
+                    ) : (
+                      <button
+                        className="clear-filter"
+                        onClick={() => {
+                          setSaSymbol("");
+                          setTickerFilterOn(true);
+                        }}
+                      >
+                        Only {selectedMonitoredStock}
+                      </button>
+                    )}
                   </span>
                 </div>
               )}
@@ -4400,15 +4448,18 @@ function Workspace({ demo, user, logout, presentation }) {
                 economy()
               ) : view === "radar" ? (
                 <Suspense fallback={<div className="studio-loading">Loading topic radar…</div>}>
-                  <TopicRadar demo={demo} theme={layout.theme} isAdmin={!demo && user?.role === "admin"} />
+                  <TopicRadar demo={demo} theme={layout.theme} isAdmin={!demo && user?.role === "admin"} symbol={pageTicker ?? ""} />
                 </Suspense>
               ) : view === "seeking-alpha" ? (
                 <Suspense fallback={<div className="studio-loading">Loading Seeking Alpha…</div>}>
                   <SeekingAlpha
                     demo={demo}
                     isAdmin={!demo && user?.role === "admin"}
-                    symbol={saSymbol}
-                    onSymbol={setSaSymbol}
+                    symbol={saSymbol || pageTicker || ""}
+                    onSymbol={(ticker) => {
+                      setSaSymbol(ticker);
+                      if (!ticker) setTickerFilterOn(false);
+                    }}
                     onOpenTicker={(ticker) => {
                       setSelectedMonitoredStock(ticker);
                       navigate("workspace");
