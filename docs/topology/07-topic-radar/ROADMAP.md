@@ -66,4 +66,4 @@ What was designed for this section and is not built, and what is still unverifie
 
 - **Unattended runs.** Whether a scheduled task on each AI platform may call a custom connector without a person present has not been confirmed for every platform. Run the prompt by hand first.
 - **Attention scale.** The attention index is the AI's estimate unless a run counts posts or articles. Two platforms may not use the scale the same way, which is one reason a topic is read through one source at a time.
-- **Real data.** The page has been checked with sample data and with an empty database. Its behaviour over months of real runs has not been observed yet.
+- **Real data.** The page was checked with sample data and with an empty database before the first real run. Real snapshots have been arriving since 10 December 2026: 61 snapshots across 19 topics in the first two days, all filed by Grok. No other platform has filed a snapshot yet, and the page's behaviour over months of real runs has not been observed.

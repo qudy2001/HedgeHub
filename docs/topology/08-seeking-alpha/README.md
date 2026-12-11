@@ -12,7 +12,7 @@ On the topology it sits in the centre column between the Topic radar and Trading
 > - You need your own Seeking Alpha subscription. HedgeHub only handles the emails that subscription already sends you. It never signs in to, fetches or scrapes the Seeking Alpha site.
 > - The screenshots below use the built-in **sample data**: every headline, author, figure and rating in them is invented. The live page shows the same label whenever sample data is on screen.
 > - A brief is an AI's summary of email text. It is not checked against the articles and it is not investment advice. Nothing on the page feeds position scoring.
-> - Three things are not finished: reading rating-change alert emails, reading newsletters and digests, and confirming the column names of a real portfolio export. See the [roadmap](ROADMAP.md).
+> - Two things are not built: reading rating-change alert emails, and reading newsletters and digests. Real portfolio exports have been imported and all three rating columns were found, but the tests do not include a real export's header row yet. See the [roadmap](ROADMAP.md).
 
 ## Contents
 

@@ -28,13 +28,15 @@ What was designed for this section and is not built, and what is still unverifie
 
 ## 3. Portfolio export columns
 
-**Today.** The import finds its columns by header text: a Symbol or Ticker column, and headers naming Quant, SA Analysts (or Authors) and Wall Street. This has been tested with hand-made files and pasted tables, not with a real export, so the header wording is a best guess. The preview names every column it took before anything is saved, which is the safeguard for now.
+**Today.** The import finds its columns by header text: a Symbol or Ticker column, and headers naming Quant, SA Analysts (or Authors) and Wall Street. Real portfolio exports have now been imported: nine files on 11 December 2026, 96 rows in all. The header matching found all three rating columns in every file without being changed. A few stocks came in with one of the three scores empty; those have not been compared with the site yet. The preview still names every column it took before anything is saved.
 
-**Idea.** Adjust the header matching to a real export and add that file's header row, with invented values, to the tests.
+**Left to do.**
 
-**To decide before building.**
+- The tests still use hand-made files and pasted tables. Add a real export's header row, with invented values, so a later change to the matching cannot break it unnoticed.
+- Compare the stocks that have an empty score with the Seeking Alpha site, to confirm the site shows no rating there either.
 
-- Whether the ratings sit on the export's first sheet or on a separate "Ratings" sheet. The reader already reads every sheet and keeps the one that yields the most stocks.
+**To decide.**
+
 - Whether to import more columns later (for example the factor grades). They are ignored today.
 
 ## 4. Still unverified
