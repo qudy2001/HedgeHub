@@ -187,14 +187,15 @@ Selecting a topic, here or in any other view, fills the panel on the right: the 
 
 Two AI platforms often open the same story under two titles, and each topic then collects half of the history. HedgeHub compares the topics analysed in the last 30 days pair by pair and flags the pairs that look like one story. The score only flags a pair: whether two topics are merged is decided by the AI, or by an admin on the page.
 
-$$\mathrm{score} = \min\left(1,\ \cos\theta + \mathrm{bonus}\right) \qquad \cos\theta = \frac{\mathbf{A}\cdot\mathbf{B}}{\lVert\mathbf{A}\rVert\,\lVert\mathbf{B}\rVert}$$
+$$\mathrm{score} = \min\left(1,\ \cos\theta + \mathrm{bonus}\right) \qquad \cos\theta = \frac{\mathbf{A}\cdot\mathbf{B}}{\lVert\mathbf{A}\rVert\,\lVert\mathbf{B}\rVert} \qquad \mathrm{bonus} = 0 \ \text{when} \ \cos\theta \lt 0.30$$
 
 - **Text.** A and B are TF-IDF word vectors, one per topic, built from the topic's name (its title and its English reference name, counted three times) and the analysis text of its newest snapshot. English words are cut to a crude stem. Chinese is split by the word splitter built into Node (`Intl.Segmenter`); where that breaks a term into single characters, neighbouring characters are joined into pairs again.
-- **Shared signals.** The bonus is +0.20 when both topics cite the same evidence link, +0.10 when both list a dated event on the same day, and +0.05 when they name a ticker in common. These need no common language, so a Chinese and an English topic can still be paired.
+- **Shared signals.** The bonus is +0.20 when both topics cite the same evidence link, +0.10 when both list a dated event on the same day, and +0.05 when they name a ticker in common. The bonus is added only when the text similarity is 0.30 or more: shared signals confirm a likeness the text already shows and cannot create one.
 - **Pairs never offered.** Two topics that both name tickers and share none; a topic and a predecessor it already records; a pair decided before; a topic that was already merged away.
-- **Threshold.** Pairs scoring 0.35 or more are offered, at most the five highest. These two numbers and the bonus sizes are rules of thumb, not values measured on HedgeHub data.
+- **Threshold.** Pairs scoring 0.35 or more are offered, at most the five highest. These two numbers and the bonus sizes are rules of thumb.
+- **Why the bonus has a condition.** On the first real data (11 December 2026, 19 topics, 117 pairs) almost every pair shared an event day, such as the FOMC date, and one article was cited by 21 pairs. With the bonus unconditional, 33 pairs passed the threshold, most of them different stories. With the condition, 5 did.
 
-The reference name matters. In a hand-written test, the same story under two unrelated titles with paraphrased text scored 0.34 without reference names, just under the threshold, and 0.59 once both snapshots carried a matching English reference name. That is why the prompt asks for it on every snapshot.
+The reference name matters. In a hand-written test, the same story under two unrelated titles with paraphrased text scored 0.34 without reference names, just under the threshold, and 0.59 once both snapshots carried a matching English reference name. That is why the prompt asks for it on every snapshot. It is also what pairs a Chinese topic with an English one: the reference names are English on both sides, so the text similarity can reach 0.30 even when the analysis texts share no words.
 
 | Who decides | How | When |
 |---|---|---|

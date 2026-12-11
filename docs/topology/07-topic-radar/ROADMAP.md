@@ -6,7 +6,7 @@ What was designed for this section and is not built, and what is still unverifie
 
 ## 1. Tuning the duplicate suggestions
 
-**Today.** Possible duplicates are scored, offered to the AI and shown on the page, and the AI or an admin merges them: see [Possible duplicates](README.md#possible-duplicates). The threshold of 0.35, the limit of five pairs and the bonus sizes are starting values.
+**Today.** Possible duplicates are scored, offered to the AI and shown on the page, and the AI or an admin merges them: see [Possible duplicates](README.md#possible-duplicates). The threshold of 0.35, the limit of five pairs and the bonus sizes are starting values. After the first real data, the bonus for shared signals was limited to pairs whose text similarity is 0.30 or more.
 
 **Still open.**
 

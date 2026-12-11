@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   SIMILARITY_BONUS,
+  SIMILARITY_BONUS_MIN_TEXT,
   SIMILARITY_FLOOR,
   SIMILARITY_MAX_PAIRS,
   mergedAway,
@@ -58,7 +59,7 @@ test("scoring: the same story under two titles scores above the floor, an unrela
   assert.deepEqual(suggestTopicMerges([a, b, c], { now: NOW }).map((pair) => pair.key), [pairKey(a.id, b.id)]);
 });
 
-test("scoring: topics that name different tickers are never paired; a shared ticker, event day and evidence link each add to the score", () => {
+test("scoring: topics that name different tickers are never paired; a shared ticker, event day and evidence link add to the score only when the text is alike", () => {
   const same = { analysis: FED_A };
   const tsla = topic("Social: Robotaxi launch", { ...same, symbols: ["TSLA"] });
   const nvda = topic("Social: Robotaxi launch chatter", { ...same, symbols: ["NVDA"] });
@@ -73,11 +74,22 @@ test("scoring: topics that name different tickers are never paired; a shared tic
   const x = topic("社交：机器人出租车上线", { symbols: ["TSLA"], analysis: "首批付费乘客已经上车，讨论集中在扩张速度。", events: [{ date: "2026-12-18", label: "上线" }], confirmed: evidence });
   const y = topic("News: Paid rides begin", { symbols: ["TSLA"], analysis: "The first paying riders were picked up.", events: [{ date: "2026-12-18", label: "Launch" }], confirmed: [{ text: "PR", url: "https://example.com/pr/launch" }] });
   const [pair] = scoreTopicPairs([x, y], { now: NOW });
-  // No word in common, so the score is the shared signals alone, which is exactly the floor.
+  // No word in common: the shared signals are still reported, but they add nothing without a likeness in the text.
   assert.equal(pair.text, 0);
-  assert.equal(pair.bonus, Number((SIMILARITY_BONUS.link + SIMILARITY_BONUS.event + SIMILARITY_BONUS.ticker).toFixed(2)));
-  assert.equal(pair.score, SIMILARITY_FLOOR);
+  assert.equal(pair.bonus, 0);
+  assert.equal(pair.score, 0);
   assert.deepEqual(pair.shared, { tickers: ["TSLA"], eventDates: ["2026-12-18"], links: ["example.com/pr/launch"] });
+
+  // The same three signals on a pair whose text is alike are added in full.
+  const signals = { symbols: ["TSLA"], events: [{ date: "2026-12-18", label: "Launch" }], confirmed: evidence };
+  const alike = (extra) => scoreTopicPairs([topic("Social: Paid robotaxi rides begin", { analysis: FED_A, ...extra }), topic("News: Paid robotaxi rides start", { analysis: FED_B, ...extra })], { now: NOW })[0];
+  const plain = alike({});
+  const backed = alike(signals);
+  assert.ok(plain.text >= SIMILARITY_BONUS_MIN_TEXT, `text similarity was ${plain.text}`);
+  assert.equal(plain.bonus, 0);
+  assert.equal(backed.bonus, Number((SIMILARITY_BONUS.link + SIMILARITY_BONUS.event + SIMILARITY_BONUS.ticker).toFixed(2)));
+  assert.equal(backed.score, Math.min(1, Number((backed.text + backed.bonus).toFixed(2))));
+  assert.ok(backed.score > plain.score);
 });
 
 test("scoring: paraphrased text under unrelated titles falls just short of the floor until the reference names agree", () => {

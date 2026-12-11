@@ -8,7 +8,11 @@
 // reference name the AI files, counted three times) and the analysis text of its newest snapshot. The shared
 // signals need no common language: an evidence link both cite, a dated event on the same day, a ticker in common.
 // Two topics that both name tickers and have none in common are never paired, however alike the text is.
-// The starting floor of 0.35 and the bonus sizes are rules of thumb, not values measured on HedgeHub data.
+//
+// The shared signals only count once the text itself is at least 0.30 alike. On the first real data (2026-12-11,
+// 19 topics) nearly every pair shared an event day such as the FOMC date and one article was cited by 21 pairs, so
+// the signals alone put 33 of 117 pairs over the floor; with this condition 5 were left. They confirm a likeness
+// the text already shows and cannot create one. The floor of 0.35 and the bonus sizes are still rules of thumb.
 
 const DAY = 86_400_000;
 
@@ -17,6 +21,8 @@ export const SIMILARITY_MAX_PAIRS = 5;
 // Only topics analysed this recently are compared: an old, silent topic is not worth a merge.
 export const SIMILARITY_FRESH_DAYS = 30;
 export const SIMILARITY_BONUS = { link: 0.2, event: 0.1, ticker: 0.05 };
+// The text similarity a pair needs before its shared signals are added.
+export const SIMILARITY_BONUS_MIN_TEXT = 0.3;
 const NAME_WEIGHT = 3;
 
 const STOP_WORDS = new Set(
@@ -147,7 +153,8 @@ export function scoreTopicPairs(topics, { now = Date.now(), freshDays = SIMILARI
       const text = a.length && b.length ? dot / (a.length * b.length) : 0;
       const links = shared(a.links, b.links);
       const eventDates = shared(a.eventDates, b.eventDates);
-      const bonus = (links.length ? SIMILARITY_BONUS.link : 0) + (eventDates.length ? SIMILARITY_BONUS.event : 0) + (tickers.length ? SIMILARITY_BONUS.ticker : 0);
+      const signals = (links.length ? SIMILARITY_BONUS.link : 0) + (eventDates.length ? SIMILARITY_BONUS.event : 0) + (tickers.length ? SIMILARITY_BONUS.ticker : 0);
+      const bonus = round2(text) >= SIMILARITY_BONUS_MIN_TEXT ? signals : 0;
       pairs.push({
         key: pairKey(a.id, b.id),
         a: { id: a.id, title: a.title, referenceName: a.referenceName },
