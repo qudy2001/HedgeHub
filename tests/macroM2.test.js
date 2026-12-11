@@ -3,13 +3,16 @@ import assert from "node:assert/strict";
 import {
   buildLiveSparklines,
   carryForward,
+  fxWithLateFill,
   parseBoeCsv,
   parseCbcM2,
   parseEcbCsv,
   parseEcosRows,
   parseImfCsv,
   parseSingStatSeries,
-  sumCommonMonths
+  parseValetSeries,
+  sumCommonMonths,
+  sumWithCarry
 } from "../server/macroM2.js";
 import { buildMacroDashboardPayload, setLiveM2 } from "../server/macroDashboard.js";
 
@@ -202,6 +205,66 @@ test("a late member is held at its last level for a limited number of months", (
     ["2027-01", 16],
     ["2027-02", 16]
   ]);
+});
+
+test("Bank of Canada observations are read oldest first", () => {
+  const rows = parseValetSeries(
+    {
+      observations: [
+        { d: "2026-09-01", V41552786: { v: "2866882" } },
+        { d: "2026-08-01", V41552786: { v: "2862201" } },
+        { d: "2026-07-01", V41552786: {} }
+      ]
+    },
+    "V41552786"
+  );
+
+  assert.deepEqual(rows, [
+    { ym: "2026-08", value: 2862201 },
+    { ym: "2026-09", value: 2866882 }
+  ]);
+  assert.throws(() => parseValetSeries({ message: "Series not found" }, "V1"), /no observations/);
+});
+
+test("a late exchange rate is reused for at most two months", () => {
+  const fx = fxWithLateFill([{ ym: "2026-08", value: 5.4 }, { ym: "2026-09", value: 5.5 }]);
+
+  assert.deepEqual([...fx.byMonth.entries()], [
+    ["2026-08", 5.4],
+    ["2026-09", 5.5],
+    ["2026-10", 5.5],
+    ["2026-11", 5.5]
+  ]);
+});
+
+test("a partial sum stops where half the members have really reported and counts the held ones", () => {
+  const series = (last, usd) => ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10"].filter((ym) => ym <= last).map((ym) => ({ ym, usd }));
+  const { monthly, heldCount } = sumWithCarry([series("2026-10", 1), series("2026-09", 10), series("2026-08", 100), series("2026-07", 1000)], 3);
+
+  // Two of four have reported September, so the total ends there; two are held.
+  assert.equal(monthly.at(-1).ym, "2026-09");
+  assert.equal(monthly.at(-1).usd, 1111);
+  assert.equal(heldCount, 2);
+
+  // A member older than the hold window takes the total back to its last month plus the hold.
+  const stale = sumWithCarry([series("2026-10", 1), series("2026-06", 10)], 1);
+  assert.equal(stale.monthly.at(-1).ym, "2026-07");
+});
+
+test("a live tile can carry its own label, such as how many economies a partial sum covers", () => {
+  setLiveM2({
+    tiles: {
+      "m2-rest": { id: "m2-rest", source: "test", asOf: "2026-09", valueUsd: 14e12, monthly: growthSeries(13, 14e12), label: "Rest of World M2 (19 economies)", detail: "A partial sum." }
+    }
+  });
+
+  const rest = m2Tiles().find((tile) => tile.id === "m2-rest");
+
+  assert.equal(rest.quality, "live");
+  assert.equal(rest.label, "Rest of World M2 (19 economies)");
+  assert.equal(rest.detail, "A partial sum.");
+
+  setLiveM2(null);
 });
 
 test("a live tile can replace the static description with what the figure actually is", () => {

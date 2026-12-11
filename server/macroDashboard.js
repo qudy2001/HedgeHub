@@ -439,6 +439,7 @@ function buildM2Tile(tile) {
     valueUsd: Math.round(live.valueUsd),
     changePct: monthSeries ? round((changeUsd / monthSeries[0]) * 100) : null,
     changeUsd: round(changeUsd),
+    ...(live.label ? { label: live.label } : {}),
     ...(live.detail ? { detail: live.detail } : {}),
     quality: "live",
     source: live.source,
@@ -539,7 +540,7 @@ export function buildMacroDashboardPayload() {
       "Tile sparklines are normalized lookback proxies anchored to the current USD value for each pool.",
       "Stocks and crypto use market-cap style estimates; ETFs use AUM; bonds, FX, commodities, money, and balance sheets use outstanding-value or reserve proxies.",
       "Most tiles use curated baseline estimates inside the app, with the live watchlist and strategy data acting as the real-time overlay.",
-      "M2 tiles use official series converted to USD at each month's FX: central banks for the US, Euro Area, Japan, China, UK, Hong Kong, Taiwan, Korea and Singapore, and IMF broad money for India, Thailand, Malaysia and Indonesia. Other Asia is those seven economies outside Japan, China and India; Indonesia is published late, so its latest level is held for up to three months. Rest of World M2 is a static estimate, marked est., with no measured change; any tile whose source is unreachable is marked the same way.",
+      "M2 tiles use official series converted to USD at each month's FX: central banks for the US, Euro Area, Japan, China, UK, Hong Kong, Taiwan, Korea and Singapore, and IMF broad money for India, Thailand, Malaysia and Indonesia. Other Asia is those seven economies outside Japan, China and India; Indonesia is published late, so its latest level is held for up to three months. Rest of World is a partial sum of 19 more economies (Canada from the Bank of Canada, the rest IMF broad money at IMF month-end rates), so it understates the true figure; members that report late are held for up to three months. Any tile whose source is unreachable falls back to a static estimate marked est.",
       "The gross total intentionally includes overlap across money, debt, and asset pools so you can compare scale, not calculate net wealth."
     ]
   };

@@ -6,12 +6,13 @@ What the topology shows for this section that is not finished. Nothing here has 
 
 ## 1. Finish the M2 regions
 
-**Today.** The global M2 heatmap uses official figures for the US, Euro area, Japan, China, the UK and India. Other Asia is the sum of Hong Kong, Taiwan, Korea, Singapore, Thailand, Malaysia and Indonesia. Rest of World is an estimate and is marked `est.` on the heatmap.
+**Today.** The global M2 heatmap uses official figures for the US, Euro area, Japan, China, the UK and India. Other Asia is the sum of Hong Kong, Taiwan, Korea, Singapore, Thailand, Malaysia and Indonesia. Rest of World is a measured partial sum of 19 economies, labelled with that count.
 
 **Decisions already made.**
 
 - UK: the Bank of England publishes its own estimate of M2 on the euro-area definition, so the tile uses that instead of M4.
 - India: the tile uses the IMF's broad money figure, compiled from Reserve Bank of India returns. It is the closest official series to M3 that can be read without a login.
+- Rest of World: a partial sum of the larger economies the IMF reports on time, plus Canada from its central bank. It understates the true figure, and the tile says how many economies it covers.
 - Different release dates: a regional total only covers months that every member has reported. Indonesia is the exception: the IMF publishes it a few months late, so its latest level is held for up to three months and the tile says so.
 
 **Planned work.**
@@ -19,10 +20,10 @@ What the topology shows for this section that is not finished. Nothing here has 
 | Region | What is missing | Open question |
 |---|---|---|
 | Other Asia | A current Indonesia figure and a registered Bank of Korea key | Bank Indonesia's own tables are spreadsheets on a site that refuses automated requests. Korea is read with the public sample key, ten rows a request; a free registered key (`BOK_ECOS_API_KEY`) is sturdier. |
-| Rest of World | A measured figure | Could be built from IMF broad money for the larger remaining economies. It would still be a partial sum, so it may stay an estimate. |
+| Rest of World | Russia, Saudi Arabia, Turkey, Sweden, Poland, South Africa | Their IMF series is missing or more than three months old; each would need its own central-bank source. |
 | China | History beyond 13 months | The mirror used for PBoC data keeps a rolling year, so 2-year and 5-year changes show n/a. |
 
-**Done when.** Indonesia no longer needs a held value, and Rest of World either shows a measured figure with its coverage stated or stays marked as an estimate.
+**Done when.** Indonesia no longer needs a held value.
 
 ## 2. Social feeds
 

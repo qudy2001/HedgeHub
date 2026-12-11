@@ -11,7 +11,7 @@ The left column of the topology. Everything HedgeHub knows about the outside wor
 | [Market data](#market-data) | Quotes, option chains, price bars, IV history, capital flow | Built |
 | [Prediction markets](#prediction-markets) | Polymarket event odds | Built |
 | [Strategies and calendars](#strategies-and-calendars) | TradingView strategy finder, economic and earnings calendars | Built |
-| [Macro](#macro) | Global M2 money supply | Built for US, Euro area, Japan, China, UK, India and Other Asia. Rest of World is an estimate: [roadmap](ROADMAP.md) |
+| [Macro](#macro) | Global M2 money supply | Built for every region. Rest of World is a partial sum of 19 economies: [roadmap](ROADMAP.md) |
 | [Social](#social) | X and Reddit discussion | Built, off by default |
 | [Manual](#manual-input) | Watchlist, catalysts, evidence review | Built |
 
@@ -61,9 +61,10 @@ Global M2 is rebuilt from official sources and converted to US dollars:
 | UK | Bank of England `LPMVWYH` (M2 on the euro-area definition) | GBP millions × USD/GBP |
 | India | IMF broad money, compiled from Reserve Bank of India returns | INR ÷ INR/USD |
 | Other Asia | Hong Kong (HKMA M2), Taiwan (CBC M2), Korea (Bank of Korea M2), Singapore (MAS M2 via SingStat), Thailand, Malaysia and Indonesia (IMF broad money) | Each converted at its own FX, summed over months all seven have reported |
-| FX | FRED daily H.10 | |
+| Rest of World | Canada (Bank of Canada M2 gross) and IMF broad money for Brazil, Australia, Switzerland, Mexico, UAE, Israel, Norway, Egypt, New Zealand, Chile, Colombia, Qatar, Algeria, Morocco, Argentina, Pakistan, Kuwait and Kazakhstan | Priced at the IMF month-end rate; a partial sum, so it understates the true figure |
+| FX | FRED daily H.10; ECB for the rupiah; IMF month-end rates for Rest of World | |
 
-Sources are checked hourly and refreshed daily. The UK publishes M4 and India M3 as their headline measures; the series above are the closest official figures to M2. The IMF publishes Indonesia a few months late, so its latest level is held for up to three months and the tile's tooltip says which month it is from; its rupiah rate is the ECB reference rate crossed with the euro-dollar rate, because FRED has none. Korea is read with the Bank of Korea's public sample key unless `BOK_ECOS_API_KEY` is set. Rest of World is an estimate and is marked `est.` on the heatmap, as is any tile whose source cannot be reached. See the [roadmap](ROADMAP.md).
+Sources are checked hourly and refreshed daily. The UK publishes M4 and India M3 as their headline measures; the series above are the closest official figures to M2. The IMF publishes Indonesia a few months late, so its latest level is held for up to three months and the tile's tooltip says which month it is from; its rupiah rate is the ECB reference rate crossed with the euro-dollar rate, because FRED has none. Korea is read with the Bank of Korea's public sample key unless `BOK_ECOS_API_KEY` is set. Rest of World leaves out economies whose IMF series is missing or more than three months old, such as Russia, Saudi Arabia, Turkey, Sweden, Poland and South Africa; its tile is labelled with how many economies it covers. Members report at different speeds, so each is held for up to three months and the total stops at the latest month at least half have reported. Any tile whose source cannot be reached falls back to a static estimate marked `est.`. See the [roadmap](ROADMAP.md).
 
 ## Social
 

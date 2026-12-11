@@ -13,7 +13,12 @@
 //          summed over the months all seven have reported. The IMF publishes Indonesia a few months late,
 //          so its latest level is held for up to INDONESIA_CARRY_MONTHS months and the tile says so.
 //          Korea uses BOK_ECOS_API_KEY when set; without it the public sample key is read ten rows at a time.
-// Rest of World has no measurable source and stays a labelled estimate.
+//   Rest of World  a partial sum of the larger economies outside the tiles above that publish on time:
+//          Canada (Bank of Canada M2 gross) and the REST_OF_WORLD_IMF list (IMF broad money), each priced at the
+//          IMF end-of-month rate. Members report at different speeds, so each is held for up to
+//          REST_CARRY_MONTHS months and the total stops at the month at least half have really reported.
+//          Russia, Saudi Arabia, Turkey, Sweden, Poland, South Africa and others are not in it: the IMF series
+//          for them is missing or more than three months old.
 // FX is FRED daily H.10 (DEXUSEU, DEXJPUS, DEXCHUS, DEXUSUK, DEXINUS, DEXHKUS, DEXTAUS, DEXTHUS, DEXMAUS,
 // DEXKOUS, DEXSIUS). FRED has no rupiah rate, so Indonesia uses the ECB rupiah reference rate crossed with DEXUSEU.
 
@@ -318,6 +323,76 @@ export function carryForward(series, months) {
 
 const INDONESIA_CARRY_MONTHS = 3;
 
+// Bank of Canada Valet: { observations: [{ d: "2026-09-01", V41552786: { v: "2866882" } }] }, CAD millions.
+export function parseValetSeries(json, seriesId) {
+  const observations = json?.observations;
+
+  if (!Array.isArray(observations)) {
+    throw new Error(`Bank of Canada series ${seriesId} returned no observations`);
+  }
+
+  return observations
+    .map((row) => ({ ym: String(row.d).slice(0, 7), value: Number(row[seriesId]?.v) }))
+    .filter((row) => /^\d{4}-\d{2}$/.test(row.ym) && Number.isFinite(row.value) && row.value > 0)
+    .sort((a, b) => a.ym.localeCompare(b.ym));
+}
+
+async function fetchCanadaM2() {
+  const seriesId = "V41552786";
+  return parseValetSeries(
+    await getJson(`https://www.bankofcanada.ca/valet/observations/${seriesId}/json?start_date=${HISTORY_START}`),
+    seriesId
+  );
+}
+
+// IMF end-of-month rates, national currency per USD. A rate that is a month or two
+// behind its money figure is reused, so a late FX print does not drop the month.
+export function fxWithLateFill(rows, months = 2) {
+  const byMonth = new Map(rows.map((row) => [row.ym, row.value]));
+  let last = rows.at(-1);
+
+  for (let step = 0; step < months && last; step += 1) {
+    last = { ym: nextMonth(last.ym), value: last.value };
+    byMonth.set(last.ym, last.value);
+  }
+
+  return { byMonth };
+}
+
+async function fetchImfFx(countries) {
+  const text = await getText(
+    `https://api.imf.org/external/sdmx/2.1/data/IMF.STA,ER/${countries.join("+")}.XDC_USD.EOP_RT.M?startPeriod=2020-09`,
+    { Accept: "application/vnd.sdmx.data+csv" }
+  );
+  const byCountry = parseImfCsv(text);
+  const fx = {};
+
+  for (const code of countries) {
+    if (!byCountry[code]?.length) {
+      throw new Error(`IMF exchange rate for ${code} returned no rows`);
+    }
+
+    fx[code] = fxWithLateFill(byCountry[code]);
+  }
+
+  return fx;
+}
+
+// Sums members that report at different speeds. Each is held at its last level for up to
+// carryMonths, and the total stops at the latest month at least half of them have really
+// reported, so it is never mostly held values.
+export function sumWithCarry(memberSeries, carryMonths) {
+  const lastReported = memberSeries.map((series) => series.at(-1)?.ym ?? "").sort((a, b) => b.localeCompare(a));
+  const cutoff = lastReported[Math.ceil(memberSeries.length / 2) - 1];
+  const monthly = sumCommonMonths(memberSeries.map((series) => carryForward(series, carryMonths))).filter((point) => point.ym <= cutoff);
+  const asOf = monthly.at(-1)?.ym;
+
+  return { monthly, heldCount: asOf ? lastReported.filter((ym) => ym < asOf).length : 0 };
+}
+
+const REST_CARRY_MONTHS = 3;
+const REST_OF_WORLD_IMF = ["BRA", "AUS", "CHE", "MEX", "ARE", "ISR", "NOR", "EGY", "NZL", "CHL", "COL", "QAT", "DZA", "MAR", "ARG", "PAK", "KWT", "KAZ"];
+
 // Adds member series month by month, keeping only months every member has reported,
 // so the total never mixes one economy's October with another's July.
 export function sumCommonMonths(memberSeries) {
@@ -437,6 +512,28 @@ const loaders = {
       monthly,
       `Hong Kong, Taiwan, Korea, Singapore, Thailand, Malaysia and Indonesia combined, in USD.${held}`
     );
+  },
+  "m2-rest": async () => {
+    const [canada, imf, fx] = await Promise.all([
+      fetchCanadaM2(),
+      fetchImfBroadMoney(REST_OF_WORLD_IMF),
+      fetchImfFx(["CAN", ...REST_OF_WORLD_IMF])
+    ]);
+    const members = [
+      buildUsdMonthly(canada, fx.CAN, perUsd(1e6)),
+      ...REST_OF_WORLD_IMF.map((code) => buildUsdMonthly(imf[code], fx[code], perUsd(1)))
+    ];
+    const { monthly, heldCount } = sumWithCarry(members, REST_CARRY_MONTHS);
+    const held = heldCount ? ` ${heldCount} of them had not yet reported that month and are held at their latest level.` : "";
+    return {
+      ...finish(
+        "m2-rest",
+        "Bank of Canada and IMF broad money, FX IMF",
+        monthly,
+        `A partial sum, in USD: ${members.length} economies led by Brazil, Australia, Canada, Switzerland and Mexico.${held} Russia, Saudi Arabia, Turkey and others are not included, so the true figure is higher.`
+      ),
+      label: `Rest of World M2 (${members.length} economies)`
+    };
   }
 };
 
