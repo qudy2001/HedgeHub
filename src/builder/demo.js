@@ -13,10 +13,10 @@ export function demoWorkspace(settings = {}) {
   const today = dateOnly(Date.now()),
     definition = { ...DEFAULT_STRATEGY, ...settings, pricingMode: "modeled" },
     datasets = {};
-  for (const [symbol, spot] of [
-    ["AAPL", 220],
-    ["MSFT", 420],
-    ["SPY", 590],
+  for (const [symbol, spot, own] of [
+    ["AAPL", 220, 0.007],
+    ["MSFT", 420, 0.0015],
+    ["SPY", 590, 0],
   ]) {
     const bars = [];
     for (let i = 560; i >= 0; i--) {
@@ -27,7 +27,9 @@ export function demoWorkspace(settings = {}) {
         (1 -
           0.00025 * i +
           0.028 * Math.sin(i * 0.19) +
-          0.008 * Math.cos(i * 0.47));
+          0.008 * Math.cos(i * 0.47) +
+          // Each sample stock's own wiggle, so the Market vs specific risk panel shows a split.
+          own * Math.sin(i * 1.3 + spot));
       // Open at the previous close so sample candles alternate between up and down days.
       const open = bars.length ? bars[bars.length - 1].close : close * 0.997;
       bars.push({

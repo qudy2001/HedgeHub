@@ -41,4 +41,4 @@ Stated on the topology and not currently planned to change:
 - **Early exercise is not modelled.** Prices are European reference prices.
 - **Discrete dividends are not modelled.** A continuous yield q is supported.
 - **Backtests use synthetic options** priced from historical volatility, not historical option fills.
-- **The Builder score is a heuristic.** Turning it into a checked probability is part of the [quant engine roadmap](../06-quant-engine/ROADMAP.md#7-sigmoid-and-cross-entropy).
+- **The Builder score is a heuristic.** Turning it into a checked probability is part of the [quant engine roadmap](../06-quant-engine/ROADMAP.md#5-sigmoid-and-cross-entropy).

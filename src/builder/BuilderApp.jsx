@@ -58,6 +58,7 @@ import {
   topicStanceCounts,
 } from "../../shared/catalystTracker.js";
 import { demoWorkspace } from "./demo.js";
+import { marketBetaSplit, BENCHMARK_SYMBOL, BETA_WINDOW } from "../../shared/quantStats.js";
 import InteractiveChart from "./InteractiveChart.jsx";
 import Sparkline from "./Sparkline.jsx";
 import { captureElement, saveSnapshot } from "./snapshots/capture.js";
@@ -72,6 +73,7 @@ const PANELS = [
   ["hedges", "Hedge choices", "shield"],
   ["technicals", "Stock technicals", "trend"],
   ["options", "Options analytics", "pie"],
+  ["risk-split", "Market vs specific risk", "pie"],
   ["valuation", "Agent valuation & options", "bulb"],
   ["seeking-alpha", "Seeking Alpha", "news"],
   ["oi-distribution", "Open interest distribution", "chart"],
@@ -102,6 +104,7 @@ const DEFAULT_LAYOUT = {
     "volume-distribution",
     "technicals",
     "options",
+    "risk-split",
     "past",
     "future",
     "payoff",
@@ -109,7 +112,7 @@ const DEFAULT_LAYOUT = {
     "strategy-score",
     "results",
   ],
-  layoutVersion: 5,
+  layoutVersion: 6,
   hidden: [],
   collapsed: [],
   metrics: {},
@@ -136,6 +139,12 @@ function restoreLayout(saved = {}) {
     const at = order.indexOf("valuation");
     order = [...order];
     order.splice(at < 0 ? order.length : at + 1, 0, "seeking-alpha");
+  }
+  // v6: the Market vs specific risk panel goes under Options analytics.
+  if ((saved.layoutVersion || 1) < 6 && !order.includes("risk-split")) {
+    const at = order.indexOf("options");
+    order = [...order];
+    order.splice(at < 0 ? order.length : at + 1, 0, "risk-split");
   }
   return {
     ...DEFAULT_LAYOUT,
@@ -174,6 +183,7 @@ const METRICS = {
   payoff: ["Net option cost", "Max loss", "Max gain", "Breakeven"],
   technicals: ["RSI", "EMA average", "Support", "Resistance"],
   options: ["IV", "HV", "IV rank", "Min OI"],
+  "risk-split": ["Beta", "Market part", "Specific part", "Specific vol", "Total vol"],
   valuation: ["Target", "Agent view", "What's happening", ...SUMMARY_SECTIONS],
 };
 const EVENT_EXTRA_GROUPS = [
@@ -898,6 +908,9 @@ function Workspace({ demo, user, logout, presentation }) {
     [distributionData, setDistributionData] = useState(null),
     [distributionLoading, setDistributionLoading] = useState(false),
     [distributionError, setDistributionError] = useState("");
+  // Daily SPY closes for the Market vs specific risk panel (fetched once; the server keeps them for hours).
+  const [benchmark, setBenchmark] = useState(null),
+    [benchmarkError, setBenchmarkError] = useState("");
   const sample = useMemo(() => (demo ? demoWorkspace() : null), [demo]);
   const [strategy, setStrategy] = useState(
       sample?.definition ?? DEFAULT_STRATEGY,
@@ -1184,6 +1197,11 @@ function Workspace({ demo, user, logout, presentation }) {
     symbol = selectedMonitoredStock ?? row?.symbol ?? strategy.symbols[0],
     dataset = datasets[symbol],
     tech = useMemo(() => technicals(dataset?.bars ?? []), [dataset]);
+  const benchmarkBars = demo ? datasets[BENCHMARK_SYMBOL]?.bars : benchmark?.bars,
+    riskSplit = useMemo(
+      () => (dataset?.bars?.length && benchmarkBars?.length ? marketBetaSplit(dataset.bars, benchmarkBars) : null),
+      [dataset, benchmarkBars],
+    );
   // Stock-side inputs for the Option and price summary panel (underlying IV first, then the selected row's).
   const summaryStats = useMemo(
     () => ({
@@ -1303,6 +1321,17 @@ function Workspace({ demo, user, logout, presentation }) {
       live = false;
     };
   }, [symbol, dataset?.asOf, demo, distributionDays, history]);
+  useEffect(() => {
+    if (demo || !symbol || benchmark) return;
+    let live = true;
+    setBenchmarkError("");
+    api("/builder/benchmark")
+      .then((data) => live && setBenchmark(data))
+      .catch((e) => live && setBenchmarkError(e.message));
+    return () => {
+      live = false;
+    };
+  }, [demo, symbol, benchmark]);
   useEffect(() => {
     setSnapshot(null);
     setSnapshotList([]);
@@ -2889,6 +2918,54 @@ function Workspace({ demo, user, logout, presentation }) {
             </small>
           </>
         );
+      case "risk-split": {
+        if (!dataset?.bars?.length) return <p className="subtle">Scan a stock to load its price history.</p>;
+        if (!benchmarkBars?.length)
+          return (
+            <p className="subtle">
+              {benchmarkError ? `${BENCHMARK_SYMBOL} prices unavailable: ${benchmarkError}` : `Loading ${BENCHMARK_SYMBOL} prices…`}
+            </p>
+          );
+        if (!riskSplit?.available) return <p className="subtle">{riskSplit?.reason ?? "Not enough history."}</p>;
+        const r = riskSplit,
+          market = Math.round(r.marketShare * 100);
+        return (
+          <>
+            {metrics("risk-split", [
+              ["Beta", num(r.beta, 2)],
+              ["Market part", `${market}%`],
+              ["Specific part", `${100 - market}%`],
+              ["Specific vol", pct(r.specificVol * 100)],
+              ["Total vol", pct(r.totalVol * 100)],
+            ])}
+            <div
+              className="risk-split-bar"
+              role="img"
+              aria-label={`Market part ${market}%, specific part ${100 - market}%`}
+            >
+              <span className="market" style={{ width: `${market}%` }}>
+                {market >= 12 ? `Market ${market}%` : ""}
+              </span>
+              <span className="specific" style={{ width: `${100 - market}%` }}>
+                {100 - market >= 12 ? `Specific ${100 - market}%` : ""}
+              </span>
+            </div>
+            <p className={`risk-split-verdict ${r.verdict.kind}`}>
+              <strong>{r.verdict.label}.</strong> {r.verdict.text}
+              {symbol === BENCHMARK_SYMBOL
+                ? ` ${BENCHMARK_SYMBOL} is the benchmark itself.`
+                : r.verdict.kind !== "stock" && r.beta > 0
+                  ? ` Index hedge: short about $${num(r.beta, 2)} of ${BENCHMARK_SYMBOL} per $1 of stock, which removes about ${market}% of the variance.`
+                  : ""}
+            </p>
+            <small className="subtle">
+              β {num(r.beta, 2)} ± {num(r.betaStdErr, 2)} · market vol {pct(r.marketVol * 100)} · daily log returns against{" "}
+              {BENCHMARK_SYMBOL}, {r.observations} sessions {r.from} to {r.to}
+              {r.observations < BETA_WINDOW ? ` (fewer than the usual ${BETA_WINDOW})` : ""}
+            </small>
+          </>
+        );
+      }
       case "oi-distribution":
       case "volume-distribution":
         return (

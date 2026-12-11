@@ -4,19 +4,19 @@
 
 The band along the bottom of the topology. Eight measures, each answering one question about risk.
 
-> **Read this first.** The topology shows this band as the finished design. Today only **Volatility and Sharpe ratio** is in the code. The other seven cards are planned, and the numbers in their example panels are sample numbers, not output from the product. The work for each is described in the [roadmap](ROADMAP.md).
+> **Read this first.** The topology shows this band as the finished design. Today **Volatility and Sharpe ratio** and **Market beta and specific return** are in the code, and Text similarity is partly built. The other cards are planned, and the numbers in their example panels are sample numbers, not output from the product. The work for each is described in the [roadmap](ROADMAP.md).
 
 <img src="../../images/en/topology/section-quant-engine.png" alt="Topology band: the eight quant engine cards" width="100%">
 
 | # | Measure | Question it answers | Status |
 |---|---|---|---|
 | 1 | [Volatility and Sharpe ratio](#volatility-and-sharpe-ratio) | How much does the price swing, and what did a backtest earn for its risk? | **Built** |
-| 2 | [Market beta and specific return](#market-beta-and-specific-return) | Is this stock's risk the market's, or its own? | Planned |
+| 2 | [Market beta and specific return](#market-beta-and-specific-return) | Is this stock's risk the market's, or its own? | **Built** |
 | 3 | [Covariance matrix and portfolio variance](#covariance-matrix-and-portfolio-variance) | How much risk does a new trade add to the portfolio? | Planned |
 | 4 | [Skew and kurtosis](#skew-and-kurtosis) | Are large drops more likely than the model assumes? | Planned |
 | 5 | [Entropy and Gini](#entropy-and-gini) | Is open interest or portfolio weight crowded in a few places? | Planned |
 | 6 | [Sigmoid and cross-entropy](#sigmoid-and-cross-entropy) | What probability does a score really correspond to? | Planned |
-| 7 | [Text similarity](#text-similarity) | Are two AI topics the same event? | Planned |
+| 7 | [Text similarity](#text-similarity) | Are two AI topics the same event? | Partly built |
 | 8 | [Backtest best practices](#backtest-best-practices) | Can this backtest be trusted? | Partly built |
 
 ## Volatility and Sharpe ratio
@@ -39,15 +39,17 @@ In the product:
 
 ## Market beta and specific return
 
-**Status: planned.** [Roadmap item 1](ROADMAP.md#1-market-beta-and-specific-return).
+**Status: built.** [Roadmap item 1](ROADMAP.md#1-market-beta-and-specific-return).
 
 <img src="../../images/en/topology/quant-beta.png" alt="Topology card: market beta and specific return, with sample numbers" width="870">
 
 Splits each stock's return into a market part and a stock-specific part. When the market part dominates, an index hedge covers most of the risk at lower cost. When the specific part dominates, a hedge on the stock itself applies.
 
+In the Builder this is the **Market vs specific risk** panel: β against SPY over 252 trading days, the market and specific shares of the variance, specific and total volatility, and the conclusion (market-driven at R² of 0.6 or more, stock-driven at 0.3 or less, mixed in between). Code: `marketBetaSplit` in `shared/quantStats.js`.
+
 ## Covariance matrix and portfolio variance
 
-**Status: planned.** [Roadmap item 2](ROADMAP.md#2-covariance-matrix-and-portfolio-variance).
+**Status: planned.** [Roadmap item 3](ROADMAP.md#3-covariance-matrix-and-portfolio-variance).
 
 <img src="../../images/en/topology/quant-covariance.png" alt="Topology card: covariance matrix and portfolio variance, with sample numbers" width="870">
 
@@ -55,7 +57,7 @@ Measures co-movement between positions from price history instead of inferring i
 
 ## Skew and kurtosis
 
-**Status: planned.** [Roadmap item 3](ROADMAP.md#3-skew-and-kurtosis).
+**Status: planned.** [Roadmap item 4](ROADMAP.md#4-skew-and-kurtosis).
 
 <img src="../../images/en/topology/quant-skew-kurtosis.png" alt="Topology card: skew and kurtosis, with sample numbers" width="870">
 
@@ -63,7 +65,7 @@ Quantifies how lopsided and how fat-tailed a stock's returns are. A normal curve
 
 ## Entropy and Gini
 
-**Status: planned.** [Roadmap item 4](ROADMAP.md#4-entropy-and-gini).
+**Status: planned.** [Roadmap item 2](ROADMAP.md#2-entropy-and-gini).
 
 <img src="../../images/en/topology/quant-entropy-gini.png" alt="Topology card: entropy and Gini concentration, with sample numbers" width="870">
 
@@ -71,7 +73,7 @@ Turns the spread of open interest across strikes, or of weight across a portfoli
 
 ## Sigmoid and cross-entropy
 
-**Status: planned.** [Roadmap item 7](ROADMAP.md#7-sigmoid-and-cross-entropy). This one needs months of saved snapshots with outcomes before it can be built.
+**Status: planned.** [Roadmap item 5](ROADMAP.md#5-sigmoid-and-cross-entropy). This one needs months of saved snapshots with outcomes before it can be built.
 
 <img src="../../images/en/topology/quant-sigmoid.png" alt="Topology card: sigmoid and cross-entropy calibration, with sample numbers" width="870">
 
@@ -79,7 +81,7 @@ Converts the 0 to 100 Builder score into a probability checked against actual ou
 
 ## Text similarity
 
-**Status: planned.** [Roadmap item 5](ROADMAP.md#5-text-similarity).
+**Status: partly built.** Possible duplicates on Topic radar are found this way; Daily desk topics and tracker matching are not. [Roadmap item 6](ROADMAP.md#6-text-similarity).
 
 <img src="../../images/en/topology/quant-text-similarity.png" alt="Topology card: text similarity for merging topics, with sample numbers" width="870">
 
@@ -87,7 +89,7 @@ When AI platforms report the same event under different headlines, similarity wo
 
 ## Backtest best practices
 
-**Status: partly built.** Results already carry `ENGINE_VERSION`. The held-out period, the count of configurations tried and the dated engine changes are planned: [roadmap item 6](ROADMAP.md#6-backtest-discipline).
+**Status: partly built.** Results already carry `ENGINE_VERSION`. The held-out period, the count of configurations tried and the dated engine changes are planned: [roadmap item 7](ROADMAP.md#7-backtest-discipline).
 
 <img src="../../images/en/topology/quant-backtest.png" alt="Topology card: backtest best practices, with sample numbers" width="870">
 

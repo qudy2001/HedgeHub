@@ -2,23 +2,23 @@
 
 **English** · [中文](../../zh/topology/06-quant-engine/ROADMAP.md) · [Back to Quant engine](README.md)
 
-The quant engine band on the topology shows what these features look like once they are done. Apart from volatility and Sharpe ratio, none of them has code yet, and the numbers in the example panels are illustrative. Nothing here has a committed date. Each item can be developed and released on its own; item 2 reuses the results of item 1.
+The quant engine band on the topology shows what these features look like once they are done. Volatility and Sharpe ratio and item 1 (market beta and specific return) are built; the other items have no code yet, and the numbers in their example panels are illustrative. Nothing here has a committed date. Each item can be developed and released on its own; item 3 reuses the results of item 1.
 
 Option pricing and IV rank formulas are already in the code and are out of scope here.
 
 ## Priorities
 
-| Order | Item | Plugs into | New data needed | Effort |
-|---|---|---|---|---|
-| 1 | Market beta and specific return | Builder score, Delta Hedge, tracker | None; SPY daily bars are already stored | Small |
-| 2 | Covariance matrix and portfolio variance | Scanner intelligence, paper trading | None | Medium |
-| 3 | Skew and kurtosis | Scanner intelligence, Builder risk flags | None | Small |
-| 4 | Entropy and Gini (concentration) | Open interest and volume distributions, portfolio impact | None | Small |
-| 5 | Text similarity (topic de-duplication) | Market topics, tracker | None; Chinese needs a word segmenter | Medium |
-| 6 | Backtest discipline | Backtests page | None | Medium |
-| 7 | Sigmoid and cross-entropy (calibration) | Builder score, Probability Mismatch, Daily desk status | Several months of snapshots with outcomes | Large |
+| Order | Item | Plugs into | New data needed | Effort | Status |
+|---|---|---|---|---|---|
+| 1 | Market beta and specific return | Builder stock page; later Builder score, Delta Hedge, tracker | None; SPY daily bars come from the same providers | Small | **Built** (Builder panel) |
+| 2 | Entropy and Gini (concentration) | Open interest and volume distributions, portfolio impact | None | Small | Planned |
+| 3 | Covariance matrix and portfolio variance | Scanner intelligence, paper trading | None | Medium | Planned |
+| 4 | Skew and kurtosis | Scanner intelligence, Builder risk flags | None | Small | Planned |
+| 5 | Sigmoid and cross-entropy (calibration) | Builder score, Probability Mismatch, Daily desk status | Several months of snapshots with outcomes | Large | Planned |
+| 6 | Text similarity (topic de-duplication) | Market topics, tracker | None; Chinese needs a word segmenter | Medium | Partly built (Topic radar) |
+| 7 | Backtest discipline | Backtests page | None | Medium | On hold |
 
-Items 1 and 2 come first: they are closest to hedging itself and only use daily bars that are already stored.
+Item 1 came first because it is closest to hedging itself and only needs daily bars. Calibration (item 5) cannot be fitted yet, but its first step, recording outcomes, should start early because the data takes months to collect.
 
 ## Already in use
 
@@ -31,17 +31,28 @@ $$\sigma=\sqrt{\frac{252}{n-1}\sum_{i=1}^{n}(r_i-\bar r)^2},\qquad r_i=\ln\frac{
 
 ## 1. Market beta and specific return
 
-$$r_i=\beta_i f_m+s_i,\qquad \beta_i=\frac{\mathrm{Cov}(r_i,r_m)}{\mathrm{Var}(r_m)}$$
+**Status: built.** Shown in the Builder as the **Market vs specific risk** panel, under Options analytics.
 
-$$\mathrm{Var}(r_i)=\beta_i^2\mathrm{Var}(f_m)+\mathrm{Var}(s_i)$$
+$$r_i=\alpha_i+\beta_i r_m+s_i,\qquad \beta_i=\frac{\mathrm{Cov}(r_i,r_m)}{\mathrm{Var}(r_m)}$$
 
-- **Today.** Scanners take `beta1y` straight from the data provider. Nothing is computed in-house and risk is not split into market and specific parts.
-- **Work.** Regress stored daily returns on SPY to get beta, the market share of variance (R²) and specific volatility.
-- **Output.** Each stock shows "market part x%, specific part y%" with a conclusion: an index hedge is enough when the market part is high; hedge the stock itself when the specific part is high.
-- **Side use.** On a quiet market day with a large specific return, prompt a catalyst check and suggest a tracker item.
-- **To decide.** The look-back window (252 trading days suggested) and the threshold for "high".
+$$\mathrm{Var}(r_i)=\beta_i^2\mathrm{Var}(r_m)+\mathrm{Var}(s_i),\qquad R^2=\frac{\beta_i^2\mathrm{Var}(r_m)}{\mathrm{Var}(r_i)}$$
 
-## 2. Covariance matrix and portfolio variance
+- **What it does.** Regresses the stock's last 252 daily log returns on SPY's by ordinary least squares, using only dates both series have. It reports β with its standard error, R² as the market part of the variance, and annualised total, market and specific volatility. Variances use n − 1 throughout, so the market part and the specific part add up to the total exactly.
+- **Data.** The stock's bars are the ones the Builder already loads. SPY daily closes come from `GET /api/builder/benchmark`, fetched from the same providers (Tiger, Yahoo, Stooq) and kept in server memory for six hours. Daily bars are fetched when needed and are not stored in the database; nothing new is stored for this item.
+- **Conclusion.** R² of 0.6 or more: market-driven, so an index hedge covers most of the risk. Shorting β dollars of SPY per dollar of stock removes about R² of the variance. R² of 0.3 or less: stock-driven, so hedge the stock itself. In between: mixed. With fewer than 60 shared trading days no split is shown.
+- **Code.** `marketBetaSplit` in `shared/quantStats.js`, `server/builder/benchmark.js`, the `risk-split` panel in `src/builder/BuilderApp.jsx`. Tests: `tests/quantStats.test.js`, `tests/builderBenchmark.test.js`.
+- **Not built yet.** Feeding the split into the Builder score, Delta Hedge and the tracker; showing the provider's `beta1y` alongside for comparison; the prompt to check for a catalyst on a quiet market day with a large specific return. The latest day's specific return and its z-score are already computed for that prompt.
+
+## 2. Entropy and Gini
+
+$$H=-\sum_{i=1}^{n}p_i\log_2 p_i,\qquad G=\sum_{k=1}^{K}p_k(1-p_k)$$
+
+- **Work.** Let p be each strike's share of open interest (or volume) and normalise entropy into a 0 to 100 concentration.
+- **Output.** One concentration number on the distribution panels. The same measure on portfolio weight by sector replaces the "low, medium, high" overlap label.
+- **Where.** `shared/optionDistribution.js` already aggregates by strike and can be reused.
+- **Later.** With outcome data, information gain can test which of the four score parts best separates good from bad.
+
+## 3. Covariance matrix and portfolio variance
 
 $$\mathrm{Var}(r_p)=\mathbf{x}^{T}\left(\mathbf{B}\mathbf{F}\mathbf{B}^{T}+\mathbf{S}\right)\mathbf{x}$$
 
@@ -53,7 +64,7 @@ x is position weights, B betas, F factor variance, S the diagonal matrix of spec
 - **Depends on.** Beta and specific variance from item 1.
 - **Note.** Option positions must first be converted to delta-equivalent stock exposure. That step needs its own design.
 
-## 3. Skew and kurtosis
+## 4. Skew and kurtosis
 
 $$\gamma=E\left[\left(\frac{r-\mu}{\sigma}\right)^{3}\right],\qquad \kappa=E\left[\left(\frac{r-\mu}{\sigma}\right)^{4}\right]$$
 
@@ -62,16 +73,16 @@ $$\gamma=E\left[\left(\frac{r-\mu}{\sigma}\right)^{3}\right],\qquad \kappa=E\lef
 - **Output.** A "heavy downside tail" flag when skew is negative or kurtosis is clearly above 3, and a comparison with the option market's `putCallSkew` to judge whether puts are cheap or expensive against history.
 - **To decide.** Whether to adjust the weight of the −30% scenario in the protection score. Changing the score formula changes existing behaviour and needs agreement first.
 
-## 4. Entropy and Gini
+## 5. Sigmoid and cross-entropy
 
-$$H=-\sum_{i=1}^{n}p_i\log_2 p_i,\qquad G=\sum_{k=1}^{K}p_k(1-p_k)$$
+$$\hat p=\frac{1}{1+e^{-(wx+b)}},\qquad CE=-\frac{1}{m}\sum_{j=1}^{m}\left[y_j\ln\hat p_j+(1-y_j)\ln(1-\hat p_j)\right]$$
 
-- **Work.** Let p be each strike's share of open interest (or volume) and normalise entropy into a 0 to 100 concentration.
-- **Output.** One concentration number on the distribution panels. The same measure on portfolio weight by sector replaces the "low, medium, high" overlap label.
-- **Where.** `shared/optionDistribution.js` already aggregates by strike and can be reused.
-- **Later.** With outcome data, information gain can test which of the four score parts best separates good from bad.
+- **Today.** The Builder score is a heuristic. The documentation says plainly that it is not a probability of profit.
+- **Work.** Fit a logistic regression on saved snapshots and their later outcomes to map the score to the probability that "this hedge did its job". Use cross-entropy to score Polymarket odds, option-implied odds and each AI platform's calls.
+- **Prerequisite.** A definition of "did its job", and several months of snapshots with outcomes. Snapshots have only been kept at up to five a day since November 2026, so there is not enough data yet.
+- **First step.** Record the outcome at expiry on each snapshot now. The model comes later.
 
-## 5. Text similarity
+## 6. Text similarity
 
 $$\cos\theta=\frac{\mathbf{A}\cdot\mathbf{B}}{\lVert\mathbf{A}\rVert\,\lVert\mathbf{B}\rVert},\qquad J(A,B)=\frac{|A\cap B|}{|A\cup B|}$$
 
@@ -81,21 +92,12 @@ $$\cos\theta=\frac{\mathbf{A}\cdot\mathbf{B}}{\lVert\mathbf{A}\rVert\,\lVert\mat
 - **Not built.** The same check for Daily desk topics, and suggesting which tracker item a new topic belongs to.
 - **Optional.** A sentiment word list (Loughran-McDonald) as a rule-based second opinion on each AI stance. That list is English only.
 
-## 6. Backtest discipline
+## 7. Backtest discipline
 
 - **Held-out period.** Split each backtest into in-sample and out-of-sample and show the out-of-sample result separately.
 - **Count the tries.** Show how many configurations a strategy has been run with.
 - **Date the model changes.** Results already carry `ENGINE_VERSION` (currently `studio-v1`). The start date of each version still needs recording, as the starting point for true out-of-sample performance.
 - **Output.** The backtests page shows in-sample Sharpe, out-of-sample Sharpe, configurations tried and the date the engine last changed, side by side.
-
-## 7. Sigmoid and cross-entropy
-
-$$\hat p=\frac{1}{1+e^{-(wx+b)}},\qquad CE=-\frac{1}{m}\sum_{j=1}^{m}\left[y_j\ln\hat p_j+(1-y_j)\ln(1-\hat p_j)\right]$$
-
-- **Today.** The Builder score is a heuristic. The documentation says plainly that it is not a probability of profit.
-- **Work.** Fit a logistic regression on saved snapshots and their later outcomes to map the score to the probability that "this hedge did its job". Use cross-entropy to score Polymarket odds, option-implied odds and each AI platform's calls.
-- **Prerequisite.** A definition of "did its job", and several months of snapshots with outcomes. Snapshots have only been kept at up to five a day since November 2026, so there is not enough data yet.
-- **First step.** Record the outcome at expiry on each snapshot now. The model comes later.
 
 ## Not recommended for now
 

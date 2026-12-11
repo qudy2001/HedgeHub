@@ -3721,3 +3721,37 @@ body.studio-body:before {
   font-size: 13px;
 }
 .snap-toast.error { border-color: var(--s-red, #ce414b); }
+/* Market vs specific risk (quant engine item 1) */
+.panel-risk-split {
+  grid-column: 1/-1;
+}
+.risk-split-bar {
+  display: flex;
+  height: 22px;
+  margin: 10px 0 8px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid var(--s-line);
+  font-size: 11px;
+  font-weight: 650;
+}
+.risk-split-bar span {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.risk-split-bar .market {
+  background: #2f80ed;
+  color: #fff;
+}
+.risk-split-bar .specific {
+  background: var(--s-catalyst);
+  color: #fff;
+}
+.risk-split-verdict {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}

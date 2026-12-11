@@ -22,6 +22,7 @@ import {
 import { fetchQuotes, fetchOptionChain } from "../providers/marketData.js";
 import { getTigerRateLimitState, withRateLimitWaiting } from "../providers/tiger.js";
 import { fetchStockDailyOhlcHistory } from "../stockOhlcHistory.js";
+import { createBenchmarkLoader } from "./benchmark.js";
 import { buildPriceZones } from "../coveredIncomeScanner.js";
 import {
   fetchCompanyEventsCalendar,
@@ -202,6 +203,8 @@ export function registerBuilderRoutes(
     researchService = null,
     loadMacro = defaultMacro,
     loadDistribution = createDistributionLoader(),
+    // Daily SPY closes for the market / specific risk split (shared/quantStats.js).
+    loadBenchmark = createBenchmarkLoader(),
     // Fetch the full option chain as part of a single-stock scan, so its snapshot does not depend on the browser.
     captureChainOnScan = false,
     // Hourly rotating scan of each user's monitored stocks: { hedgeScan?(body), intervalMs?, firstRoundMs?,
@@ -282,6 +285,13 @@ export function registerBuilderRoutes(
       res.json(data);
     } catch (e) {
       res.status(400).json({ error: e.message });
+    }
+  });
+  app.get("/api/builder/benchmark", async (req, res) => {
+    try {
+      res.json(await loadBenchmark());
+    } catch (e) {
+      res.status(503).json({ error: e.message });
     }
   });
   // Preferences that apply to everything a user does in the Builder. Unknown keys are dropped, bad values fall back.
