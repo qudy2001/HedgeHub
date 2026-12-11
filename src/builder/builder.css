@@ -1621,26 +1621,9 @@ body.studio-body:before {
   grid-template-columns: 1fr;
   gap: 16px;
 }
-.stock-analysis-body {
-  display: grid;
-  grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
-  gap: 20px;
-  align-items: start;
-}
-.stock-analysis-research {
-  min-width: 0;
-}
+.stock-analysis-research,
 .stock-analysis-body .stock-analysis-evidence {
-  margin-top: 10px;
   min-width: 0;
-}
-.stock-analysis-body .report-text {
-  max-height: 420px;
-}
-@media (max-width: 1100px) {
-  .stock-analysis-body {
-    grid-template-columns: 1fr;
-  }
 }
 .stock-analysis-card-actions {
   display: flex;
@@ -1687,6 +1670,36 @@ body.studio-body:before {
   border-radius: 6px;
   padding: 10px;
   margin-top: 8px;
+}
+/* Side by side: the report box and the three evidence columns share one row, so they start and end level.
+   Row 1 holds the price target and the "Supporting evidence" heading, row 2 the boxes. */
+@media (min-width: 1101px) {
+  .stock-analysis-body {
+    display: grid;
+    grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto auto;
+    column-gap: 20px;
+  }
+  .stock-analysis-research,
+  .stock-analysis-body .stock-analysis-evidence {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    margin-top: 0;
+  }
+  .stock-analysis-body .stock-analysis-evidence h3 {
+    align-self: end;
+    margin-bottom: 4px;
+  }
+  .stock-analysis-body .tracker-columns {
+    margin-top: 8px;
+  }
+  /* The report takes the height the evidence columns set and scrolls inside, instead of setting the row height itself. */
+  .stock-analysis-body .report-text {
+    contain: size;
+    min-height: 260px;
+    max-height: none;
+  }
 }
 .stock-analysis-evidence {
   margin-top: 14px;
@@ -3651,4 +3664,24 @@ body.studio-body:before {
 .hedge-slider .hs-note {
   font-size: 9px;
   margin-top: 6px;
+}
+
+/* Reverse (other side of the trade) toggle on the payoff panel and each scan result */
+.reverse-toggle.active {
+  border-color: var(--s-earnings);
+  color: var(--s-earnings);
+  background: color-mix(in srgb, var(--s-earnings) 12%, transparent);
+}
+.row-reverse {
+  display: block;
+  margin-top: 4px;
+  padding: 1px 7px;
+  font-size: 11px;
+  line-height: 1.5;
+  border: 1px solid var(--s-line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
 }

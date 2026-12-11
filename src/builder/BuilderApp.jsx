@@ -23,6 +23,8 @@ import {
   applyCatalysts,
   payoff,
   summarizePosition,
+  canReversePosition,
+  reversePosition,
   technicals,
   realizedVol,
   DAY,
@@ -1232,21 +1234,33 @@ function Workspace({ demo, user, logout, presentation }) {
     () => (polymarketResult?.rows ?? []).map((r) => polymarketTableRow(r, hedgeScan.at)),
     [polymarketResult, hedgeScan.at],
   );
+  // Scan results the user flipped to the opposite side (buy <-> sell, YES <-> NO); view-only, never saved.
+  const [reversedIds, setReversedIds] = useState(() => new Set());
+  const toggleReversed = useCallback(
+    (id) =>
+      setReversedIds((ids) => {
+        const next = new Set(ids);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      }),
+    [],
+  );
   const row = useMemo(() => {
     const pool = [...rows, ...pmRows].filter(
       (r) =>
         (!selectedMonitoredStock || r.symbol === selectedMonitoredStock) &&
         r.legs.length,
     );
-    return pool.find((r) => r.id === selectedId) ?? pool[0] ?? null;
-  }, [rows, pmRows, selectedId, selectedMonitoredStock]);
+    const found = pool.find((r) => r.id === selectedId) ?? pool[0] ?? null;
+    return found && reversedIds.has(found.id) ? reversePosition(found) : found;
+  }, [rows, pmRows, selectedId, selectedMonitoredStock, reversedIds]);
   // A snapshot is scored with the tracking items it was scanned with, so its ratings read as they did then.
   const scoreItems = history?.scan.items ?? items;
   const ratedRows = useMemo(
     () => rows.map((r) => applyCatalysts(r, scoreItems, includeCatalysts)),
     [rows, scoreItems, includeCatalysts],
   );
-  const selected = ratedRows.find((r) => r.id === row?.id),
+  const selected = row?.reversed ? undefined : ratedRows.find((r) => r.id === row?.id),
     symbol = selectedMonitoredStock ?? row?.symbol ?? strategy.symbols[0],
     dataset = datasets[symbol],
     tech = useMemo(() => technicals(dataset?.bars ?? []), [dataset]);
@@ -1268,7 +1282,10 @@ function Workspace({ demo, user, logout, presentation }) {
     () => selected ?? applyCatalysts({ symbol, template: row?.template, baseScore: null, scoreRange: [0, 0] }, scoreItems, includeCatalysts),
     [selected, symbol, row?.template, scoreItems, includeCatalysts],
   );
-  const tableRows = useMemo(() => [...ratedRows, ...pmRows], [ratedRows, pmRows]);
+  const tableRows = useMemo(
+    () => [...ratedRows, ...pmRows].map((r) => (reversedIds.has(r.id) ? reversePosition(r) : r)),
+    [ratedRows, pmRows, reversedIds],
+  );
   const quoteSizeAvailable = tableRows.some((r) => minLegValue(r, quoteSize) != null);
   const chainScanRows = useMemo(
     () => tableRows.filter((r) => r.symbol === symbol && r.legs.length > 0),
@@ -1942,6 +1959,16 @@ function Workspace({ demo, user, logout, presentation }) {
           {title}
         </h2>
         <div>
+          {id === "payoff" && row && canReversePosition(row) && (
+            <button
+              className={`quiet reverse-toggle${row.reversed ? " active" : ""}`}
+              aria-pressed={Boolean(row.reversed)}
+              title="Take the other side of every leg: buys become sells, Polymarket YES becomes NO"
+              onClick={() => toggleReversed(row.id)}
+            >
+              ⇄ {row.reversed ? "Reversed" : "Reverse"}
+            </button>
+          )}
           <button
             className="quiet"
             onClick={() =>
@@ -2408,7 +2435,24 @@ function Workspace({ demo, user, logout, presentation }) {
                   <td>
                     <b>{r.symbol}</b>
                   </td>
-                  <td>{r.name}</td>
+                  <td>
+                    {r.name}
+                    {canReversePosition(r) && (
+                      <button
+                        className={`reverse-toggle row-reverse${r.reversed ? " active" : ""}`}
+                        aria-pressed={Boolean(r.reversed)}
+                        aria-label={`${r.reversed ? "Undo reverse of" : "Reverse"} ${r.symbol} ${r.name}`}
+                        title="Take the other side of every leg: buys become sells, Polymarket YES becomes NO"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedId(r.id);
+                          toggleReversed(r.id);
+                        }}
+                      >
+                        ⇄ {r.reversed ? "Reversed" : "Reverse"}
+                      </button>
+                    )}
+                  </td>
                   <td>
                     {(r.kind === "polymarket" ? ["Polymarket Hedge"] : hedgeChoicesForRow(r)).map((label) => (
                       <span key={label} className="pill hedge-choice">
@@ -2422,9 +2466,9 @@ function Workspace({ demo, user, logout, presentation }) {
                       <span className="leg-list">
                         <span>
                           <b className="positive">
-                            Buy {r.pm.pmSide} {num(r.pm.pmShares, 0)}×
+                            Buy {r.binary?.outcome ?? r.pm.pmSide} {num(r.binary?.quantity ?? r.pm.pmShares, 0)}×
                           </b>{" "}
-                          @ {money(r.pm.pmPrice, 3)} ·{" "}
+                          @ {money(r.binary?.entryPrice ?? r.pm.pmPrice, 3)} ·{" "}
                           {r.pm.marketUrl ? (
                             <a href={r.pm.marketUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
                               {r.pm.question}
@@ -2453,7 +2497,7 @@ function Workspace({ demo, user, logout, presentation }) {
                         setModal({ type: "result", row: r });
                       }}
                     >
-                      {r.shares > 0 && <span>Hold {r.shares} shares</span>}
+                      {r.shares !== 0 && <span>{r.shares > 0 ? "Hold" : "Short"} {Math.abs(r.shares)} shares</span>}
                       {r.legs.map((l, i) => (
                         <span key={i}>
                           <b className={l.quantity > 0 ? "positive" : "negative"}>
@@ -2470,7 +2514,7 @@ function Workspace({ demo, user, logout, presentation }) {
                   </td>
                   <td>
                     <span className="quote-list">
-                      {(r.kind === "polymarket" || r.shares > 0) && <span>&nbsp;</span>}
+                      {(r.kind === "polymarket" || r.shares !== 0) && <span>&nbsp;</span>}
                       {r.legs.map((l, i) => (
                         <span key={i}>
                           <b className="positive">{l.bidSize ?? "—"}</b>/<b className="negative">{l.askSize ?? "—"}</b>
@@ -2480,7 +2524,7 @@ function Workspace({ demo, user, logout, presentation }) {
                   </td>
                   <td>
                     <span className="quote-list">
-                      {(r.kind === "polymarket" || r.shares > 0) && <span>&nbsp;</span>}
+                      {(r.kind === "polymarket" || r.shares !== 0) && <span>&nbsp;</span>}
                       {r.legs.map((l, i) => (
                         <span key={i}>
                           <b className="positive">{l.bid != null ? num(l.bid, 2) : "—"}</b>/<b className="negative">{l.ask != null ? num(l.ask, 2) : "—"}</b>
@@ -2570,8 +2614,11 @@ function Workspace({ demo, user, logout, presentation }) {
                     </span>
                   </td>
                   <td>
-                    {r.kind === "polymarket" ? (
-                      <span className="subtle" title="Polymarket candidates are not scored yet">
+                    {r.kind === "polymarket" || r.reversed ? (
+                      <span
+                        className="subtle"
+                        title={r.reversed ? "Scores apply to the scanned direction, not the reversed one" : "Polymarket candidates are not scored yet"}
+                      >
                         Unscored
                       </span>
                     ) : (
@@ -2662,7 +2709,7 @@ function Workspace({ demo, user, logout, presentation }) {
               ],
             ])}
             <ScenarioHeatmap
-              key={row.id}
+              key={`${row.id}:${row.reversed ? "r" : "n"}`}
               title={row.binary ? "Polymarket + option payoff heatmap" : "Option payoff heatmap"}
               description="Stock price × date · modeled P&L"
               startDate={row.asOf.slice(0, 10)}
@@ -2726,7 +2773,7 @@ function Workspace({ demo, user, logout, presentation }) {
             </div>
             {hedgeTab === "slider" ? (
               row ? (
-                <HedgePriceSlider key={row.id} row={row} />
+                <HedgePriceSlider key={`${row.id}:${row.reversed ? "r" : "n"}`} row={row} />
               ) : (
                 <p className="subtle">Select a position from a scan to try prices on it.</p>
               )
@@ -2791,13 +2838,14 @@ function Workspace({ demo, user, logout, presentation }) {
             )}
             {hedgeScan.error && <p className="negative">{hedgeScan.error}</p>}
             <div className="position">
-              <strong>Selected position</strong>
+              <strong>Selected position{row?.reversed ? " · reversed" : ""}</strong>
               <small>{row?.expiry ?? `${strategy.dte} days`}</small>
               {row ? (
                 <>
-                  {row.shares > 0 && (
+                  {row.shares !== 0 && (
                     <p>
-                      {row.shares} {row.symbol} shares
+                      {row.shares < 0 && <span className="negative">↘ Short </span>}
+                      {Math.abs(row.shares)} {row.symbol} shares
                     </p>
                   )}
                   {row.binary && (

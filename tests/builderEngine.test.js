@@ -6,6 +6,9 @@ import {
   buildCandidates,
   payoff,
   summarizePosition,
+  reversePosition,
+  canReversePosition,
+  binaryPnl,
   applyCatalysts,
   backtest,
   addDays,
@@ -297,4 +300,64 @@ test("a failed or unfinished agent run keeps the last saved research", async () 
   assert.equal(afterSuccess.valuations.find((v) => v.symbol === "NVDA").rating, "Strong bearish");
   assert.equal(afterSuccess.valuations.find((v) => v.symbol === "TSLA").rating, "Neutral");
   assert.equal(afterSuccess.suggestions.length, 0);
+});
+
+test("reversing a position takes the other side of every leg and mirrors the payoff", () => {
+  const r = collar();
+  r.legs[0].price = 4;
+  r.legs[1].price = 2.15;
+  r.netDebit = 185;
+  r.fees = 0;
+  Object.assign(r, summarizePosition(r));
+  const rev = reversePosition(r);
+  assert.equal(rev.reversed, true);
+  assert.equal(rev.shares, -r.shares);
+  rev.legs.forEach((l, i) => assert.equal(l.quantity, -r.legs[i].quantity));
+  assert.ok(Math.abs(rev.netDebit + 185) < 1e-8);
+  for (const s of [0, 150, 209, 220, 231, 300])
+    assert.ok(Math.abs(payoff(rev, s) + payoff(r, s)) < 1e-8);
+  assert.equal(rev.overall, null);
+  // The scanned row is left untouched, and reversing twice returns the original trades.
+  assert.equal(r.reversed, undefined);
+  const back = reversePosition(rev);
+  back.legs.forEach((l, i) => assert.equal(l.quantity, r.legs[i].quantity));
+});
+
+test("reversing crosses the spread and swaps the Polymarket outcome", () => {
+  const row = {
+    id: "pm:x",
+    kind: "polymarket",
+    name: "PM YES + Long Put",
+    symbol: "NVDA",
+    template: "polymarket",
+    asOf: "2026-12-10T00:00:00Z",
+    expiry: "2026-12-21",
+    spot: 132.82,
+    shares: 0,
+    fees: 0,
+    iv: 0.75,
+    legs: [{ quantity: 1, strike: 147, type: "put", expiry: "2026-12-21", price: 16.53, bid: 15.6, ask: 17.45, iv: 0.75 }],
+    binary: {
+      outcome: "YES",
+      quantity: 13333,
+      entryPrice: 0.075,
+      target: 184,
+      direction: "up",
+      resolution: "2026-12-31",
+      yesNow: 0.075,
+      iv: 0.75,
+      spotNow: 132.82,
+      asOf: "2026-12-10T00:00:00Z",
+    },
+    netDebit: 13333 * 0.075 + 1653,
+  };
+  Object.assign(row, summarizePosition(row));
+  const rev = reversePosition(row);
+  assert.equal(rev.legs[0].quantity, -1);
+  assert.equal(rev.legs[0].price, 15.6);
+  assert.equal(rev.binary.outcome, "NO");
+  assert.ok(Math.abs(rev.binary.entryPrice - 0.925) < 1e-12);
+  assert.ok(Math.abs(rev.netDebit - (13333 * 0.925 - 1560)) < 1e-6);
+  assert.ok(Math.abs(binaryPnl(rev.binary, 140, "2026-12-15") + binaryPnl(row.binary, 140, "2026-12-15")) < 1e-6);
+  assert.equal(canReversePosition({ ...row, binary: undefined }), false);
 });

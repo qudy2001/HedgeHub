@@ -248,6 +248,54 @@ export function summarizePosition(row) {
     ),
   };
 }
+// The opposite side of every trade in a row: bought legs are sold at the bid, sold legs are bought at the ask,
+// held shares become a short, and the Polymarket leg swaps YES and NO (priced at 1 - the other side, since the
+// scan carries no separate quote for it). Scores are dropped: they were worked out for the scanned direction.
+export function canReversePosition(row) {
+  return Boolean(row?.legs?.length) && (row.kind !== "polymarket" || Boolean(row.binary));
+}
+export function reversePosition(row) {
+  if (!canReversePosition(row)) return row;
+  const legs = row.legs.map((l) => {
+    const quantity = -l.quantity;
+    const quote = quantity > 0 ? l.ask : l.bid;
+    return { ...l, quantity, price: quote > 0 ? quote : l.price };
+  });
+  const binary = row.binary
+    ? {
+        ...row.binary,
+        outcome: row.binary.outcome === "NO" ? "YES" : "NO",
+        entryPrice: clamp(1 - row.binary.entryPrice, 0, 1),
+      }
+    : row.binary;
+  const next = {
+    ...row,
+    legs,
+    binary,
+    shares: -row.shares || 0,
+    reversed: true,
+    name: `Reversed ${row.name}`,
+    netDebit:
+      legs.reduce((sum, l) => sum + l.quantity * 100 * l.price, 0) +
+      (binary ? binary.quantity * binary.entryPrice : 0),
+    overall: null,
+    baseScore: null,
+    catalystImpact: 0,
+    riskAdjustment: null,
+  };
+  Object.assign(next, summarizePosition(next));
+  // An open-ended loss has no capital at risk to divide by; use the notional of what is sold short instead.
+  if (next.maxLoss == null)
+    next.capital = Math.max(
+      next.capital,
+      Math.abs(next.shares) * next.spot,
+      ...legs.filter((l) => l.quantity < 0).map((l) => l.strike * 100 * -l.quantity),
+    );
+  if (row.kind === "polymarket")
+    next.downBreakeven = next.breakevens.length ? Math.min(...next.breakevens) : null;
+  else Object.assign(next, incomeMetrics(next));
+  return next;
+}
 // Scanner-table metrics shared with the covered-income scanner columns.
 // EV uses a risk-neutral lognormal at the legs' average IV (or realized vol), so it is a model estimate.
 export function incomeMetrics(row) {
