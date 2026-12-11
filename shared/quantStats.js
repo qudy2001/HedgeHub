@@ -104,3 +104,37 @@ export function riskSplitVerdict(marketShare) {
     text: "An index hedge covers part of the risk; the stock's own part needs a hedge on the stock.",
   };
 }
+
+// Item 2: entropy and Gini concentration. `weights` is a list of { key, value } (for example open interest
+// per strike); zero and missing values are ignored.
+//   p_i = value_i / total
+//   entropy H = −Σ p_i log2 p_i (bits); effective count = 2^H, the number of equal slices that would give
+//   the same entropy; score = 100 × (1 − H / log2 n), 0 when spread evenly over the n slices with a value
+//   and 100 when everything sits in one; Gini impurity G = Σ p_i (1 − p_i) = 1 − Σ p_i².
+export function concentration(weights = [], { top = 3 } = {}) {
+  const items = weights
+    .map((w) => ({ key: w.key, value: Number(w.value) }))
+    .filter((w) => Number.isFinite(w.value) && w.value > 0);
+  const total = items.reduce((t, w) => t + w.value, 0),
+    n = items.length;
+  if (!n) return null;
+  let entropy = 0,
+    sumSquares = 0;
+  for (const w of items) {
+    const p = w.value / total;
+    entropy -= p * Math.log2(p);
+    sumSquares += p * p;
+  }
+  entropy = Math.max(entropy, 0);
+  const ranked = items.sort((a, b) => b.value - a.value).slice(0, top);
+  return {
+    count: n,
+    total,
+    entropy,
+    effectiveCount: 2 ** entropy,
+    score: n > 1 ? Math.round(100 * Math.min(Math.max(1 - entropy / Math.log2(n), 0), 1)) : 100,
+    gini: 1 - sumSquares,
+    top: ranked.map((w) => ({ key: w.key, value: w.value, share: w.value / total })),
+    topShare: ranked.reduce((t, w) => t + w.value, 0) / total,
+  };
+}

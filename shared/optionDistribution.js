@@ -1,3 +1,5 @@
+import { concentration } from "./quantStats.js";
+
 const DAY = 86400000;
 const iso = (value) => new Date(value).toISOString().slice(0, 10);
 export function expiryBucket(date, grouping) {
@@ -123,10 +125,13 @@ export function distribution(
     unusualCount = 0,
     unusualChecked = 0,
     unusualRose = 0;
+  // Calls plus puts at each listed strike, before strikes are grouped into bars, for the concentration measure.
+  const byStrike = new Map();
   for (const c of valid) {
     const value = Number(c[metric]),
       dte = (Date.parse(c.expiration) - Date.parse(asOf)) / DAY;
     total += value;
+    byStrike.set(c.strike, (byStrike.get(c.strike) ?? 0) + value);
     if (dte <= 30) near += value;
     else if (dte <= 90) mid += value;
     else far += value;
@@ -228,5 +233,6 @@ export function distribution(
     from: dates[0],
     to: dates.at(-1),
     strikeGrouped: step > 1,
+    concentration: concentration([...byStrike].map(([key, value]) => ({ key, value }))),
   };
 }

@@ -5,7 +5,9 @@ import {
   marketBetaSplit,
   riskSplitVerdict,
   BETA_WINDOW,
+  concentration,
 } from "../shared/quantStats.js";
+import { distribution } from "../shared/optionDistribution.js";
 
 // Deterministic pseudo-random numbers in [-0.5, 0.5).
 function rng(seed) {
@@ -98,4 +100,52 @@ test("verdict thresholds: 0.6 and above is index, 0.3 and below is stock", () =>
   assert.equal(riskSplitVerdict(0.31).kind, "mixed");
   assert.equal(riskSplitVerdict(0.3).kind, "stock");
   assert.equal(riskSplitVerdict(NaN), null);
+});
+
+test("concentration: evenly spread is 0, all in one place is 100", () => {
+  const even = concentration([1, 2, 3, 4].map((key) => ({ key, value: 250 })));
+  assert.equal(even.score, 0);
+  assert.ok(Math.abs(even.entropy - 2) < 1e-12);
+  assert.ok(Math.abs(even.effectiveCount - 4) < 1e-9);
+  assert.ok(Math.abs(even.gini - 0.75) < 1e-12);
+  const one = concentration([{ key: 100, value: 900 }, { key: 105, value: 0 }]);
+  assert.equal(one.score, 100);
+  assert.equal(one.count, 1);
+  assert.equal(one.gini, 0);
+  assert.equal(concentration([{ key: 1, value: 0 }]), null);
+});
+
+test("concentration matches the entropy and Gini formulas on uneven weights", () => {
+  const c = concentration([
+    { key: "a", value: 50 },
+    { key: "b", value: 25 },
+    { key: "c", value: 25 },
+  ]);
+  // H = 0.5·1 + 2·0.25·2 = 1.5 bits; log2 3 = 1.585
+  assert.ok(Math.abs(c.entropy - 1.5) < 1e-12);
+  assert.equal(c.score, Math.round(100 * (1 - 1.5 / Math.log2(3))));
+  assert.ok(Math.abs(c.effectiveCount - 2 ** 1.5) < 1e-9);
+  assert.ok(Math.abs(c.gini - (1 - (0.25 + 0.0625 + 0.0625))) < 1e-12);
+  assert.deepEqual(c.top.map((t) => t.key), ["a", "b", "c"]);
+  assert.equal(c.topShare, 1);
+});
+
+test("option distribution reports concentration over individual strikes, calls and puts together", () => {
+  const contract = (strike, optionType, openInterest) => ({
+    optionType,
+    strike,
+    expiration: "2027-01-15",
+    openInterest,
+    contractSymbol: `${strike}${optionType}`,
+  });
+  const model = distribution(
+    [contract(100, "call", 300), contract(100, "put", 300), contract(110, "call", 200), contract(120, "put", 200)],
+    "openInterest",
+    { asOf: "2026-12-11", maxBars: 1 },
+  );
+  // All strikes are grouped into one bar, but the measure still sees three strikes: 600, 200, 200.
+  assert.equal(model.bars.length, 1);
+  assert.equal(model.concentration.count, 3);
+  assert.equal(model.concentration.top[0].key, 100);
+  assert.ok(Math.abs(model.concentration.top[0].share - 0.6) < 1e-12);
 });

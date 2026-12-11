@@ -4,7 +4,7 @@
 
 The band along the bottom of the topology. Eight measures, each answering one question about risk.
 
-> **Read this first.** The topology shows this band as the finished design. Today **Volatility and Sharpe ratio** and **Market beta and specific return** are in the code, and Text similarity is partly built. The other cards are planned, and the numbers in their example panels are sample numbers, not output from the product. The work for each is described in the [roadmap](ROADMAP.md).
+> **Read this first.** The topology shows this band as the finished design. Today **Volatility and Sharpe ratio** and **Market beta and specific return** are in the code, and Entropy and Gini and Text similarity are partly built. The other cards are planned, and the numbers in their example panels are sample numbers, not output from the product. The work for each is described in the [roadmap](ROADMAP.md).
 
 <img src="../../images/en/topology/section-quant-engine.png" alt="Topology band: the eight quant engine cards" width="100%">
 
@@ -14,7 +14,7 @@ The band along the bottom of the topology. Eight measures, each answering one qu
 | 2 | [Market beta and specific return](#market-beta-and-specific-return) | Is this stock's risk the market's, or its own? | **Built** |
 | 3 | [Covariance matrix and portfolio variance](#covariance-matrix-and-portfolio-variance) | How much risk does a new trade add to the portfolio? | Planned |
 | 4 | [Skew and kurtosis](#skew-and-kurtosis) | Are large drops more likely than the model assumes? | Planned |
-| 5 | [Entropy and Gini](#entropy-and-gini) | Is open interest or portfolio weight crowded in a few places? | Planned |
+| 5 | [Entropy and Gini](#entropy-and-gini) | Is open interest or portfolio weight crowded in a few places? | Partly built |
 | 6 | [Sigmoid and cross-entropy](#sigmoid-and-cross-entropy) | What probability does a score really correspond to? | Planned |
 | 7 | [Text similarity](#text-similarity) | Are two AI topics the same event? | Partly built |
 | 8 | [Backtest best practices](#backtest-best-practices) | Can this backtest be trusted? | Partly built |
@@ -127,11 +127,61 @@ Quantifies how lopsided and how fat-tailed a stock's returns are. A normal curve
 
 ## Entropy and Gini
 
-**Status: planned.** [Roadmap item 2](ROADMAP.md#2-entropy-and-gini).
+**Status: partly built.** Built on the open interest and volume distribution panels; the portfolio side is still planned. [Roadmap item 2](ROADMAP.md#2-entropy-and-gini).
 
 <img src="../../images/en/topology/quant-entropy-gini.png" alt="Topology card: entropy and Gini concentration, with sample numbers" width="870">
 
 Turns the spread of open interest across strikes, or of weight across a portfolio, into one concentration number from 0 to 100.
+
+### In the product
+
+The **Open interest distribution** and **Volume distribution** panels show two more figures in their summary row: **Concentration** and **Top 3 strikes**. They answer: is the open interest (or today's volume) spread over many strikes, or crowded at a few?
+
+<img src="../../images/product/main-oi-concentration.png" alt="Open interest distribution panel for the demo AAPL: concentration 9 / 100, like 27 equal strikes of 37, top 3 strikes $226, $220, $215 with 19%" width="60%">
+
+### How to read it
+
+The example is the demo AAPL open interest panel above:
+
+| Figure | Example | Meaning |
+|---|---|---|
+| **Concentration score** | 9 / 100 | 0 = spread evenly over every strike that has a value, 100 = all at one strike |
+| **like N equal strikes** | like 27 equal strikes | The effective number of strikes: the spread is as even as 27 strikes holding exactly the same amount |
+| **of M** | of 37 | How many strikes have any open interest (or volume) at all |
+| **Top 3 strikes** | $226, $220, $215 · 19% | The three biggest strikes and their combined share of the total |
+
+- **Compare N with M.** When N is close to M, the positions are spread out. When N is much smaller than M, a handful of strikes hold most of it, and the top 3 share says how much.
+- **Calls and puts are added together** at each strike, over every expiry in the chosen horizon (1 year or 2 years).
+- **Strikes are counted one by one**, even when the chart groups several strikes into one bar.
+- **Hovering over Concentration** shows the raw entropy in bits and the Gini impurity. Gini is about 0.9 or more for nearly every liquid chain, so it is not shown on the panel itself.
+
+What it is useful for:
+
+- **Open interest** shows where existing positions sit. Crowded strikes are often watched as possible support, resistance or pin levels near expiry, and they usually have the most liquid contracts, which matters when choosing a hedge strike.
+- **Volume** shows where today's trading is focused. Volume that is far more concentrated than open interest means today's activity is aimed at a few strikes.
+
+### What real stocks look like
+
+Computed from saved chains of 11 December 2026:
+
+| Stock | Measure | Score | Like N equal strikes | Top 3 share |
+|---|---|---|---|---|
+| SPY | Open interest | 17 | 170 of 484 | 7% |
+| SPY | Volume | 32 | 51 of 326 | 17% |
+| TSLA | Open interest | 14 | 104 of 219 | 9% |
+| TSLA | Volume | 38 | 25 of 188 | 37% |
+| NKE | Volume | 34 | 12.5 of 46 | 57% |
+
+- **Open interest is usually spread out** (scores of about 10 to 30): it builds up over months, across many expiries.
+- **Volume is more concentrated** (about 20 to 40): the day's trading clusters near the current price.
+- **The score is compressed.** Most liquid stocks land between 10 and 40, so compare a stock with itself over time, or with other stocks, rather than reading the number on its own.
+- **A score near 100 with only one or two strikes** means very little trading, not a crowded bet. The "of M" figure shows this.
+
+### Not built yet
+
+The same measure on portfolio weight by sector, to replace the "low, medium, high" overlap label in portfolio impact.
+
+Code: `concentration` in `shared/quantStats.js`; the per-strike totals in `distribution` in `shared/optionDistribution.js`.
 
 ## Sigmoid and cross-entropy
 

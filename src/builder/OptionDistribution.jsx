@@ -381,6 +381,29 @@ export default function OptionDistribution({
             <span>
               Total<b>{compact(model.total)}</b>
             </span>
+            {model.concentration && (
+              <span
+                title={`How crowded ${title.toLowerCase()} is across strikes, calls and puts together. 0 = spread evenly over every strike with a value, 100 = all at one strike. Entropy ${model.concentration.entropy.toFixed(2)} bits; Gini impurity ${model.concentration.gini.toFixed(3)}.`}
+              >
+                Concentration
+                <b>
+                  {model.concentration.score} / 100 · like{" "}
+                  {model.concentration.effectiveCount < 10
+                    ? model.concentration.effectiveCount.toFixed(1)
+                    : Math.round(model.concentration.effectiveCount)}{" "}
+                  equal strikes of {full(model.concentration.count)}
+                </b>
+              </span>
+            )}
+            {model.concentration && model.concentration.count > 1 && (
+              <span>
+                Top {model.concentration.top.length} strikes
+                <b>
+                  {model.concentration.top.map((t) => `$${t.key}`).join(", ")} ·{" "}
+                  {Math.round(model.concentration.topShare * 100)}%
+                </b>
+              </span>
+            )}
             <span>
               Unusual volume
               <b>
