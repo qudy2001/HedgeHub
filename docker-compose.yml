@@ -164,6 +164,8 @@ services:
       HEDGEHUB_API_URL: ${MCP_HEDGEHUB_API_URL:-http://web:8787}
       HEDGEHUB_API_KEY: ${HEDGEHUB_API_KEY:-}
       MCP_ACCESS_TOKEN: ${MCP_ACCESS_TOKEN:-}
+      # Shared with the Cloudflare Email Worker (deploy/cloudflare/). Unset = the /inbound/email door stays shut.
+      INBOUND_EMAIL_SECRET: ${INBOUND_EMAIL_SECRET:-}
     expose:
       - "8790"
     healthcheck:

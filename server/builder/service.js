@@ -29,7 +29,9 @@ import {
   fetchEconomicCalendarWindow,
 } from "../providers/tradingViewCalendars.js";
 import { curatedCatalysts } from "../researchCatalysts.js";
-import { getCalendarCache, upsertCalendarCache, getLatestIvRankDaily, listMarketTopics, listMarketTopicHistory, listMarketTopicSnapshots, listRecentMarketTopicSnapshots, listMonitoredStocks } from "../db.js";
+import { getCalendarCache, upsertCalendarCache, getLatestIvRankDaily, listMarketTopics, listMarketTopicHistory, listMarketTopicSnapshots, listRecentMarketTopicSnapshots, listMonitoredStocks, listInboundEmails, countInboundEmails, getInboundEmail } from "../db.js";
+import { SA_KIND_LABEL, emailCard, emailCounts } from "../../shared/seekingAlpha.js";
+import { safeEmailHtml } from "../inboundEmail.js";
 import { createScanQueue } from "./scanQueue.js";
 import { TOPIC_ITEM_KEY, refreshItemFromTopic } from "../../shared/marketTopics.js";
 import { withAttentionChange } from "../../shared/topicSnapshots.js";
@@ -358,6 +360,45 @@ export function registerBuilderRoutes(
         if (!/DB_TYPE=postgres/.test(String(error.message))) throw error;
         res.json({ available: false, generatedAt: new Date().toISOString(), days: RADAR_FETCH_DAYS, topics: [], topicIndex: [] });
       }
+    }),
+  );
+  // Seeking Alpha alert emails (pushed in by the email webhook) for the Seeking Alpha page and each stock's Seeking
+  // Alpha panel: the fields read out of each email, one entry per article, newest first. The stored HTML is not
+  // part of this. Postgres only.
+  app.get(
+    "/api/builder/seeking-alpha/emails",
+    route((req, res) => {
+      const word = (value, max) => String(value ?? "").trim().slice(0, max);
+      const symbol = word(req.query.symbol, 12).toUpperCase();
+      const kind = SA_KIND_LABEL[req.query.kind] ? req.query.kind : null;
+      try {
+        res.json({
+          available: true,
+          emails: listInboundEmails({
+            limit: req.query.limit,
+            before: req.query.before,
+            symbol: symbol || null,
+            kind,
+            search: word(req.query.search, 80) || null,
+            distinct: true,
+          }).map(emailCard),
+          counts: emailCounts(countInboundEmails({ symbol: symbol || null })),
+        });
+      } catch (error) {
+        if (!/DB_TYPE=postgres/.test(String(error.message))) throw error;
+        res.json({ available: false, emails: [], counts: emailCounts() });
+      }
+    }),
+  );
+  // The email as it arrived, for an admin only: its links to the Seeking Alpha account are removed first (see
+  // safeEmailHtml), and the page shows it in a sandboxed frame.
+  app.get(
+    "/api/builder/seeking-alpha/emails/:id/original",
+    route((req, res) => {
+      if (req.user?.role !== "admin") throw Object.assign(new Error("Only an admin can open the original email"), { status: 403 });
+      const email = /^\d+$/.test(req.params.id) ? getInboundEmail(Number(req.params.id)) : null;
+      if (!email) throw Object.assign(new Error("No such email"), { status: 404 });
+      res.json({ id: email.id, subject: email.subject, html: safeEmailHtml(email.html) });
     }),
   );
   // Structured analysis snapshots of one topic, newest first, for the Topic Radar panel. Postgres only.

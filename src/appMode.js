@@ -11,7 +11,7 @@ export const MODES = [
 
 const BASE = Object.fromEntries(MODES.map((mode) => [mode.id, mode.base]));
 // Views that exist in both Main and Flex, so switching between the two stays on the same one.
-const SHARED_VIEWS = ["tracker", "backtests", "economy", "radar", "stock-analysis"];
+const SHARED_VIEWS = ["tracker", "backtests", "economy", "radar", "seeking-alpha", "stock-analysis"];
 // Where the Legacy pages lived before they moved under /legacy.
 const OLD_LEGACY = /^\/(paper-trading|screening|watchlist|strategy-settings|strategies\/[^/]+)$/;
 

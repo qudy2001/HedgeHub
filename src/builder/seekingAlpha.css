@@ -1,0 +1,325 @@
+/* Seeking Alpha page and the Seeking Alpha panel on a stock's page. Colours come from the studio theme (--s-*),
+   so both follow light and dark. */
+.sa-page {
+  max-width: 1600px;
+  margin: auto;
+}
+.sa-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.sa-head h2 {
+  margin: 0 0 2px;
+  font-size: 20px;
+}
+.sa-head p {
+  margin: 0;
+}
+.sa-last {
+  margin-left: auto;
+  color: var(--s-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.sa-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.studio .sa-chip {
+  border-radius: 999px;
+  padding: 3px 12px;
+  min-height: 28px;
+  color: var(--s-muted);
+  font-size: 12px;
+}
+.studio .sa-chip b {
+  font-weight: 600;
+  color: var(--s-text);
+}
+.studio .sa-chip.on {
+  background: var(--s-tint);
+  border-color: var(--s-green);
+  color: var(--s-text);
+}
+.studio .sa-search {
+  margin-left: auto;
+  width: min(280px, 100%);
+  font-size: 13px;
+}
+.sa-error {
+  color: var(--s-red);
+  margin: 0 0 10px;
+}
+.sa-empty {
+  color: var(--s-muted);
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  padding: 28px 16px;
+  text-align: center;
+}
+.sa-inbox {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 12px;
+  align-items: start;
+}
+.sa-rows {
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.studio .sa-row {
+  display: grid;
+  grid-template-columns: 104px 84px 62px minmax(0, 1fr) minmax(0, 150px);
+  gap: 10px;
+  align-items: baseline;
+  justify-content: stretch;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--s-line);
+  border-radius: 0;
+  padding: 9px 12px;
+  text-align: left;
+  font-size: 13px;
+  min-height: 0;
+}
+.studio .sa-row:first-child {
+  border-top: 0;
+}
+.studio .sa-row.on {
+  background: var(--s-tint);
+  box-shadow: inset 3px 0 0 var(--s-green);
+}
+.sa-time,
+.sa-author {
+  color: var(--s-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sa-author {
+  text-align: right;
+}
+.sa-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sa-symbol {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sa-kind {
+  display: inline-block;
+  justify-self: start;
+  border: 1px solid var(--s-line);
+  border-radius: 5px;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--s-muted);
+  white-space: nowrap;
+}
+.sa-kind-analysis {
+  color: var(--s-green);
+  border-color: var(--s-green);
+}
+.sa-kind-transcript,
+.sa-kind-slides {
+  color: var(--s-catalyst);
+  border-color: var(--s-catalyst);
+}
+.studio .sa-more {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--s-line);
+  border-radius: 0;
+  color: var(--s-green);
+}
+.sa-detail {
+  position: sticky;
+  top: 12px;
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  padding: 14px 16px;
+  font-size: 13px;
+}
+.sa-detail h3 {
+  margin: 8px 0 4px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.sa-detail-meta {
+  color: var(--s-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0 0 10px;
+}
+.sa-bullets {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  line-height: 1.55;
+}
+.sa-bullets li {
+  margin-bottom: 5px;
+}
+.sa-teaser {
+  margin: 0 0 12px;
+  line-height: 1.55;
+}
+.sa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.studio a.sa-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  border: 1px solid var(--s-line);
+  border-radius: 6px;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+.studio a.sa-button.primary {
+  background: var(--s-green);
+  border-color: var(--s-green);
+  color: var(--s-panel);
+  font-weight: 600;
+}
+.sa-related {
+  display: grid;
+  gap: 5px;
+  border-top: 1px solid var(--s-line);
+  padding-top: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--s-muted);
+}
+.sa-related strong {
+  font-weight: 600;
+  color: var(--s-muted);
+}
+.sa-original {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 20, 24, 0.55);
+  padding: 24px;
+}
+.sa-original-box {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  height: min(860px, 100%);
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.sa-original-box header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--s-line);
+}
+.sa-original-box header button {
+  margin-left: auto;
+}
+.sa-original-box iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
+}
+.sa-original-box > p {
+  padding: 16px;
+}
+
+/* The panel on a stock's page */
+.panel-seeking-alpha {
+  grid-column: 1/-1;
+}
+.sa-articles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 20px;
+}
+.sa-article {
+  min-width: 0;
+  padding: 4px 0 8px;
+}
+.sa-article + .sa-article {
+  border-left: 1px solid var(--s-line);
+  padding-left: 20px;
+}
+.sa-article-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--s-muted);
+  font-size: 12px;
+}
+.sa-article h3 {
+  margin: 6px 0;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.sa-article .sa-bullets,
+.sa-article .sa-teaser {
+  margin-bottom: 0;
+  color: var(--s-muted);
+  font-size: 12.5px;
+}
+.studio .sa-all {
+  margin-top: 8px;
+  border-top: 1px solid var(--s-line);
+  border-radius: 0;
+  width: 100%;
+  justify-content: flex-start;
+  padding-top: 10px;
+  color: var(--s-green);
+}
+@media (max-width: 1023px) {
+  .sa-inbox {
+    grid-template-columns: 1fr;
+  }
+  .sa-detail {
+    position: static;
+    order: -1;
+  }
+  .studio .sa-row {
+    grid-template-columns: 84px 60px minmax(0, 1fr);
+  }
+  .sa-time {
+    grid-column: 1/-1;
+  }
+  .sa-author {
+    display: none;
+  }
+  .sa-articles {
+    grid-template-columns: 1fr;
+  }
+  .sa-article + .sa-article {
+    border-left: 0;
+    border-top: 1px solid var(--s-line);
+    padding: 10px 0 8px;
+  }
+  .studio .sa-search {
+    margin-left: 0;
+    width: 100%;
+  }
+}

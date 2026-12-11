@@ -1,5 +1,6 @@
 import { logError, logInfo } from "./logger.js";
-import { maintainMarketTopics } from "./db.js";
+import { maintainMarketTopics, purgeExpiredInboundEmails } from "./db.js";
+import { INBOUND_EMAIL_RETENTION_MONTHS } from "./inboundEmail.js";
 import {
   advanceAnalysisTaskDefinitionNextRun,
   createAnalysisTask,
@@ -61,10 +62,20 @@ function maybeMaintainTopics() {
   if (result.archived || result.removed) logInfo("Market topic lifecycle", { subsystem: "market-topics", ...result });
 }
 
+// Hourly: alert emails older than the retention period are deleted, HTML and all.
+let lastEmailPurge = 0;
+function maybePurgeInboundEmails() {
+  if (Date.now() - lastEmailPurge < 60 * 60 * 1000) return;
+  lastEmailPurge = Date.now();
+  const removed = purgeExpiredInboundEmails(INBOUND_EMAIL_RETENTION_MONTHS);
+  if (removed) logInfo("Inbound emails past retention deleted", { subsystem: "inbound-email", removed });
+}
+
 export function startAnalysisTaskScheduler() {
   setInterval(() => {
     try {
       maybeMaintainTopics();
+      maybePurgeInboundEmails();
       runAnalysisTaskSchedulerTick();
     } catch (error) {
       logError("Analysis task scheduler tick failed", {

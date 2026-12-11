@@ -33,3 +33,19 @@ export async function callHedgeHub(method, path, body) {
 
   return payload;
 }
+
+// Hands one raw email (MIME, a Buffer) to the web app. Resolves to the web app's own status and JSON answer, so the
+// caller can pass both back to whoever sent the email in.
+export async function relayInboundEmail(raw) {
+  const response = await fetch(`${HEDGEHUB_API_URL}/api/gpt/inbound-email`, {
+    method: "POST",
+    headers: { "Content-Type": "message/rfc822", "x-api-key": HEDGEHUB_API_KEY },
+    body: raw
+  });
+  const text = await response.text();
+  try {
+    return { status: response.status, payload: JSON.parse(text) };
+  } catch {
+    throw new Error(`HedgeHub returned non-JSON response (${response.status}) for inbound email: ${text.slice(0, 300)}`);
+  }
+}

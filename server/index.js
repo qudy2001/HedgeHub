@@ -94,6 +94,9 @@ import {
   updateMarketTopic,
   createMarketTopicSnapshot,
   listMarketTopicSnapshots,
+  createInboundEmail,
+  getInboundEmail,
+  listInboundEmails,
   listAnalysisTaskDefinitions,
   createAnalysisTaskDefinition,
   updateAnalysisTaskDefinition,
@@ -141,6 +144,7 @@ import { scanTradingViewStrategyFinder } from "./providers/tradingViewStrategyFi
 import { HEDGE_SCAN_IDS, HEDGE_SCAN_STRATEGIES, isVanillaTradingViewRow, summarizeRows } from "../shared/hedgeScan.js";
 import { filterMarketTopics, parseMarketTopicFilters, sanitizeMarketTopicInput } from "../shared/marketTopics.js";
 import { linkSnapshotTopics, sanitizeTopicSnapshotInput, withAttentionChange } from "../shared/topicSnapshots.js";
+import { INBOUND_EMAIL_MAX_BYTES, readInboundEmail } from "./inboundEmail.js";
 import { fetchOptionChain, fetchQuotes } from "./providers/marketData.js";
 import {
   blackScholesCall,
@@ -6128,6 +6132,83 @@ app.post("/api/gpt/analysis-tasks/:id/complete", requireApiKey, (request, respon
       responseTimeMs: getRequestDurationMs(request),
       errorMessage: error.message
     });
+    response.status(500).json({ error: error.message });
+  }
+});
+
+// ---- Inbound alert emails (Seeking Alpha) -----------------------------------------------------------------
+// The MCP container relays each email the Cloudflare Email Worker pushes to it: the raw MIME message as the body,
+// the admin's API key as the credential. The email's HTML is stored as it arrived and deleted after 6 months.
+app.post(
+  "/api/gpt/inbound-email",
+  requireApiKey,
+  express.raw({ type: () => true, limit: INBOUND_EMAIL_MAX_BYTES }),
+  async (request, response) => {
+    if (request.user?.role !== "admin") {
+      response.status(403).json({ error: "Only an admin's API key can file inbound email" });
+      return;
+    }
+    if (!Buffer.isBuffer(request.body) || !request.body.length) {
+      response.status(400).json({ error: "Send the raw email (MIME) as the request body" });
+      return;
+    }
+
+    let email;
+    try {
+      email = await readInboundEmail(request.body);
+    } catch (error) {
+      response.status(400).json({ error: `Could not read the email: ${error.message}` });
+      return;
+    }
+    if (email.ignored) {
+      response.status(202).json({ stored: false, reason: email.ignored });
+      return;
+    }
+
+    try {
+      const stored = createInboundEmail(email);
+      if (!stored) {
+        response.json({ stored: false, reason: "already stored", messageId: email.messageId });
+        return;
+      }
+      logInfo("Inbound email stored", {
+        subsystem: "inbound-email",
+        id: stored.id,
+        source: stored.source,
+        kind: stored.kind,
+        symbols: stored.symbols
+      });
+      response.status(201).json({ stored: true, email: stored });
+    } catch (error) {
+      logError("Inbound email could not be stored", { subsystem: "inbound-email", error });
+      response.status(500).json({ error: error.message });
+    }
+  }
+);
+
+// Newest first, without the bodies. ?symbol=WULF keeps the emails that name that ticker; ?before=<id> pages back.
+app.get("/api/admin/inbound-emails", requireAdmin, (request, response) => {
+  try {
+    const symbol = String(request.query.symbol ?? "").trim().toUpperCase() || null;
+    const kind = String(request.query.kind ?? "").trim() || null;
+    response.json({
+      emails: listInboundEmails({ limit: request.query.limit, before: request.query.before, symbol, kind })
+    });
+  } catch (error) {
+    response.status(500).json({ error: error.message });
+  }
+});
+
+// One email with its stored HTML and plain text.
+app.get("/api/admin/inbound-emails/:id", requireAdmin, (request, response) => {
+  try {
+    const email = /^\d+$/.test(request.params.id) ? getInboundEmail(Number(request.params.id)) : null;
+    if (!email) {
+      response.status(404).json({ error: "No such email" });
+      return;
+    }
+    response.json({ email });
+  } catch (error) {
     response.status(500).json({ error: error.message });
   }
 });

@@ -2347,6 +2347,129 @@ export function maintainMarketTopics() {
   return { archived: archived.length, removed: removed.length };
 }
 
+// ---- Inbound alert emails (Seeking Alpha) -----------------------------------------------------------------
+// Everything except the two bodies: what a list shows.
+const INBOUND_EMAIL_COLUMNS = `
+  id,
+  source,
+  message_id AS "messageId",
+  received_at AS "receivedAt",
+  sent_at AS "sentAt",
+  sender,
+  subject,
+  kind,
+  title,
+  author,
+  symbols,
+  article_url AS "articleUrl",
+  detail`;
+
+// Stores one parsed email (see server/inboundEmail.js). Returns the stored row, or null when an email with the same
+// Message-ID is already there.
+export function createInboundEmail(data) {
+  return mutateJson(
+    `
+      INSERT INTO inbound_emails (
+        source, message_id, sent_at, sender, subject, kind, title, author, symbols, article_url, detail, html, text_body
+      )
+      VALUES (
+        ${quoteLiteral(data.source)},
+        ${quoteLiteral(data.messageId)},
+        ${quoteLiteral(data.sentAt ?? null)},
+        ${quoteLiteral(data.sender ?? "")},
+        ${quoteLiteral(data.subject ?? "")},
+        ${quoteLiteral(data.kind ?? "other")},
+        ${quoteLiteral(data.title ?? "")},
+        ${quoteLiteral(data.author ?? null)},
+        ${quoteLiteral(JSON.stringify(data.symbols ?? []))}::jsonb,
+        ${quoteLiteral(data.articleUrl ?? null)},
+        ${quoteLiteral(JSON.stringify(data.detail ?? {}))}::jsonb,
+        ${quoteLiteral(data.html ?? "")},
+        ${quoteLiteral(data.text ?? "")}
+      )
+      ON CONFLICT (message_id) DO NOTHING
+      RETURNING ${INBOUND_EMAIL_COLUMNS}
+    `,
+    false
+  );
+}
+
+// An article that Seeking Alpha alerted on twice (once per reason it matched) is two emails with one address.
+const INBOUND_ARTICLE_KEY = "COALESCE(article_url, 'id:' || id)";
+const inboundSymbolFilter = (symbol) =>
+  `symbols @> ${quoteLiteral(JSON.stringify([String(symbol).toUpperCase()]))}::jsonb`;
+
+// Newest first, without the bodies. `symbol` keeps the emails that name that ticker; `before` (an id) pages back;
+// `search` looks in the headline, the author and the tickers; `distinct` keeps one email (the first) per article.
+export function listInboundEmails({ limit = 50, symbol = null, kind = null, before = null, search = null, distinct = false } = {}) {
+  const where = [];
+  if (symbol) where.push(inboundSymbolFilter(symbol));
+  if (kind) where.push(`kind = ${quoteLiteral(kind)}`);
+  if (Number.isInteger(Number(before)) && Number(before) > 0) where.push(`id < ${Number(before)}`);
+  const words = String(search ?? "").trim().slice(0, 80);
+  if (words) {
+    const needle = quoteLiteral(words.toLowerCase());
+    where.push(
+      `(POSITION(${needle} IN LOWER(title)) > 0 OR POSITION(${needle} IN LOWER(COALESCE(author, ''))) > 0 OR ${inboundSymbolFilter(words)})`
+    );
+  }
+  if (distinct) where.push(`id IN (SELECT MIN(id) FROM inbound_emails GROUP BY ${INBOUND_ARTICLE_KEY})`);
+  return queryJson(`
+    SELECT ${INBOUND_EMAIL_COLUMNS}
+    FROM inbound_emails
+    ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+    ORDER BY id DESC
+    LIMIT ${Math.min(Math.max(Math.trunc(Number(limit)) || 50, 1), 200)}
+  `);
+}
+
+// How many articles there are of each kind (all of them, or those naming `symbol`), and when the last email came.
+export function countInboundEmails({ symbol = null } = {}) {
+  return queryJson(`
+    SELECT kind, COUNT(DISTINCT ${INBOUND_ARTICLE_KEY})::int AS count, MAX(received_at) AS "lastReceivedAt"
+    FROM inbound_emails
+    ${symbol ? `WHERE ${inboundSymbolFilter(symbol)}` : ""}
+    GROUP BY kind
+    ORDER BY kind
+  `);
+}
+
+// One email with its HTML and plain-text bodies.
+export function getInboundEmail(id) {
+  return queryJson(
+    `SELECT ${INBOUND_EMAIL_COLUMNS}, html, text_body AS "text" FROM inbound_emails WHERE id = ${Number(id) || 0}`,
+    false
+  );
+}
+
+// Replaces the fields read out of an email (not its bodies), after the reader in server/inboundEmail.js has learnt a
+// new layout. Returns the updated row, or null when there is no such email.
+export function updateInboundEmailParsed(id, data) {
+  return mutateJson(
+    `
+      UPDATE inbound_emails SET
+        kind = ${quoteLiteral(data.kind ?? "other")},
+        title = ${quoteLiteral(data.title ?? "")},
+        author = ${quoteLiteral(data.author ?? null)},
+        symbols = ${quoteLiteral(JSON.stringify(data.symbols ?? []))}::jsonb,
+        article_url = ${quoteLiteral(data.articleUrl ?? null)},
+        detail = ${quoteLiteral(JSON.stringify(data.detail ?? {}))}::jsonb
+      WHERE id = ${Number(id) || 0}
+      RETURNING ${INBOUND_EMAIL_COLUMNS}
+    `,
+    false
+  );
+}
+
+// Deletes emails that arrived more than `months` months ago. Returns how many went.
+export function purgeExpiredInboundEmails(months = 6) {
+  const span = Math.min(Math.max(Math.trunc(Number(months)) || 6, 1), 120);
+  return mutateJson(
+    `DELETE FROM inbound_emails WHERE received_at < NOW() - INTERVAL '${span} months' RETURNING id`,
+    true
+  ).length;
+}
+
 // category / symbols are only written when provided, so callers that predate them cannot reset them.
 export function updateMarketTopic(id, data) {
   return mutateJson(

@@ -1,6 +1,8 @@
 import http from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createTokenMatcher, parseAccessTokens } from "./accessTokens.js";
+import { relayInboundEmail } from "./hedgehubClient.js";
+import { INBOUND_EMAIL_PATH, handleInboundEmail } from "./inboundEmail.js";
 import { createServer } from "./server.js";
 
 const PORT = Number(process.env.MCP_HTTP_PORT ?? 8790);
@@ -35,6 +37,13 @@ const httpServer = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
 
   if (url.pathname === "/healthz") return send(res, 200, { ok: true });
+  // Alert emails from the Cloudflare Email Worker: signed, not token-in-URL. See inboundEmail.js.
+  if (url.pathname === INBOUND_EMAIL_PATH) {
+    return handleInboundEmail(req, res, { relay: relayInboundEmail }).catch((error) => {
+      console.error("Inbound email request failed:", error);
+      if (!res.headersSent) send(res, 500, { error: "Internal server error" });
+    });
+  }
   if (!url.pathname.startsWith("/mcp")) return send(res, 404, { error: "Not found" });
   if (!isAuthorized(url, req.headers)) return send(res, 401, { error: "Unauthorized" });
 

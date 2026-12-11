@@ -10,6 +10,8 @@ import { money, num, pct, pillTone } from "./format.js";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 const MacroHeatmapDashboard = lazy(() => import("../components/MacroHeatmapDashboard.jsx"));
 const TopicRadar = lazy(() => import("./TopicRadar.jsx"));
+const SeekingAlpha = lazy(() => import("./SeekingAlpha.jsx"));
+import SeekingAlphaPanel from "./SeekingAlphaPanel.jsx";
 import MonitoredStocksPanel from "../components/MonitoredStocksPanel.jsx";
 import MonitoredStocksTileGrid from "../components/MonitoredStocksTileGrid.jsx";
 import AuthScreen from "../components/AuthScreen.jsx";
@@ -66,6 +68,7 @@ const PANELS = [
   ["technicals", "Stock technicals", "trend"],
   ["options", "Options analytics", "pie"],
   ["valuation", "Agent valuation & options", "bulb"],
+  ["seeking-alpha", "Seeking Alpha", "news"],
   ["oi-distribution", "Open interest distribution", "chart"],
   ["volume-distribution", "Volume distribution", "chart"],
   ["past", "Past events", "calendar"],
@@ -79,6 +82,7 @@ const DEFAULT_LAYOUT = {
   order: [
     "tracking",
     "valuation",
+    "seeking-alpha",
     "oi-distribution",
     "volume-distribution",
     "technicals",
@@ -90,7 +94,7 @@ const DEFAULT_LAYOUT = {
     "strategy-score",
     "results",
   ],
-  layoutVersion: 4,
+  layoutVersion: 5,
   hidden: [],
   collapsed: [],
   metrics: {},
@@ -111,6 +115,12 @@ function restoreLayout(saved = {}) {
       rest = order.filter((id) => id !== "tracking" && id !== "strategy-score");
     rest.splice(at, 0, "strategy-score");
     order = ["tracking", ...rest];
+  }
+  // v5: the Seeking Alpha panel goes under the agent valuation.
+  if ((saved.layoutVersion || 1) < 5 && !order.includes("seeking-alpha")) {
+    const at = order.indexOf("valuation");
+    order = [...order];
+    order.splice(at < 0 ? order.length : at + 1, 0, "seeking-alpha");
   }
   return {
     ...DEFAULT_LAYOUT,
@@ -254,6 +264,7 @@ function Icon({ name = "chart", size = 18 }) {
     check: "M5 12l5 5L20 6",
     home: "M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5",
     radar: "M12 3a9 9 0 109 9M12 8a4 4 0 104 4M12 12l7-7",
+    news: "M4 5h13v14H6a2 2 0 01-2-2V5zM17 9h3v8a2 2 0 01-2 2H6M8 9h5M8 13h5",
   };
   return (
     <svg
@@ -961,9 +972,10 @@ function Workspace({ demo, user, logout, presentation }) {
           "backtests",
           "economy",
           "radar",
+          "seeking-alpha",
           "stock-analysis",
         ]
-      : ["tracker", "backtests", "economy", "radar", "stock-analysis"]
+      : ["tracker", "backtests", "economy", "radar", "seeking-alpha", "stock-analysis"]
     ).includes(tail)
       ? tail
       : "workspace";
@@ -1019,6 +1031,8 @@ function Workspace({ demo, user, logout, presentation }) {
     [expanded, setExpanded] = useState(false),
     [resultsView, setResultsView] = useState("table");
   const [view, setView] = useState(routeView);
+  // The stock the Seeking Alpha page is narrowed to ("" = all): set by "View all" in a stock's Seeking Alpha panel.
+  const [saSymbol, setSaSymbol] = useState("");
   // Phones and portrait tablets: the sidebar is a drawer opened from the header (see the 1023px rules in builder.css).
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => {
@@ -3105,6 +3119,18 @@ function Workspace({ demo, user, logout, presentation }) {
                     </button>
                   </section>
         );
+      case "seeking-alpha":
+        return (
+          <SeekingAlphaPanel
+            demo={demo}
+            symbol={symbol}
+            onViewAll={(ticker) => {
+              setSaSymbol(ticker);
+              navigate("seeking-alpha");
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        );
       case "past":
         return eventsPanel("past");
       case "future":
@@ -3883,6 +3909,13 @@ function Workspace({ demo, user, logout, presentation }) {
                 <Icon name="radar" />
                 Topic radar
               </button>
+              <button
+                className={view === "seeking-alpha" ? "active" : ""}
+                onClick={() => navigate("seeking-alpha")}
+              >
+                <Icon name="news" />
+                Seeking Alpha
+              </button>
               <span className="eyebrow">YOUR WORKSPACE</span>
               {/* Only items that switch page; panels on the workspace page are reached by scrolling. */}
               {[
@@ -4085,6 +4118,10 @@ function Workspace({ demo, user, logout, presentation }) {
               ) : view === "radar" ? (
                 <Suspense fallback={<div className="studio-loading">Loading topic radar…</div>}>
                   <TopicRadar demo={demo} theme={layout.theme} isAdmin={!demo && user?.role === "admin"} />
+                </Suspense>
+              ) : view === "seeking-alpha" ? (
+                <Suspense fallback={<div className="studio-loading">Loading Seeking Alpha…</div>}>
+                  <SeekingAlpha demo={demo} isAdmin={!demo && user?.role === "admin"} symbol={saSymbol} onSymbol={setSaSymbol} />
                 </Suspense>
               ) : view === "stock-analysis" ? (
                 stockAnalysis()
