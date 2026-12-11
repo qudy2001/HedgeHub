@@ -80,7 +80,7 @@ $$\gamma=E\left[\left(\frac{r-\mu}{\sigma}\right)^{3}\right],\qquad \kappa=E\lef
 - **Measured.** Skew, kurtosis, days beyond 3σ against the normal count, worst and best day, over the last 252 daily log returns (at least 60), with the standard errors √(6/n) and √(24/n).
 - **Tail flag.** "Heavy downside tail", "Upside tail", "Fat tails both ways" or "Close to normal" (rules in the README).
 - **Option market.** Put skew = IV of the put nearest 90% of spot minus at-the-money IV at the expiry nearest 30 days, from the option chain Main already loads; "Puts look cheap / expensive for this tail" against the measured tail. This replaces the planned comparison with the Legacy scanner's `putCallSkew`, which Main does not load.
-- **In the product.** A Tail risk panel in Main under Market vs specific risk, with a histogram against a normal curve.
+- **In the product.** A Tail risk panel in Main under Market vs specific risk, with a histogram against a normal curve and SPY over the same days (purple bars).
 - **Still to decide.** Whether to adjust the weight of the −30% scenario in the protection score. Changing the score formula changes existing behaviour and needs agreement first. Judging put skew against the stock's own history needs a stored daily put-skew series, which does not exist yet.
 
 ## 5. Sigmoid and cross-entropy

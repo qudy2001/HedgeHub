@@ -190,19 +190,23 @@ A normal curve gives $\gamma=0$ and $\kappa=3$. By chance alone the two move by 
 
 **Main → Tail risk**, under Market vs specific risk. It shows the five figures below, a histogram of daily moves measured in standard deviations against a normal curve, and two conclusions: one on the tail shape and one on how the option market prices the downside.
 
-<img src="../../images/product/main-tail-risk.png" alt="Tail risk panel for the demo AAPL: skew 0.00, kurtosis 3.9, tail days 1 down and 3 up, worst day −3.1%, put skew +5.5 points, histogram against a normal curve, conclusions Close to normal and Put pricing in line" width="100%">
+<img src="../../images/product/main-tail-risk.png" alt="Tail risk panel for the demo AAPL: 1σ a day 1.01% (SPY 0.75%), annual vol 16.1% (SPY 11.9%), skew 0.00, kurtosis 3.9, tail days 1 down and 3 up, worst day −3.1%, put skew +5.5 points, histogram against a normal curve and SPY, conclusions Close to normal, Against SPY and Put pricing in line" width="100%">
 
 ### How to read the panel
 
 | Figure | Example | Meaning |
 |---|---|---|
+| **1σ a day** | 1.01% / SPY 0.75% | One standard deviation of a day's move over the window; SPY's over the same days below it in purple. Every σ on the histogram is this size |
+| **Annual vol** | 16.1% / SPY 11.9% | The same, annualised (× √252) |
 | **Skew** | 0.00 | Negative: the big moves were mostly drops. Positive: mostly jumps up. 0 is balanced |
 | **Kurtosis** | 3.9 | 3 is a normal curve. Higher means more very large moves (both ways) and fewer middling ones |
 | **Tail days** | 1 down · 3 up | Days that moved more than 3 standard deviations. A normal curve expects about 0.3 a year on each side |
 | **Worst day** | −3.1% | The largest one-day fall in the window; the small print gives its date and the best day |
 | **Put skew** | +5.5 pts | Implied volatility of the put nearest 90% of spot minus at-the-money implied volatility, at the listed expiry nearest 30 days (7 to 120 days). How much extra the market charges for protection against a fall |
 
-**The histogram.** Bars are days, grouped by how many standard deviations the stock moved; red bars are days below −3σ and green bars days above +3σ. The dashed line is what a normal curve would give. Bars standing above the line at the edges are the fat tails. Heights use a square-root scale so single tail days stay visible next to the crowded middle.
+**The histogram.** Bars are days, grouped by how many standard deviations the stock moved. Under each σ mark is the day's move it stands for (the average day plus that many standard deviations); the stock's bars are coloured by how far the day moved, one shade per σ like the payoff heatmap: down days yellow (0 to −1σ), orange (−1σ to −2σ), red (−2σ to −3σ) and deep red beyond −3σ; up days light green through deep green beyond +3σ. The grey dashed line is what a normal curve would give; bars standing above it at the edges are the fat tails. The purple bar beside each bin is SPY over the same days, in SPY's own standard deviations and scaled to the same number of days, so you can see whether the stock's tails are its own or the market's (not drawn when the stock is SPY). Heights use a square-root scale so single tail days stay visible next to the crowded middle.
+
+**Against SPY** gives SPY's skew, kurtosis and tail days over the same days, and says whether the stock is more or less lopsided than the market (skew more than 0.25 apart) and whether its tails are fatter or thinner (kurtosis more than 25% apart). A stock whose tails match SPY's mostly carries the market's crashes, so an index hedge covers that part; tails fatter than SPY's are the stock's own.
 
 **The tail conclusion**, checked in this order:
 

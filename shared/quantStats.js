@@ -281,11 +281,12 @@ export const SKEW_UPSIDE = 0.5;
 export const KURTOSIS_FAT = 6; // at or above: fat tails on both sides
 export const TAIL_Z = 3; // a "tail day" is a move beyond 3σ; a normal curve has 0.135% of days on each side
 
-export function closeLogReturns(bars = [], { window = SHAPE_WINDOW } = {}) {
+// Only bars up to `until` (a date) are used, so a benchmark can be cut to the stock's last day.
+export function closeLogReturns(bars = [], { window = SHAPE_WINDOW, until = null } = {}) {
   const closes = [];
   for (const b of bars) {
     const date = b?.date ? String(b.date).slice(0, 10) : null;
-    if (!date || !(b.close > 0) || closes.at(-1)?.date === date) continue;
+    if (!date || !(b.close > 0) || (until && date > until) || closes.at(-1)?.date === date) continue;
     closes.push({ date, close: b.close });
   }
   const span = closes.slice(-(window + 1)),
@@ -294,8 +295,8 @@ export function closeLogReturns(bars = [], { window = SHAPE_WINDOW } = {}) {
   return out;
 }
 
-export function returnShape(bars, { window = SHAPE_WINDOW, binWidth = 0.5, binLimit = 5 } = {}) {
-  const returns = closeLogReturns(bars, { window }),
+export function returnShape(bars, { window = SHAPE_WINDOW, binWidth = 0.5, binLimit = 5, until = null } = {}) {
+  const returns = closeLogReturns(bars, { window, until }),
     n = returns.length;
   if (n < SHAPE_MIN_OBSERVATIONS)
     return { available: false, observations: n, reason: `Needs at least ${SHAPE_MIN_OBSERVATIONS} trading days; found ${n}.` };
@@ -329,6 +330,7 @@ export function returnShape(bars, { window = SHAPE_WINDOW, binWidth = 0.5, binLi
     observations: n,
     from: returns[0].date,
     to: returns.at(-1).date,
+    dailyMean: mu,
     dailyVol: sd,
     annualVol: sd * Math.sqrt(TRADING_DAYS),
     skew,

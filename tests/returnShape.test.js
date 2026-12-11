@@ -81,3 +81,12 @@ test("implied put skew: 90% put IV minus at-the-money IV at the expiry nearest 3
   assert.equal(putPricingVerdict(normal, { skew: 0.05 }).kind, "fair");
   assert.equal(putPricingVerdict(down, null), null);
 });
+
+test("a benchmark can be cut to the stock's last day with until", () => {
+  const bars = barsFrom(flat);
+  const all = returnShape(bars),
+    cut = returnShape(bars, { until: bars[150].date });
+  assert.equal(all.to, bars.at(-1).date);
+  assert.equal(cut.to, bars[150].date);
+  assert.equal(cut.observations, 150);
+});

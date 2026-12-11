@@ -80,7 +80,7 @@ $$\gamma=E\left[\left(\frac{r-\mu}{\sigma}\right)^{3}\right],\qquad \kappa=E\lef
 - **测量。** 最近 252 个日对数收益（至少 60 个）的偏度、峰度、超过 3σ 的天数与正态分布预期的对比、最差和最好的一天，以及标准误 √(6/n) 和 √(24/n)。
 - **尾部标记。** "Heavy downside tail"、"Upside tail"、"Fat tails both ways" 或 "Close to normal"（规则见 README）。
 - **期权市场。** 看跌偏斜 = 约 30 天到期、行权价最接近现价 90% 的看跌期权 IV 减去平值 IV，数据来自 Main 已经加载的期权链；再结合实测尾部判断"看跌期权相对尾部偏便宜 / 偏贵"。这取代了原计划中与 Legacy 扫描器 `putCallSkew` 的对比，因为 Main 不加载那份数据。
-- **产品位置。** Main 里的 Tail risk 面板，在 Market vs specific risk 下面，带有对比正态曲线的直方图。
+- **产品位置。** Main 里的 Tail risk 面板，在 Market vs specific risk 下面，带有对比正态曲线和同期 SPY（紫色柱）的直方图。
 - **待定。** 是否据此调整保护评分里 −30% 情景的权重。调整评分公式会改变现有行为，需要先确认。要把看跌偏斜和这只股票自己的历史比较，需要每天保存看跌偏斜，目前还没有这份数据。
 
 ## 5. Sigmoid 与交叉熵

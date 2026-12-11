@@ -218,7 +218,7 @@ const METRICS = {
   technicals: ["RSI", "EMA average", "Support", "Resistance"],
   options: ["IV", "HV", "IV rank", "Min OI"],
   "risk-split": ["Beta", "Market part", "Specific part", "Specific vol", "Total vol"],
-  "tail-risk": ["Skew", "Kurtosis", "Tail days", "Worst day", "Put skew"],
+  "tail-risk": ["1σ a day", "Annual vol", "Skew", "Kurtosis", "Tail days", "Worst day", "Put skew"],
   valuation: ["Target", "Agent view", "What's happening", ...SUMMARY_SECTIONS],
 };
 const EVENT_EXTRA_GROUPS = [
@@ -1256,6 +1256,14 @@ function Workspace({ demo, user, logout, presentation }) {
     );
   // Item 4: tail shape of the stock's own daily returns, and the option chain's put skew next to it.
   const tailShape = useMemo(() => (dataset?.bars?.length ? returnShape(dataset.bars) : null), [dataset]),
+    // The market's own tail shape over the same days, drawn as a second line (not for SPY itself).
+    benchmarkShape = useMemo(
+      () =>
+        tailShape?.available && symbol !== BENCHMARK_SYMBOL && benchmarkBars?.length
+          ? returnShape(benchmarkBars, { until: tailShape.to })
+          : null,
+      [tailShape, benchmarkBars, symbol],
+    ),
     impliedSkew = useMemo(
       () =>
         distributionData?.contracts?.length && dataset?.spot > 0
@@ -3139,6 +3147,8 @@ function Workspace({ demo, user, logout, presentation }) {
         return (
           <TailRiskView
             shape={tailShape}
+            benchmark={benchmarkShape}
+            benchmarkLabel={BENCHMARK_SYMBOL}
             implied={impliedSkew}
             pricing={putPricing}
             metrics={(entries) => metrics("tail-risk", entries)}

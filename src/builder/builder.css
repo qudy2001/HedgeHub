@@ -3903,14 +3903,29 @@ body.studio-body:before {
   max-height: 190px;
   margin: 4px 0 2px;
 }
-.tail-bin.mid {
-  fill: #93b4e6;
+.tail-bin.d1 {
+  fill: #facc15;
 }
-.tail-bin.down {
+.tail-bin.d2 {
+  fill: #fb923c;
+}
+.tail-bin.d3 {
   fill: #ef4444;
 }
-.tail-bin.up {
+.tail-bin.d4 {
+  fill: #b91c1c;
+}
+.tail-bin.u1 {
+  fill: #86efac;
+}
+.tail-bin.u2 {
+  fill: #4ade80;
+}
+.tail-bin.u3 {
   fill: #22c55e;
+}
+.tail-bin.u4 {
+  fill: #15803d;
 }
 .tail-normal {
   fill: none;
@@ -3919,12 +3934,30 @@ body.studio-body:before {
   stroke-dasharray: 4 3;
   opacity: 0.7;
 }
+.metrics strong .metric-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #7c3aed;
+}
+.studio[data-theme="dark"] .metrics strong .metric-sub {
+  color: #a78bfa;
+}
+.tail-bin.bench {
+  fill: #8b5cf6;
+}
 .tail-axis {
   stroke: rgba(128, 128, 128, 0.4);
 }
 .tail-tick {
   font-size: 11px;
   fill: rgba(128, 128, 128, 0.95);
+}
+.tail-tick-pct {
+  font-size: 10px;
+  font-weight: 400;
+  opacity: 0.85;
 }
 .tail-tick.edge {
   font-weight: 600;
@@ -3945,14 +3978,42 @@ body.studio-body:before {
   border-radius: 2px;
   vertical-align: -1px;
 }
-.tail-legend .swatch.mid {
-  background: #93b4e6;
+.tail-legend .swatch.d1 {
+  background: #facc15;
 }
-.tail-legend .swatch.down {
+.tail-legend .swatch.d2 {
+  background: #fb923c;
+}
+.tail-legend .swatch.d3 {
   background: #ef4444;
 }
-.tail-legend .swatch.up {
+.tail-legend .swatch.d4 {
+  background: #b91c1c;
+}
+.tail-legend .swatch.u1 {
+  background: #86efac;
+}
+.tail-legend .swatch.u2 {
+  background: #4ade80;
+}
+.tail-legend .swatch.u3 {
   background: #22c55e;
+}
+.tail-legend .swatch.u4 {
+  background: #15803d;
+}
+.tail-legend .swatch.step {
+  margin: 0 1px;
+}
+.tail-legend .swatch.step.d4 {
+  margin-left: 5px;
+}
+.tail-legend .swatch.step.u4 {
+  margin-right: 5px;
+}
+.tail-legend .swatch-gap {
+  display: inline-block;
+  width: 5px;
 }
 .tail-legend .line {
   display: inline-block;
@@ -3965,6 +4026,12 @@ body.studio-body:before {
   margin: 0 0 6px;
   font-size: 12px;
   line-height: 1.5;
+}
+.tail-legend .swatch.bench {
+  background: #8b5cf6;
+}
+.tail-verdict.bench strong {
+  color: #7c3aed;
 }
 .tail-verdict.down strong,
 .tail-verdict.cheap strong {
