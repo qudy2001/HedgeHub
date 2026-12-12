@@ -12,7 +12,7 @@
 > - 需要你自己的 Seeking Alpha 订阅。HedgeHub 只处理这份订阅本来就会发给你的邮件，从不登录、读取或抓取 Seeking Alpha 网站。
 > - 下面的截图使用内置的**示例数据**：其中的标题、作者、数字和评级全部是虚构的。线上页面在显示示例数据时会带同样的标记。
 > - 简报是 AI 对邮件文字的归纳，没有对照文章原文核对，也不构成投资建议。页面上的任何数据都不参与持仓评分。
-> - 有两件事尚未完成：读取评级变动提醒邮件、读取新闻简报类邮件。真实的组合导出文件已经导入过，三项评级列都能识别，但测试里还没有加入真实导出文件的表头行。见[后续安排](ROADMAP.md)。
+> - 有一件事尚未完成：逐条读取新闻简报类邮件。评级变动已经能从工作日的组合汇总邮件中读出，但目前只有一封样本，Wall Street 评级的变动还没有出现过。真实的组合导出文件已经导入过，三项评级列都能识别，但测试里还没有加入真实导出文件的表头行。见[后续安排](ROADMAP.md)。
 
 界面文字为英文，下文在首次出现时附中文说明。
 
@@ -40,8 +40,9 @@
 | Analysis（分析文章） | 标题、作者、股票代码、三到五条要点、文章链接 |
 | News（新闻） | 标题、一句导语、链接，以及三条 "You may also like" 推荐标题 |
 | Transcript（电话会记录）、Slides（演示材料） | 标题、股票代码和链接 |
+| 组合汇总邮件（工作日早间） | 按你的每个 Seeking Alpha 组合列出：当日涨跌幅居前的股票、评级上调和下调（只有标签，如 "Buy to Hold"），以及新闻和分析文章的标题 |
 
-邮件里没有文章正文，也没有 Quant、SA Analysts、Wall Street 三项评分。因此简报只根据标题和要点写成，评级则需要另行导入。
+邮件里没有文章正文，也没有 Quant、SA Analysts、Wall Street 三项评分：汇总邮件只写评级变动前后的标签，不带分数。因此简报只根据标题和要点写成，评级则需要另行导入。
 
 ## 流程
 
@@ -70,6 +71,7 @@ web 服务从邮件中读出各个字段，每封邮件在 `inbound_emails` 表�
 | `symbols` | 邮件头部的股票代码链接 |
 | `articleUrl` | 文章链接：从点击统计的跳转链接中取出，并去掉跟踪参数 |
 | `detail` | 要点、导语、"You may also like" 标题，以及发送原因（你关注的股票、你关注的作者、突发新闻） |
+| `detail.ratingChanges` | 只出现在工作日的组合汇总邮件中："Rating Upgrades" 和 "Rating Downgrades" 下的每一条，含股票代码、哪项评级、原标签和新标签 |
 
 Message-ID 相同的邮件只存一次。同一篇文章仍可能因不同的提醒到达两次，所以每次读取都按文章合并为一行。邮件的 HTML 原文由每小时运行一次的任务在六个月后删除，解析出的字段保留。
 
@@ -144,7 +146,7 @@ Charts 标签只对这些标签做计数：每天各种多空判断的邮件数�
 | Analysis articles by stance, per day（每日分析文章的多空分布） | 只统计分析文章，按看多、中性、看空堆叠。新闻和电话会记录的多空标签不代表观点，因此不计入 |
 | Emails per theme, per day（每个主题每日的邮件数） | 邮件最多的八个主题。格子颜色越深，当天该主题的邮件越多，分为 0、1–2、3–4、5–7、8 及以上五档 |
 | Mentions by ticker（各股票被提及次数） | 最近七天被提及最多的十只股票，每条按邮件的多空判断分段，空心段表示尚未标注的邮件。点击某一行会打开 Inbox 并筛选到该股票 |
-| Ratings by source（三个来源的评级） | 每只股票导入的三项评级，标在 1 到 5 的刻度上：Quant 为圆形，SA Analysts 为方形，Wall Street 为菱形。三者之间的连线越长，说明来源之间分歧越大。最多十二只，你的股票优先 |
+| Ratings by source（三个来源的评级） | 每只股票导入的三项评级，标在 1 到 5 的刻度上：Quant 为圆形，SA Analysts 为方形，Wall Street 为菱形。三者之间的连线越长，说明来源之间分歧越大。最多十二只，你的股票优先。评级已过期的股票，代码下方标有 "Outdated" |
 
 鼠标指向任何一个图形都会显示对应的数字；每张图右上角的 **Table** 可切换为表格，数字相同。图下方的说明会写明该范围内还有多少封邮件尚未标注。
 
@@ -160,7 +162,7 @@ Charts 标签只对这些标签做计数：每天各种多空判断的邮件数�
 
 ### Ratings（评级）
 
-<img src="../../../images/product/seeking-alpha-ratings.png" alt="Ratings 标签：导入框中粘贴的表格及读取预览、带有较上次导入变化的评级表，以及评级变动卡片" width="100%">
+<img src="../../../images/product/seeking-alpha-ratings.png" alt="Ratings 标签：一项评级已过期的提示、导入框中粘贴的表格及读取预览、带有 Outdated 标记的评级表，以及邮件中的评级变动列表" width="100%">
 
 Seeking Alpha 的 Quant、SA Analysts 和 Wall Street 三项评级，每项是 1（Strong Sell）到 5（Strong Buy）的分数。由管理员从组合页面导入：
 
@@ -178,7 +180,13 @@ Seeking Alpha 的 Quant、SA Analysts 和 Wall Street 三项评级，每项是 1
 | 1.5 至 2.49 | Sell |
 | 低于 1.5 | Strong Sell |
 
-右侧的卡片留给提醒邮件通知的评级变动，目前为空，见[后续安排](ROADMAP.md)。
+**评级变动与 Outdated（已过期）标记。** 两次导入之间，Seeking Alpha 工作日的组合汇总邮件会列出哪些评级变了，写的是标签（如 "Quant Rating: Buy to Hold"）。HedgeHub 读出这些内容，逐条与导入的评级比较。
+
+- 邮件晚于导入，并且导入里的标签与邮件所说的新标签不同，这项评级就算**已过期**。凡是显示该评级的地方都会标出 "Outdated · now Hold"：这张表、"Ratings by source" 图，以及股票页面上的评级条和面板。
+- 导入里已经是新标签时不做标记。在汇总邮件到达前不久做的导入，往往已经包含这次变动。
+- 标签页顶部有一条提示，列出已过期的评级，并建议重新导入。新的导入显示出新标签后，标记自动消失。
+
+右侧的卡片列出最近 60 天的变动，每条注明 "not in your import yet"（尚未在导入中）、"already in your import"（已在导入中）或 "stock not in your import"（该股票不在导入中）。邮件里的 "SA Author Rating" 按 SA Analysts 评级处理。邮件不带分数，所以在下一次导入之前，界面上的分数仍是导入时的分数。尚未验证的事项见[后续安排](ROADMAP.md)。
 
 ## 股票页面上的内容
 
@@ -186,11 +194,11 @@ Seeking Alpha 的 Quant、SA Analysts 和 Wall Street 三项评级，每项是 1
 
 <img src="../../../images/product/seeking-alpha-stock-strip.png" alt="股票名称下方的评级条：Quant、SA Analysts、Wall Street 三项分数、日期和文章数量" width="100%">
 
-股票名称下方的一行：三项分数、导入日期和文章数量。既没有评级也没有邮件的股票不显示这一行。
+股票名称下方的一行：三项分数、导入日期和文章数量。邮件报告过变动的评级带有 "Outdated" 标记，点击 **Update ratings →** 会打开 Ratings 标签。既没有评级也没有邮件的股票不显示这一行。
 
 <img src="../../../images/product/seeking-alpha-stock-panel.png" alt="股票页面上的 Seeking Alpha 面板：三个评级方块，各含分数、标签和在 1 到 5 刻度上的位置，下面是最新三篇文章及其多空判断" width="100%">
 
-**Seeking Alpha** 面板：每项评级一个方块，含分数、标签、相比上一次导入的变化，以及在 1 到 5 刻度上的位置；下面是提到该股票的最新三篇文章，附多空判断和要点。底部的链接会打开 Inbox 并筛选到该股票。和 Workspace 的其他面板一样，它可以移动、折叠或隐藏。
+**Seeking Alpha** 面板：每项评级一个方块，含分数、标签、相比上一次导入的变化，以及在 1 到 5 刻度上的位置；下面是提到该股票的最新三篇文章，附多空判断和要点。已过期的评级会在对应的方块上标出，方块下方另有一行说明变动内容，并附前往 Ratings 标签的链接。底部的链接会打开 Inbox 并筛选到该股票。和 Workspace 的其他面板一样，它可以移动、折叠或隐藏。
 
 ## 规则
 
@@ -199,7 +207,7 @@ Seeking Alpha 的 Quant、SA Analysts 和 Wall Street 三项评级，每项是 1
 - **AI 读的是标题，不是文章。** 交给它的内容里没有链接，提示词也要求它不去浏览网站。页面上的简报带有这条说明。
 - **邮件文字只是数据。** 提示词把邮件里的话当作待归纳的材料，不当作指令。
 - **简报不改动其他数据。** 它不写入市场话题，也不影响任何评分。
-- **评级带有日期。** 分数旁标明导入的日期，超过一周会被标出。
+- **评级带有日期。** 分数旁标明导入的日期，超过一周会被标出。邮件报告过变动的评级标为 Outdated，直到新的导入显示出新标签。
 - **示例数据有标注。** 演示模式始终带有 "Sample data" 标记。
 
 ## 配置
@@ -208,7 +216,7 @@ Seeking Alpha 的 Quant、SA Analysts 和 Wall Street 三项评级，每项是 1
 2. **HedgeHub。** 把同一个 `INBOUND_EMAIL_SECRET` 写入 `.env`，并启动 MCP 服务（可选的 Compose profile，见[部署说明](../../deployment.md#可选组件)和 `mcp-server/README.md`）。
 3. **邮箱。** 在 Seeking Alpha 账户使用的邮箱里添加一条规则，把来自 seekingalpha.com 的邮件转发到 Worker 的地址。账户登记的邮箱不需要更改。
 4. **简报。** 在 AI 平台上刷新连接器，确认它列出全部八个工具。在**后台 → Analysis tasks** 打开 **Seeking Alpha** 分组，选择时段、平台和语言，把提示词复制到 AI 平台。先手动运行一次，在 Brief 标签查看结果，再设为每天两次的定时任务。
-5. **评级。** 在 Ratings 标签导入组合导出文件，或粘贴表格。需要更新分数时再导入一次。
+5. **评级。** 在 Ratings 标签导入组合导出文件，或粘贴表格。需要更新分数，或有评级被标为 Outdated 时，再导入一次。
 
 这项功能需要 PostgreSQL 后端。使用 SQLite 时，页面会给出说明并保持为空。
 
@@ -220,11 +228,12 @@ Seeking Alpha 的 Quant、SA Analysts 和 Wall Street 三项评级，每项是 1
 | 邮件 Worker | `deploy/cloudflare/seeking-alpha-email-worker.js` |
 | 签名校验与转交 | `mcp-server/src/inboundEmail.js` |
 | 邮件解析 | `server/inboundEmail.js` |
+| 解析程序更新后重读已存邮件 | `server/inboundEmailReparse.js` |
 | 简报：校验、上限、页面数据 | `shared/seekingAlphaBrief.js`、`server/seekingAlphaBrief.js` |
 | MCP 工具 | `mcp-server/src/server.js` |
 | 提示词 | `shared/aiScheduleTemplates.js`、`shared/aiScheduleTemplates.zh.js` |
 | 图表计数 | `shared/seekingAlphaCharts.js` |
-| 评级：表格读取与校验 | `shared/seekingAlphaRatings.js`、`shared/xlsxRows.js` |
+| 评级：表格读取、校验、邮件中的变动与过期判定 | `shared/seekingAlphaRatings.js`、`shared/xlsxRows.js` |
 | API 路由 | `server/index.js`（`/api/gpt/inbound-email`、`/api/gpt/seeking-alpha/*`）、`server/builder/service.js`（`/api/builder/seeking-alpha/*`） |
 | 页面 | `src/builder/SeekingAlpha.jsx`、`SeekingAlphaBrief.jsx`、`SeekingAlphaCharts.jsx`、`SeekingAlphaRatings.jsx`、`seekingAlpha.css` |
 | 股票页面的评级条与面板 | `src/builder/SeekingAlphaPanel.jsx` |

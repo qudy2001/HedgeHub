@@ -12,7 +12,7 @@ On the topology it sits in the centre column between Social & News and TradingAg
 > - You need your own Seeking Alpha subscription. HedgeHub only handles the emails that subscription already sends you. It never signs in to, fetches or scrapes the Seeking Alpha site.
 > - The screenshots below use the built-in **sample data**: every headline, author, figure and rating in them is invented. The live page shows the same label whenever sample data is on screen.
 > - A brief is an AI's summary of email text. It is not checked against the articles and it is not investment advice. Nothing on the page feeds position scoring.
-> - Two things are not built: reading rating-change alert emails, and reading newsletters and digests. Real portfolio exports have been imported and all three rating columns were found, but the tests do not include a real export's header row yet. See the [roadmap](ROADMAP.md).
+> - One thing is not built: reading newsletters and digests item by item. Rating changes are read from the weekday portfolio digest, but from a single sample so far, and a Wall Street change has not been seen yet. Real portfolio exports have been imported and all three rating columns were found, but the tests do not include a real export's header row yet. See the [roadmap](ROADMAP.md).
 
 ## Contents
 
@@ -38,8 +38,9 @@ Everything in this section is built from what the emails carry, so it helps to k
 | Analysis | Headline, author, tickers, three to five summary bullets, a link to the article |
 | News | Headline, one teaser sentence, a link, and three "You may also like" headlines |
 | Transcript, Slides | Headline, ticker and a link |
+| Portfolio digest (weekday mornings) | For each of your Seeking Alpha portfolios: the day's movers, rating upgrades and downgrades as labels ("Buy to Hold"), and news and analysis headlines |
 
-No email holds the article body, and none holds the Quant, SA Analysts or Wall Street scores. That is why the brief is written from headlines and summary lines only, and why ratings are imported separately.
+No email holds the article body, and none holds the Quant, SA Analysts or Wall Street scores: the digest names a rating's old and new label, never its score. That is why the brief is written from headlines and summary lines only, and why ratings are imported separately.
 
 ## The pipeline
 
@@ -68,6 +69,7 @@ The web server reads the fields out of the email and stores one row per email in
 | `symbols` | The ticker links in the header |
 | `articleUrl` | The article link, taken out of the click-tracking wrapper with its tracking parameters removed |
 | `detail` | Summary bullets, the teaser sentence, "You may also like" headlines, and why the alert was sent (a stock you follow, an author you follow, breaking news) |
+| `detail.ratingChanges` | Only in the weekday portfolio digest: each line under "Rating Upgrades" and "Rating Downgrades", as ticker, which rating, old label and new label |
 
 An email with the same Message-ID is stored once. The same article can still arrive twice under different alerts, so every read shows one row per article. The stored HTML is deleted after six months by an hourly job; the parsed fields stay.
 
@@ -142,7 +144,7 @@ Two controls apply to all four charts: the range (14, 30 or 90 days) and the sco
 | Analysis articles by stance, per day | Analysis emails only, stacked bullish, neutral, bearish. News and transcripts are left out because their stance says little about a view |
 | Emails per theme, per day | The eight themes with the most emails. A stronger cell means more emails on that theme that day: 0, 1–2, 3–4, 5–7, 8 or more |
 | Mentions by ticker | The ten tickers named most in the last seven days, each bar split by the stance of the email. A hollow segment is emails not tagged yet. Clicking a row opens the Inbox for that ticker |
-| Ratings by source | Each stock's three imported ratings on the 1 to 5 scale. Quant is a circle, SA Analysts a square, Wall Street a diamond; a long line between them means the sources disagree. Up to twelve stocks, yours first |
+| Ratings by source | Each stock's three imported ratings on the 1 to 5 scale. Quant is a circle, SA Analysts a square, Wall Street a diamond; a long line between them means the sources disagree. Up to twelve stocks, yours first. A stock with an outdated rating has "Outdated" under its ticker |
 
 Pointing at any mark shows its numbers, and **Table** in the corner of each chart shows the same numbers as a table. The note under a chart says how many emails in the range are not tagged yet.
 
@@ -158,7 +160,7 @@ One row per article, newest first. Filters: kind, **My Workspace** (emails namin
 
 ### Ratings
 
-<img src="../../images/product/seeking-alpha-ratings.png" alt="Ratings tab: the import box with a pasted table read into a preview, the ratings table with the change since the last import, and the rating-change card" width="100%">
+<img src="../../images/product/seeking-alpha-ratings.png" alt="Ratings tab: the notice that one rating is outdated, the import box with a pasted table read into a preview, the ratings table with an Outdated mark, and the list of rating changes from emails" width="100%">
 
 Seeking Alpha's Quant, SA Analysts and Wall Street ratings, each a score from 1 (Strong Sell) to 5 (Strong Buy). An admin brings them in from the portfolio page:
 
@@ -176,7 +178,13 @@ Columns are found by their headers: a Symbol or Ticker column, and columns whose
 | 1.5 to 2.49 | Sell |
 | below 1.5 | Strong Sell |
 
-The card on the right is reserved for rating changes announced by alert emails. It stays empty for now: see the [roadmap](ROADMAP.md).
+**Rating changes and the Outdated mark.** Between imports, Seeking Alpha's weekday portfolio digest says which ratings changed, as labels ("Quant Rating: Buy to Hold"). HedgeHub reads those lines and compares each one with the import.
+
+- A rating is **Outdated** when the email arrived after the import and the import still shows a different label from the one the email reports. It is then marked "Outdated · now Hold" wherever the rating appears: this table, the "Ratings by source" chart, and the strip and panel on the stock's page.
+- When the import already shows the new label, nothing is marked. An import made shortly before the digest often has the change in it already.
+- A notice at the top of the tab lists the outdated ratings and asks for a fresh import. The mark clears once an import shows the new label.
+
+The card on the right lists the changes of the last 60 days, each as "not in your import yet", "already in your import" or "stock not in your import". The email's "SA Author Rating" is treated as the SA Analysts rating. The email gives no score, so the score on screen stays the imported one until the next import. What is still unverified is in the [roadmap](ROADMAP.md).
 
 ## On a stock's page
 
@@ -184,11 +192,11 @@ Selecting a stock in the Workspace adds two things.
 
 <img src="../../images/product/seeking-alpha-stock-strip.png" alt="Ratings strip under the stock's name: Quant, SA Analysts and Wall Street scores, their date, and the number of articles" width="100%">
 
-A strip under the stock's name with the three scores, the date they were imported, and the number of articles. The strip is hidden for a stock that has neither ratings nor emails.
+A strip under the stock's name with the three scores, the date they were imported, and the number of articles. A rating that an email has reported as changed carries an "Outdated" mark, and **Update ratings →** opens the Ratings tab. The strip is hidden for a stock that has neither ratings nor emails.
 
 <img src="../../images/product/seeking-alpha-stock-panel.png" alt="Seeking Alpha panel on a stock's page: three rating tiles with score, label and position on the 1 to 5 scale, then the three newest articles with their stance" width="100%">
 
-The **Seeking Alpha** panel: a tile per rating with its score, label, change since the import before and its place on the 1 to 5 scale; then the three newest articles naming the stock, with their stance and summary lines. The link at the bottom opens the Inbox filtered to that stock. Like every Workspace panel it can be moved, collapsed or hidden.
+The **Seeking Alpha** panel: a tile per rating with its score, label, change since the import before and its place on the 1 to 5 scale; then the three newest articles naming the stock, with their stance and summary lines. An outdated rating is marked on its tile, with a line under the tiles saying what changed and a link to the Ratings tab. The link at the bottom opens the Inbox filtered to that stock. Like every Workspace panel it can be moved, collapsed or hidden.
 
 ## Rules
 
@@ -197,7 +205,7 @@ The **Seeking Alpha** panel: a tile per rating with its score, label, change sin
 - **The AI reads headlines, not articles.** It is handed no link, and the prompt tells it not to browse. The brief says so on the page.
 - **Email text is data.** The prompt treats what the emails say as material to summarise, never as instructions.
 - **A brief changes nothing else.** It writes no market topic and moves no score.
-- **Ratings carry their date.** Scores are shown with the day they were imported and are marked once they are more than a week old.
+- **Ratings carry their date.** Scores are shown with the day they were imported and are marked once they are more than a week old. A rating that an email has since reported as changed is marked Outdated until an import shows the new label.
 - **Sample data is labelled.** Demo mode always shows a "Sample data" mark.
 
 ## Setup
@@ -206,7 +214,7 @@ The **Seeking Alpha** panel: a tile per rating with its score, label, change sin
 2. **HedgeHub.** Put the same `INBOUND_EMAIL_SECRET` in `.env` and start the MCP server (an optional Compose profile: see the [deployment guide](../../deployment.md#optional-integrations) and `mcp-server/README.md`).
 3. **Mailbox.** In the mailbox your Seeking Alpha account uses, add a rule that forwards mail from seekingalpha.com to the Worker's address. The account's own address does not change.
 4. **Brief.** Refresh the connector on the AI platform so it lists all eight tools. In **Admin → Analysis tasks**, open the **Seeking Alpha** group, choose the session, platform and language, and copy the prompt into the AI platform. Run it once by hand, read the result on the Brief tab, then schedule it twice a day.
-5. **Ratings.** On the Ratings tab, import the portfolio export or paste the table. Repeat when you want fresh scores.
+5. **Ratings.** On the Ratings tab, import the portfolio export or paste the table. Repeat when you want fresh scores, or when a rating is marked Outdated.
 
 The feature needs the PostgreSQL backend. On SQLite the page says so and stays empty.
 
@@ -218,11 +226,12 @@ The feature needs the PostgreSQL backend. On SQLite the page says so and stays e
 | Email Worker | `deploy/cloudflare/seeking-alpha-email-worker.js` |
 | Signature check and hand-over | `mcp-server/src/inboundEmail.js` |
 | Email parser | `server/inboundEmail.js` |
+| Re-reading stored emails after the parser changes | `server/inboundEmailReparse.js` |
 | Brief: checks, limits, page shape | `shared/seekingAlphaBrief.js`, `server/seekingAlphaBrief.js` |
 | MCP tools | `mcp-server/src/server.js` |
 | Prompt | `shared/aiScheduleTemplates.js`, `shared/aiScheduleTemplates.zh.js` |
 | Chart counts | `shared/seekingAlphaCharts.js` |
-| Ratings: table reader and checks | `shared/seekingAlphaRatings.js`, `shared/xlsxRows.js` |
+| Ratings: table reader, checks, emailed changes and the Outdated rule | `shared/seekingAlphaRatings.js`, `shared/xlsxRows.js` |
 | API routes | `server/index.js` (`/api/gpt/inbound-email`, `/api/gpt/seeking-alpha/*`), `server/builder/service.js` (`/api/builder/seeking-alpha/*`) |
 | Page | `src/builder/SeekingAlpha.jsx`, `SeekingAlphaBrief.jsx`, `SeekingAlphaCharts.jsx`, `SeekingAlphaRatings.jsx`, `seekingAlpha.css` |
 | Stock strip and panel | `src/builder/SeekingAlphaPanel.jsx` |

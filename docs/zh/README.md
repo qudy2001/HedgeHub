@@ -49,7 +49,7 @@
 | 5 | [输出](topology/05-outputs/README.md) | Main、Flex、Legacy 三套界面，模拟交易，管理后台，MCP 与 API，希腊字母对应表 | 已完成 |
 | 6 | [量化引擎](topology/06-quant-engine/README.md) | 波动率与夏普比率、beta、协方差、偏度与峰度、熵、概率校准、文本相似度、回测实践 | 波动率与夏普比率、市场 beta 与特异收益、协方差与组合方差、偏度与峰度已完成，熵与基尼系数、文本相似度部分完成，其余尚在计划中：[后续安排](topology/06-quant-engine/ROADMAP.md) |
 | 7 | [社交媒体与新闻](topology/07-topic-radar/README.md) | 通过 MCP 服务提交的深度分析快照，以及展示它们的页面：主题热度流图、情绪与动量象限、关联网络图、生命周期时间线 | 已完成。仍在考虑的补充功能见[后续安排](topology/07-topic-radar/ROADMAP.md) |
-| 8 | [Seeking Alpha](topology/08-seeking-alpha/README.md) | 由 Cloudflare 邮件 Worker 推送进来的提醒邮件、每天两次的 AI 简报，以及页面：简报、图表、收件箱和导入的评级 | 已完成。评级变动邮件和新闻简报类邮件暂未读取，见[后续安排](topology/08-seeking-alpha/ROADMAP.md) |
+| 8 | [Seeking Alpha](topology/08-seeking-alpha/README.md) | 由 Cloudflare 邮件 Worker 推送进来的提醒邮件、每天两次的 AI 简报，以及页面：简报、图表、收件箱和导入的评级 | 已完成。新闻简报类邮件暂未逐条读取，见[后续安排](topology/08-seeking-alpha/ROADMAP.md) |
 
 ### 数据源
 
@@ -276,7 +276,7 @@ docker compose up -d
 - [计算逻辑后续安排](topology/04-logic/ROADMAP.md)：Macro Breakout 和 Calendar Spread 两种对冲策略，以及定价模型的局限。
 - [量化引擎后续安排](topology/06-quant-engine/ROADMAP.md)：八项量化指标中的七项。
 - [社交媒体与新闻后续安排](topology/07-topic-radar/ROADMAP.md)：疑似重复提示的调整、领先与滞后箭头、时间线上的价格线，以及预测权重的校准。
-- [Seeking Alpha 后续安排](topology/08-seeking-alpha/ROADMAP.md)：评级变动提醒邮件和新闻简报类邮件。真实的组合导出文件已经导入过，三项评级列都能识别；还需要把真实导出文件的表头行加入测试。
+- [Seeking Alpha 后续安排](topology/08-seeking-alpha/ROADMAP.md)：新闻简报类邮件，以及从邮件读取评级变动一事中尚未验证的部分。真实的组合导出文件已经导入过，三项评级列都能识别；还需要把真实导出文件的表头行加入测试。
 
 ## 免责声明
 

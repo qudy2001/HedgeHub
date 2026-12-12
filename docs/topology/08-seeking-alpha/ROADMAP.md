@@ -4,20 +4,26 @@
 
 What was designed for this section and is not built, and what is still unverified. Nothing here has a committed date.
 
-## 1. Rating-change alert emails
+## 1. Rating changes from emails: what is still open
 
-**Today.** Ratings only change in HedgeHub when someone imports the portfolio export again. Seeking Alpha also sends an alert when a rating on a followed stock changes, but none had arrived when this section was built, so its format is unknown and no reader was written. The "Rating changes from alert emails" card on the Ratings tab is in place and stays empty.
+**Today.** Built. The weekday portfolio digest ("Pre-market summary on your portfolios") lists rating upgrades and downgrades per portfolio, as labels. HedgeHub reads them, lists them on the Ratings tab, and marks an imported rating as Outdated when the email is newer than the import and reports a different label. See [Ratings](README.md#ratings).
 
-**Idea.** Read those emails into a list of changes (stock, source, old label, new label, date), show them on the card and on the stock's panel, and mark a stock whose imported score is older than its latest change.
+**Still unverified.**
 
-**To decide before building.**
+- **One sample.** The reader was written from the single digest that had arrived (11 December 2026, three changes). Whether the layout holds from day to day has not been observed.
+- **Wall Street changes.** None has appeared in a digest yet. The reader expects the same layout with a rating name containing "Wall Street". A rating name it does not recognise is still listed under its own name, but marks nothing as outdated.
+- **"SA Author Rating".** It is treated as the SA Analysts rating. This is an assumption from the names; the email does not say so.
+- **Repeats.** If a digest repeats the previous day's change, the repeat is dropped. Whether digests repeat has not been seen.
+- **Separate alerts.** No rating-change alert has arrived as an email of its own. If Seeking Alpha sends one, it needs its own reader.
 
-- The email's real format. A reader is written from received emails, never from a guess.
-- An alert email is expected to carry a label ("Hold to Buy") and no score. Whether a label change should replace the imported score on screen, or sit next to it.
+**To decide.**
+
+- The email gives a label and no score, so an outdated rating keeps showing the imported score with the new label next to it. Whether the old score should be hidden instead.
+- Whether the AI brief should mention a rating change on a stock in the Workspace.
 
 ## 2. Newsletters and digests
 
-**Today.** The parser knows four kinds of alert: analysis, news, transcript and slides. Anything else from Seeking Alpha is stored as "other" with its subject line, and the brief receives only that headline.
+**Today.** The parser knows four kinds of alert: analysis, news, transcript and slides. Anything else from Seeking Alpha is stored as "other" with its subject line, and the brief receives only that headline. The one exception is the rating changes in the weekday portfolio digest (item 1).
 
 **Idea.** Read the daily and weekly digests (for example a morning market newsletter) into their separate items, so each item can be tagged and counted like an alert.
 

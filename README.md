@@ -49,7 +49,7 @@ Each part of the map is shown on its own below, re-arranged to fit the page, and
 | 5 | [Outputs](docs/topology/05-outputs/README.md) | Main, Flex and Legacy interfaces, paper trading, admin, MCP and API, Greeks reference | Built |
 | 6 | [Quant engine](docs/topology/06-quant-engine/README.md) | Volatility and Sharpe, beta, covariance, skew and kurtosis, entropy, calibration, text similarity, backtest practice | Volatility and Sharpe, market beta and specific return, covariance and portfolio variance, and skew and kurtosis are built; entropy and Gini and text similarity are partly built. The others are planned: [roadmap](docs/topology/06-quant-engine/ROADMAP.md) |
 | 7 | [Social & News](docs/topology/07-topic-radar/README.md) | Deep-analysis snapshots filed through the MCP server, and the page that draws them: attention stream, sentiment quadrant, relation network, lifecycle timeline | Built. Additions under consideration: [roadmap](docs/topology/07-topic-radar/ROADMAP.md) |
-| 8 | [Seeking Alpha](docs/topology/08-seeking-alpha/README.md) | Alert emails pushed in by a Cloudflare Email Worker, the twice-daily AI brief, and the page: brief, charts, inbox and imported ratings | Built. Rating-change emails and newsletters are not read yet: [roadmap](docs/topology/08-seeking-alpha/ROADMAP.md) |
+| 8 | [Seeking Alpha](docs/topology/08-seeking-alpha/README.md) | Alert emails pushed in by a Cloudflare Email Worker, the twice-daily AI brief, and the page: brief, charts, inbox and imported ratings | Built. Newsletters and digests are not read item by item yet: [roadmap](docs/topology/08-seeking-alpha/ROADMAP.md) |
 
 ### Data sources
 
@@ -274,7 +274,7 @@ The topology shows a few things that are designed but not finished. Each has a r
 - [Logic roadmap](docs/topology/04-logic/ROADMAP.md): the Macro Breakout and Calendar Spread hedge choices, and pricing limits.
 - [Quant engine roadmap](docs/topology/06-quant-engine/ROADMAP.md): seven of the eight quant measures.
 - [Social & News roadmap](docs/topology/07-topic-radar/ROADMAP.md): tuning the duplicate suggestions, lead and lag arrows, a price line on the timeline, and calibrating the projection weights.
-- [Seeking Alpha roadmap](docs/topology/08-seeking-alpha/ROADMAP.md): rating-change alert emails, and newsletters and digests. Real portfolio exports have been imported and all three rating columns were found; a real export's header row still has to be added to the tests.
+- [Seeking Alpha roadmap](docs/topology/08-seeking-alpha/ROADMAP.md): newsletters and digests, and what is still unverified about the rating changes read from emails. Real portfolio exports have been imported and all three rating columns were found; a real export's header row still has to be added to the tests.
 
 ## Disclaimer
 
