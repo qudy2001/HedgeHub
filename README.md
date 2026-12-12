@@ -194,7 +194,7 @@ Everything below is optional. Each item switches on one part of the system, and 
 
 | Subscription or account | What it switches on | Reference price |
 |---|---|---|
-| Tiger Brokers account with OpenAPI and the US options Level 1 quote permission | Live option chains, IV history, price bars and capital flow | The account and the API are free. The quote permission is sold in Tiger's Market Data Store, which shows the current price |
+| Tiger Brokers account with OpenAPI and API quote permissions | Live option chains, IV history, price bars and capital flow | The account and the API are free. API quotes are bought separately from the ones in the app: US options Level 1 is about US$1.99 a month; Nasdaq Basic for US stock quotes is US$35 for 30 days (US$105 for 90 days, US$385 for 365 days). See [Tiger's market data fees](https://docs.itigerup.com/docs/fee) |
 | ChatGPT Plus | Daily desk: overall market view | About US$20 a month |
 | SuperGrok | Daily desk: social sentiment, and the Topic radar | About US$30 a month |
 | Seeking Alpha subscription | The Seeking Alpha page: brief, charts, inbox and ratings | See seekingalpha.com for the current price |
@@ -202,8 +202,8 @@ Everything below is optional. Each item switches on one part of the system, and 
 | Google AI Pro (Gemini) | Daily desk: news and calendar | About US$19.99 a month |
 | An API key for a large language model | TradingAgents stock research | Pay per use, depending on the model. Free with a local model through Ollama |
 | Cloudflare account and a domain name | The tunnel that lets the AI platforms reach the MCP server, and the Email Worker that receives Seeking Alpha alerts | The tunnel is free. A domain is roughly US$10 a year |
-| X API | Social feed, off by default | Pay per use, about US$0.005 per post read |
-| Interactive Brokers account | Paper trading sync with IBKR and TWS | A paper account is free |
+| X API | Social feed, off by default | Pay per use with no monthly fee: US$0.005 per post read. HedgeHub reads up to 100 posts per query, about US$0.50; ten queries a day comes to roughly US$150 a month. See [X API pricing](https://docs.x.com/x-api/getting-started/pricing) |
+| Interactive Brokers account | Paper trading sync with IBKR and TWS | See [opening an IBKR account](https://www.interactivebrokers.com/en/accounts/individual.php) |
 
 - The four AI subscriptions are independent. Each one runs its own lane of the Daily desk, so you can start with one. All four together come to about US$90 a month.
 - Each AI platform decides which plans may run scheduled tasks and connect to a custom MCP server, and these rules change. Check the platform's own plan page, and run the prompt by hand once before scheduling it.
