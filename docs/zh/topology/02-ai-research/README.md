@@ -40,6 +40,8 @@
 
 另有两个工具 `list_seeking_alpha_emails` 和 `submit_seeking_alpha_brief` 属于 [Seeking Alpha](../08-seeking-alpha/README.md) 专线：前者读取上一份简报之后到达的提醒邮件，后者提交简报。提醒邮件也经由 MCP 服务进入系统，入口是带签名的 `POST /inbound/email`。
 
+还有两个工具 `list_risk_assessments` 和 `submit_risk_assessment` 服务于 [Builder 评分](../../builder-score.md#ai-风险评估)：AI 给每只股票的尾部风险定级，列出到期前带日期的事件，HedgeHub 据此算出尾部容忍度建议值里的一行和日历风险分。
+
 **话题生命周期。** 热门话题依次经过 `新增 → 发酵中 → 活跃 → 降温 → 已结束`。锚点话题的状态是"长期"，不会结束。
 
 **约定。** 标题前缀决定归属：`社交:`、`新闻:`、`事件:`、`专题:`、`研究:`。提示词有中英文两套。每天运行两次，开盘前和收盘后。

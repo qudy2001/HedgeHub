@@ -430,9 +430,10 @@ export function supportResistanceAdjustment(row, zones) {
     legs,
   };
 }
-// Risk layer added to base + catalysts. The calendar part is a placeholder: event windows are
-// recorded for display, but they score 0 until AI event analysis fills `calendar.points`
-// (to be combined with `calendar.volSensitivity`, the HV-based macro sensitivity).
+// Risk layer added to base + catalysts: support/resistance (−10..+8) plus the calendar slot. The calendar
+// slot scores 0 with status "awaiting-ai" until a fresh AI risk assessment of the stock exists; then the
+// caller passes `calendar.points` (−15..+10, shared/riskAssessment.js calendarFromRisk, which already folds
+// `calendar.volSensitivity`, the HV-based macro sensitivity, into macro events) with status "scored".
 export function riskAdjustment(row, { zones = null, calendar = {} } = {}) {
   const supportResistance = supportResistanceAdjustment(row, zones),
     hv = number(row.hv);
@@ -448,7 +449,7 @@ export function riskAdjustment(row, { zones = null, calendar = {} } = {}) {
     total: clamp(
       Math.round(supportResistance.points + cal.points),
       -25,
-      8,
+      18,
     ),
     supportResistance,
     calendar: cal,

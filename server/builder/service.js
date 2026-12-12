@@ -40,7 +40,8 @@ import { SA_KIND_LABEL, emailCard, emailCounts } from "../../shared/seekingAlpha
 import { safeEmailHtml } from "../inboundEmail.js";
 import { createScanQueue } from "./scanQueue.js";
 import { createScoreInputs } from "./scoreInputs.js";
-import { scoreRows, cleanTolerance, regularSession } from "../../shared/scoreV2.js";
+import { scoreRows, cleanTolerance, regularSession, rowExposure } from "../../shared/scoreV2.js";
+import { calendarFromRisk } from "../../shared/riskAssessment.js";
 import { TOPIC_ITEM_KEY, refreshItemFromTopic } from "../../shared/marketTopics.js";
 import { withAttentionChange } from "../../shared/topicSnapshots.js";
 import { RADAR_FETCH_DAYS } from "../../shared/topicRadar.js";
@@ -815,11 +816,21 @@ export function registerBuilderRoutes(
       coveredUntil: data.coveredUntil,
     };
   }
-  async function riskFor(row, snapshot, extras) {
+  // `risk`: the stock's AI risk view (shared/riskAssessment.js) or null. With a fresh assessment the calendar slot
+  // is scored from its events; without one it stays at 0, "awaiting-ai".
+  async function riskFor(row, snapshot, extras, risk = null) {
     const macro = await macroEvents(row.expiry);
+    const hv = Number(row.hv);
+    const ai = calendarFromRisk(risk, {
+      asOf: row.asOf ?? Date.now(),
+      expiry: row.expiry,
+      exposure: rowExposure(row),
+      volSensitivity: hv > 0 ? Math.min(1.4, Math.max(0.6, hv / 0.3)) : null,
+    });
     return riskAdjustment(row, {
       zones: extras.zones,
       calendar: {
+        ...(ai ?? {}),
         earningsDate:
           extras.nextEarnings && extras.nextEarnings <= row.expiry
             ? extras.nextEarnings
@@ -980,18 +991,20 @@ export function registerBuilderRoutes(
               : null;
             // Score v2: loss numbers from the stock's own history and today's option prices, plus the signal view.
             // A failure here leaves the rows on the v1 score rather than failing the scan.
-            let candidates = built;
+            let candidates = built,
+              context = null;
             if (built.length)
               try {
-                const context = scoreInputs ? await scoreInputs(symbol, snapshot, { zones: extras.zones }) : null;
+                context = scoreInputs ? await scoreInputs(symbol, snapshot, { zones: extras.zones }) : null;
                 candidates = scoreRows(built, {
                   snapshot,
                   signal: context?.signal ?? null,
                   shapeKind: context?.shapeKind ?? null,
                   nextEarnings: extras.nextEarnings,
                   tolerancePct: preferences(owner).tailTolerancePct,
+                  risk: context?.risk ?? null,
                 });
-                snapshot.scoreContext = { signal: context?.signal ?? null, support: context?.support ?? null };
+                snapshot.scoreContext = { signal: context?.signal ?? null, support: context?.support ?? null, risk: context?.risk ?? null };
               } catch (e) {
                 warnings.push(`${symbol}: new score unavailable (${e.message})`);
               }
@@ -1002,7 +1015,7 @@ export function registerBuilderRoutes(
                     ...r,
                     ivRank: extras.ivRank,
                     earnings: earningsStatus(extras.nextEarnings, extras.complete, r),
-                    riskAdjustment: await riskFor(r, snapshot, extras),
+                    riskAdjustment: await riskFor(r, snapshot, extras, context?.risk ?? null),
                   },
                   job.items,
                   job.includeCatalysts,

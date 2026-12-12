@@ -39,7 +39,16 @@ function v2Features(row) {
       basis: pick(row.loss.basis, ["days", "windows", "shape", "volatility", "volatilitySource", "leftScale", "badPrice", "extremePrice"]),
     },
     signals: pick(row.signals, ["points", "exposure", "lean", "direction", "confidence"]),
-    tolerance: pick(row.tolerance, ["pct", "suggested", "custom"]),
+    tolerance: pick(row.tolerance, ["pct", "suggested", "custom", "rulesOnly"]),
+    // The AI risk assessment's line in the tail tolerance (null without a fresh one), so it can be checked later.
+    aiRisk: row.tolerance?.ai
+      ? {
+          points: num(row.tolerance.ai.points),
+          tailRisk: num(row.tolerance.ai.tailRisk),
+          ids: (row.tolerance.ai.assessments ?? []).map((a) => a.id),
+          platforms: (row.tolerance.ai.assessments ?? []).map((a) => a.platform),
+        }
+      : null,
     scoreWithoutSignals: num(row.baseScore) != null ? bare(row.baseScore) : num(row.scoreRange?.[0]) != null ? bare(row.scoreRange[0]) : null,
     v1: row.v1 && old != null ? { score: old, scored: num(row.v1.overall) != null, baseScore: num(row.v1.baseScore), parts: row.v1.parts ?? null, catalystImpact: num(row.v1.catalystImpact) } : null,
   };
@@ -63,6 +72,15 @@ export function outcomeEntry(row, { owner, day, capturedAt, live = null }) {
       parts: row.parts ?? null,
       catalystImpact: num(row.catalystImpact),
       riskAdjustment: num(row.riskAdjustment?.total),
+      calendar: row.riskAdjustment?.calendar
+        ? {
+            points: num(row.riskAdjustment.calendar.points),
+            status: row.riskAdjustment.calendar.status ?? null,
+            net: num(row.riskAdjustment.calendar.net),
+            ids: row.riskAdjustment.calendar.assessmentIds ?? [],
+            events: (row.riskAdjustment.calendar.events ?? []).length,
+          }
+        : null,
       dte: num(row.dte),
       iv: num(row.iv),
       hv: num(row.hv),

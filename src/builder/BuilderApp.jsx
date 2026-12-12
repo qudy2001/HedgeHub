@@ -4,7 +4,7 @@ import AgentReport, { AgentHighlights, CompanySummary } from "./AgentReport.jsx"
 import { companySummary, reportHighlights } from "../../shared/agentReport.js";
 import { CONTENT_LANGUAGES, normalizeContentLanguage } from "../../shared/contentLanguage.js";
 import { withTolerance, isV2, cleanTolerance } from "../../shared/scoreV2.js";
-import { ScoreV2Details, ScoreV2Strip, lossMetrics, lossMoney, chanceText, LOSS_METRIC_LABELS, QUOTE_BASIS_LABEL } from "./ScoreV2.jsx";
+import { ScoreV2Details, ScoreV2Strip, CalendarAiLines, lossMetrics, lossMoney, chanceText, LOSS_METRIC_LABELS, QUOTE_BASIS_LABEL } from "./ScoreV2.jsx";
 import OptionChainView from "./OptionChainView.jsx";
 import TailRiskView from "./TailRiskView.jsx";
 import TigerSubscriptions from "./TigerSubscriptions.jsx";
@@ -5524,13 +5524,9 @@ function RiskDetails({ risk, expiry }) {
       </article>
       <article className="detail-box">
         <strong>
-          Calendar risk <span className="neutral">{delta(cal.points)}</span>
+          Calendar risk <span className={tone(cal.points)}>{delta(cal.points)}</span>
         </strong>
-        <p>
-          {cal.status === "awaiting-ai"
-            ? "Awaiting AI event analysis; events below are shown but do not change the score yet."
-            : "Scored from AI event analysis."}
-        </p>
+        <CalendarAiLines cal={cal} />
         <p>
           Earnings in window: {cal.earningsDate ?? "none known"}
           {cal.volSensitivity != null &&

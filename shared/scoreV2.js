@@ -18,6 +18,7 @@ import { priceScenarios, lossNumbers } from "./lossEstimate.js";
 import { NO_SIGNAL_TEXT } from "./signalView.js";
 import { againstZone } from "./supportZone.js";
 import { newYorkClock } from "./stockVolumeProfile.js";
+import { aiToleranceNote } from "./riskAssessment.js";
 
 export const SCORE_VERSION = "studio-v2";
 export const TOLERANCE = { default: 30, min: 5, max: 40, floor: 10 }; // % of the position's value
@@ -33,15 +34,21 @@ export function regularSession(at = Date.now()) {
 }
 
 // The suggested tail tolerance: 30% of the position's value, tightened for what is measured about the stock
-// and the weeks ahead. Each step is listed so the suggestion can be read, not just taken.
-export function suggestTolerance({ lean = 0, earningsBeforeExpiry = false, shapeKind = null } = {}) {
+// and the weeks ahead. Each step is listed so the suggestion can be read, not just taken. `risk` is the AI risk
+// view of the stock (shared/riskAssessment.js riskView) or null: its line is added after the rule lines, and
+// `rulesOnly` keeps what the rules alone would suggest.
+export function suggestTolerance({ lean = 0, earningsBeforeExpiry = false, shapeKind = null, risk = null } = {}) {
   const notes = [];
   if (earningsBeforeExpiry) notes.push({ label: "Earnings before expiry", points: -5 });
   if (shapeKind === "down") notes.push({ label: "Heavy downside tail in the last year", points: -5 });
   else if (shapeKind === "fat") notes.push({ label: "Fat tails in the last year", points: -3 });
   const bearish = Math.round(10 * clamp(-(Number(lean) || 0) / 0.4, 0, 1));
   if (bearish > 0) notes.push({ label: "Signals lean bearish", points: -bearish });
-  return { pct: Math.max(TOLERANCE.floor, TOLERANCE.default + notes.reduce((t, n) => t + n.points, 0)), notes };
+  const sum = (list) => Math.max(TOLERANCE.floor, TOLERANCE.default + list.reduce((t, n) => t + n.points, 0));
+  const rulesOnly = sum(notes);
+  const ai = aiToleranceNote(risk);
+  if (ai && ai.points < 0) notes.push({ label: "AI risk assessment", points: ai.points, source: "ai" });
+  return { pct: sum(notes), notes, rulesOnly, ai };
 }
 
 export const cleanTolerance = (value) => {
@@ -100,7 +107,8 @@ export function withTolerance(row, tolerancePct = null) {
 // Scores one stock's scan rows. `snapshot` is the scan's dataset ({ spot, asOf, bars, chain }); `signal` a
 // signalView() result or null; `tolerancePct` the user's own tail tolerance or null. A row whose expiry has
 // no usable price set (no volatility at all) is returned as it came, still on v1.
-export function scoreRows(rows = [], { snapshot, signal = null, shapeKind = null, nextEarnings = null, tolerancePct = null } = {}) {
+// `risk` is the stock's AI risk view (shared/riskAssessment.js) or null.
+export function scoreRows(rows = [], { snapshot, signal = null, shapeKind = null, nextEarnings = null, tolerancePct = null, risk = null } = {}) {
   const sets = new Map();
   const setFor = (row) => {
     if (!sets.has(row.expiry)) {
@@ -115,8 +123,8 @@ export function scoreRows(rows = [], { snapshot, signal = null, shapeKind = null
     const set = setFor(row);
     const loss = set && lossNumbers(set.prices, (price) => payoff(row, price), { maxLoss: row.maxLoss });
     if (!loss) return row;
-    const suggested = suggestTolerance({ lean: signal?.lean, earningsBeforeExpiry: Boolean(nextEarnings && nextEarnings <= row.expiry), shapeKind });
-    const tolerance = { pct: own ?? suggested.pct, suggested: suggested.pct, custom: own != null, notes: suggested.notes };
+    const suggested = suggestTolerance({ lean: signal?.lean, earningsBeforeExpiry: Boolean(nextEarnings && nextEarnings <= row.expiry), shapeKind, risk });
+    const tolerance = { pct: own ?? suggested.pct, suggested: suggested.pct, custom: own != null, notes: suggested.notes, rulesOnly: suggested.rulesOnly, ai: suggested.ai };
     const lean = signal?.lean ?? 0;
     return {
       ...row,

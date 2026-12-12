@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { money, num } from "./format.js";
 import { isV2, rowReasons, TOLERANCE, CLOSING_LIQUIDITY_CAP, SIGNAL_CAP } from "../../shared/scoreV2.js";
 import { againstZone } from "../../shared/supportZone.js";
+import { NO_AI_TEXT, CALENDAR_DOWN, CALENDAR_UP } from "../../shared/riskAssessment.js";
 import "./scoreV2.css";
 
 // Display of score v2 (shared/scoreV2.js): the loss numbers beside the theoretical max loss, the signal view,
@@ -34,7 +35,7 @@ export const LOSS_METRIC_LABELS = ["Bad case (1 in 20)", "Extreme case (1 in 100
 
 // Slider for the tail tolerance. `value` null means "use the suggestion". `onChange` fires while dragging (the
 // page rescores at once); `onCommit` once on release (the page saves the preference).
-export function ToleranceControl({ value, suggested, notes = [], onChange, onCommit, disabled = false }) {
+export function ToleranceControl({ value, suggested, notes = [], rulesOnly = null, ai = null, risk = null, onChange, onCommit, disabled = false }) {
   const shown = value ?? suggested ?? TOLERANCE.default;
   const [draft, setDraft] = useState(shown);
   useEffect(() => setDraft(shown), [shown]);
@@ -71,9 +72,17 @@ export function ToleranceControl({ value, suggested, notes = [], onChange, onCom
       <p className="subtle">
         The average loss in the worst 5% of cases is measured against this. Lower it if you want the tail cut harder:
         hedged structures then score higher. Suggested for this row: <b>{suggested}%</b>
-        {notes.length ? ` (30% ${notes.map((n) => `${n.points} ${n.label.toLowerCase()}`).join(", ")})` : " (no risk flags)"}. The suggestion
-        is worked out from measured risk; a dedicated AI risk assessment is not connected yet.
+        {notes.length ? ` (30% ${notes.map((n) => `${n.points} ${n.label.toLowerCase()}`).join(", ")})` : " (no risk flags)"}.
+        {ai ? (
+          <>
+            {" "}
+            Rules alone would suggest <b>{rulesOnly ?? suggested}%</b>; the AI risk assessment adds <b>{signed(ai.points)}</b>.
+          </>
+        ) : (
+          <> {NO_AI_TEXT}</>
+        )}
       </p>
+      <AiRiskList risk={risk} />
       {value != null && (
         <button
           type="button"
@@ -88,6 +97,66 @@ export function ToleranceControl({ value, suggested, notes = [], onChange, onCom
         </button>
       )}
     </div>
+  );
+}
+
+const shortTime = (iso) => (iso ? new Date(iso).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "—");
+
+// The AI risk assessments counted for the stock (newest per platform), with their reasons and when they lapse.
+export function AiRiskList({ risk }) {
+  if (!risk?.used?.length) return null;
+  return (
+    <div className="sv2-ai-risk">
+      <strong>
+        AI risk assessment <small>· tail risk {num(risk.tailRisk, 1)} of 5 · tolerance {signed(risk.tolerancePoints)}</small>
+      </strong>
+      <ul>
+        {risk.used.map((u) => (
+          <li key={u.id}>
+            <span>
+              {u.platform} · grade {u.tailRisk} · {u.conviction} conviction{u.freshness < 1 ? " · half weight" : ""}
+            </span>{" "}
+            {u.reason}
+            <small>
+              {" "}
+              Filed {shortTime(u.recordedAt)}; full weight until {shortTime(u.halfFrom)}, unused after {shortTime(u.expiresAt)}.
+            </small>
+          </li>
+        ))}
+      </ul>
+      <p className="subtle">
+        Grade 3, 4 and 5 tighten the tolerance by 3, 6 and 10 points, times conviction (low 0.5, medium 0.75, high 1) and
+        freshness. Grades 1 and 2 never loosen it.
+      </p>
+    </div>
+  );
+}
+
+// The calendar-risk slot of a row's risk adjustment, as the rating dialog shows it.
+export function CalendarAiLines({ cal }) {
+  if (!cal) return null;
+  if (cal.source !== "ai")
+    return <p>{NO_AI_TEXT} The slot scores 0; events below are shown but do not change the score.</p>;
+  return (
+    <>
+      <p>
+        Scored from the AI risk assessment: events before expiry add up to {num(cal.sum, 2)}, times this row&apos;s share exposure{" "}
+        {num(cal.exposure, 2)} = {num(cal.net, 2)}; harm counts {CALENDAR_DOWN} points per unit (down to −{CALENDAR_DOWN}), help {CALENDAR_UP}{" "}
+        (up to +{CALENDAR_UP}). Macro events are scaled by the volatility sensitivity; two-sided events count 0.
+      </p>
+      {cal.events?.length ? (
+        <ul className="sv2-ai-events">
+          {cal.events.map((e, i) => (
+            <li key={i}>
+              {e.date} · {e.kind} · <b className={tone(e.value)}>{e.direction}</b> ({e.size}, {e.conviction}) {e.title}
+              <small> · {e.platform}: {e.reason}</small>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No dated AI event falls before this expiry.</p>
+      )}
+    </>
   );
 }
 
@@ -252,6 +321,9 @@ export function ScoreV2Details({ row: r, context = null, tolerance = null, onTol
         value={tolerance}
         suggested={r.tolerance.suggested}
         notes={r.tolerance.notes}
+        rulesOnly={r.tolerance.rulesOnly}
+        ai={r.tolerance.ai}
+        risk={context?.risk ?? null}
         onChange={onTolerance}
         onCommit={onToleranceCommit}
         disabled={readOnly || !onTolerance}

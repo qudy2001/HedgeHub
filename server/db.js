@@ -90,6 +90,8 @@ export const countInboundEmails = (...args) => backend.countInboundEmails(...arg
 export const tagInboundEmails = (...args) => backend.tagInboundEmails(...args);
 export const createSeekingAlphaBrief = (...args) => backend.createSeekingAlphaBrief(...args);
 export const listSeekingAlphaBriefs = (...args) => backend.listSeekingAlphaBriefs(...args);
+export const createStockRiskAssessments = (...args) => backend.createStockRiskAssessments(...args);
+export const listStockRiskAssessments = (...args) => backend.listStockRiskAssessments(...args);
 export const listInboundEmailTags = (...args) => backend.listInboundEmailTags(...args);
 export const createSeekingAlphaRatingImport = (...args) => backend.createSeekingAlphaRatingImport(...args);
 export const listSeekingAlphaRatings = (...args) => backend.listSeekingAlphaRatings(...args);

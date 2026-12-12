@@ -40,6 +40,8 @@ The last two belong to [Social & News](../07-topic-radar/README.md), a separate 
 
 Two more tools, `list_seeking_alpha_emails` and `submit_seeking_alpha_brief`, belong to the [Seeking Alpha](../08-seeking-alpha/README.md) lane: the first reads the alert emails that arrived since the last brief, the second files the brief. The MCP server also takes the alert emails in, on a signed `POST /inbound/email`.
 
+Two more, `list_risk_assessments` and `submit_risk_assessment`, feed the [Builder score](../../builder-score.md#ai-risk-assessment): the AI grades each stock's tail risk and lists the dated events before the coming expiries, and HedgeHub turns that into a line of the suggested tail tolerance and the calendar-risk points.
+
 **Topic lifecycle.** A trending topic moves through `new → developing → active → fading → resolved`. Anchor topics are `standing` and never resolve.
 
 **Conventions.** Title prefixes decide the lane: `Social:`, `News:`, `Event:`, `Thesis:`, `Research:`. Prompts exist in English and Chinese. The cadence is twice a day, before the open and after the close.

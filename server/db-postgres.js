@@ -2638,6 +2638,47 @@ export function listSeekingAlphaBriefs(limit = 14) {
   `);
 }
 
+// ---- AI risk assessments (db/init/018, shared/riskAssessment.js) -------------------------------------------------
+const RISK_ASSESSMENT_COLUMNS = `
+  id,
+  recorded_at AS "recordedAt",
+  platform,
+  language,
+  symbol,
+  tail_risk AS "tailRisk",
+  conviction,
+  reason,
+  detail`;
+
+// Files the assessments of one submission (already checked by sanitizeRiskInput), one row per stock, in one statement.
+export function createStockRiskAssessments({ platform, language, assessments }) {
+  if (!assessments?.length) return [];
+  const values = assessments
+    .map(
+      (a) =>
+        `(${quoteLiteral(platform)}, ${quoteLiteral(language)}, ${quoteLiteral(a.symbol)}, ${Math.trunc(Number(a.tailRisk)) || 1}, ${quoteLiteral(a.conviction)}, ${quoteLiteral(a.reason)}, ${quoteLiteral(JSON.stringify({ events: a.events ?? [], sources: a.sources ?? [] }))}::jsonb)`
+    )
+    .join(", ");
+  return mutateJson(
+    `INSERT INTO stock_risk_assessments (platform, language, symbol, tail_risk, conviction, reason, detail) VALUES ${values} RETURNING ${RISK_ASSESSMENT_COLUMNS}`,
+    true
+  );
+}
+
+// Assessments newest first, optionally for some symbols and from the last `days` days.
+export function listStockRiskAssessments({ symbols = null, days = 14, limit = 200 } = {}) {
+  const list = (symbols ?? []).map((s) => String(s).toUpperCase()).filter((s) => /^[A-Z0-9][A-Z0-9.\-=^]{0,11}$/.test(s));
+  const where = [`recorded_at >= NOW() - INTERVAL '${Math.min(Math.max(Math.trunc(Number(days)) || 14, 1), 400)} days'`];
+  if (symbols) where.push(list.length ? `symbol IN (${list.map(quoteLiteral).join(", ")})` : "FALSE");
+  return queryJson(`
+    SELECT ${RISK_ASSESSMENT_COLUMNS}
+    FROM stock_risk_assessments
+    WHERE ${where.join(" AND ")}
+    ORDER BY recorded_at DESC, id DESC
+    LIMIT ${Math.min(Math.max(Math.trunc(Number(limit)) || 200, 1), 1000)}
+  `);
+}
+
 // One email with its HTML and plain-text bodies.
 export function getInboundEmail(id) {
   return queryJson(

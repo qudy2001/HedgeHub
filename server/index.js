@@ -148,6 +148,7 @@ import { linkSnapshotTopics, sanitizeTopicSnapshotInput, withAttentionChange } f
 import { duplicatesOf, loadMergeState, mergeBlockedReason, mergedInto, recordMergeDecisions } from "./topicMerges.js";
 import { INBOUND_EMAIL_MAX_BYTES, readInboundEmail } from "./inboundEmail.js";
 import { BriefInputError, emailsForBrief, fileBrief } from "./seekingAlphaBrief.js";
+import { RiskInputError, assessmentsForAi, fileRiskAssessments } from "./riskAssessment.js";
 import { fetchOptionChain, fetchQuotes } from "./providers/marketData.js";
 import {
   blackScholesCall,
@@ -6297,7 +6298,7 @@ function answerBriefRequest(request, response, status, run) {
       results
     });
   } catch (error) {
-    sendGptError(request, response, usageEntry, error instanceof BriefInputError ? 400 : 500, error.message);
+    sendGptError(request, response, usageEntry, error instanceof BriefInputError || error instanceof RiskInputError ? 400 : 500, error.message);
   }
 }
 
@@ -6307,6 +6308,15 @@ app.get("/api/gpt/seeking-alpha/emails", requireApiKey, (request, response) => {
 
 app.post("/api/gpt/seeking-alpha/brief", requireApiKey, (request, response) => {
   answerBriefRequest(request, response, 201, () => ({ brief: fileBrief(request.body) }));
+});
+
+// ---- AI risk assessments (server/riskAssessment.js) for the Builder score ------------------------------------
+app.get("/api/gpt/risk-assessments", requireApiKey, (request, response) => {
+  answerBriefRequest(request, response, 200, () => assessmentsForAi({ symbols: request.query.symbols, userId: request.user.id }));
+});
+
+app.post("/api/gpt/risk-assessments", requireApiKey, (request, response) => {
+  answerBriefRequest(request, response, 201, () => fileRiskAssessments(request.body));
 });
 
 app.get("/api/admin/analysis-task-definitions", requireAdmin, (_request, response) => {

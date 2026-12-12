@@ -69,7 +69,7 @@ test("no short legs or missing levels score zero with a status", () => {
   );
 });
 
-test("calendar slot is a zero-point placeholder with an HV-based sensitivity", () => {
+test("calendar slot scores 0 awaiting an AI assessment, with an HV-based sensitivity", () => {
   const r = riskAdjustment(row([put(340)]), {
     zones,
     calendar: { earningsDate: "2026-10-21", macro: [] },

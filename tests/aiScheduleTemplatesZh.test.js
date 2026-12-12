@@ -104,7 +104,8 @@ test("titles in Chinese prompts use a half-width colon, carry no dates, and old 
       assert.ok(!/[：]/.test(literal), `${template.id}: "${literal}" has a full-width colon`);
       assert.ok(!/\d{4}-\d{2}-\d{2}/.test(literal), `${template.id}: "${literal}" has a date`);
     }
-    assert.match(text, /沿用|原标题/, `${template.id} does not say to keep existing titles`);
+    // The risk assessment names no topics, so there is no title to keep.
+    if (template.id !== "stock-risk-assessment") assert.match(text, /沿用|原标题/, `${template.id} does not say to keep existing titles`);
   }
   // The rule that keeps a desk that switched language from duplicating its topics.
   assert.match(render("stock-overview"), /旧的英文标题也算，例如 "TSLA: overall outlook" 就是 "TSLA: 整体展望"/);

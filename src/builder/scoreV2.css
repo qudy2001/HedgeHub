@@ -110,3 +110,24 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* AI risk assessment (shared/riskAssessment.js) inside the tail tolerance box, and its events in the calendar box. */
+.sv2-ai-risk {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--s-line, #e2e9ed);
+}
+.sv2-ai-risk ul,
+.sv2-ai-events {
+  margin: 6px 0;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.sv2-ai-risk li span {
+  font-weight: 600;
+}
+.sv2-ai-risk small,
+.sv2-ai-events small {
+  color: var(--s-muted, #788791);
+}

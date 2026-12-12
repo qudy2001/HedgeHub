@@ -401,5 +401,91 @@ server.registerTool(
   }
 );
 
+const riskSource = z.object({
+  url: z.string().min(1).max(500).describe("Web address of the source, starting with https://"),
+  title: z.string().max(160).optional()
+});
+const riskConviction = z.enum(["low", "medium", "high"]);
+
+server.registerTool(
+  "list_risk_assessments",
+  {
+    title: "List the stocks to assess and earlier risk assessments",
+    description:
+      "Before filing risk assessments: returns the user's watchlist (or the symbols named), the assessments of the last " +
+      "14 days for them (newest first, with their events), and for each stock the tail-tolerance points HedgeHub " +
+      "currently counts from them and when the oldest counted one expires.",
+    annotations: { readOnlyHint: true },
+    inputSchema: {
+      symbols: z.string().max(400).optional().describe('Comma-separated tickers, for example "TSLA,NVDA". Leave out for the watchlist')
+    }
+  },
+  async ({ symbols }) => {
+    const query = symbols ? `?symbols=${encodeURIComponent(symbols)}` : "";
+    const payload = await callHedgeHub("GET", `/api/gpt/risk-assessments${query}`);
+    return { content: [{ type: "text", text: JSON.stringify(payload.results, null, 2) }] };
+  }
+);
+
+server.registerTool(
+  "submit_risk_assessment",
+  {
+    title: "File AI risk assessments of stocks for the Builder score",
+    description:
+      "File one professional risk assessment per stock for HedgeHub's Builder score: a tail-risk grade with its " +
+      "conviction and reason, plus the dated events before the coming option expiries. HedgeHub works out the points " +
+      "itself and keeps every assessment: an assessment tightens the suggested tail tolerance (grades 3-5 only) and " +
+      "scores bullish or bearish events in the calendar-risk slot; it counts in full for 3 days, at half weight until " +
+      "day 7. Use facts you retrieved in this run only: never invent dates, numbers or sources, and leave an event " +
+      "out rather than guess. Earnings before expiry are already penalised by HedgeHub's own rules, so grade an " +
+      "earnings report higher only when it is riskier than this stock's usual report.",
+    inputSchema: {
+      platform: z.enum(["grok", "chatgpt", "claude", "gemini", "other"]).optional().describe('Which AI is filing this. Default "other".'),
+      language: z.enum(["en", "zh"]).optional().describe('Language of the reasons and titles. Default "en".'),
+      assessments: z
+        .array(
+          z.object({
+            symbol: z.string().min(1).max(12),
+            tailRisk: z
+              .number()
+              .int()
+              .min(1)
+              .max(5)
+              .describe("Risk of a large fall (a gap or slide beyond the stock's usual range) over the next 45 days: 1 calm, 2 normal, 3 elevated, 4 high, 5 severe"),
+            conviction: riskConviction.describe("How sure you are of the grade"),
+            reason: z.string().min(1).max(300).describe("Why this grade, in one or two sentences naming the specific risk"),
+            events: z
+              .array(
+                z.object({
+                  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("YYYY-MM-DD, from today to 120 days ahead"),
+                  kind: z.enum(["earnings", "macro", "company", "regulatory", "other"]),
+                  title: z.string().min(1).max(160),
+                  direction: z
+                    .enum(["bullish", "bearish", "two-sided"])
+                    .describe('Expected effect on the stock. "two-sided" when it could go either way (most earnings reports)'),
+                  size: z.enum(["small", "medium", "large"]).describe("How far it could move the stock compared with a normal day"),
+                  conviction: riskConviction,
+                  reason: z.string().min(1).max(300),
+                  sources: z.array(riskSource).min(1).max(6).describe("Where the date and the facts come from")
+                })
+              )
+              .max(8)
+              .optional()
+              .describe("Dated events in the next 45 days that can move this stock; empty when none is known"),
+            sources: z.array(riskSource).max(6).optional().describe("Sources for the grade itself")
+          })
+        )
+        .min(1)
+        .max(20)
+        .describe("One entry per stock")
+    }
+  },
+  async (input) => {
+    const body = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
+    const payload = await callHedgeHub("POST", "/api/gpt/risk-assessments", body);
+    return { content: [{ type: "text", text: JSON.stringify(payload.results, null, 2) }] };
+  }
+);
+
 return server;
 }

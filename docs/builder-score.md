@@ -83,7 +83,7 @@ The zone is evidence only: it does not shrink the loss numbers. A bad case is a 
 
 ```
 Score = Protection (0–35) + Cost (0–25) + Upside (0–20) + Liquidity (0–20)
-        + Signals (−30..+30) + Catalysts (−15..+15) + support/resistance (−10..+8)
+        + Signals (−30..+30) + Catalysts (−15..+15) + support/resistance (−10..+8) + calendar risk (−15..+10)
         kept between 0 and 100
 ```
 
@@ -96,6 +96,7 @@ Score = Protection (0–35) + Cost (0–25) + Upside (0–20) + Liquidity (0–2
 | Signals | 36 × lean × the row's share exposure, capped at ±30 |
 | Catalysts | Tracking items the user wrote, −5..+5 each. Items made from AI topics add nothing here; the signal view reads those topics. |
 | Support/resistance | Unchanged from v1 |
+| Calendar risk | From the AI risk assessment's dated events (see below); 0 without a fresh assessment |
 
 "Average loss in the worst 5%" is the left edge of the expiry results: sort every result from worst to best, take the worst 5%, average them. The bad case is the door to that 5%; this is the average of what lies behind it.
 
@@ -111,8 +112,32 @@ The page suggests a value per row, starting from 30% and tightened for measured 
 | Heavy downside tail in the last year's returns | −5 |
 | Fat tails both ways in the last year's returns | −3 |
 | Signals lean bearish | up to −10 (in full at a lean of −0.40) |
+| AI risk assessment, tail grade 3 / 4 / 5 | −3 / −6 / −10, × conviction (low 0.5, medium 0.75, high 1) × freshness |
 
-The suggestion is never below 10%. It is worked out from measured numbers; a dedicated AI risk assessment is not connected yet and would add a line to this table.
+The suggestion is never below 10%. The AI line only tightens: grades 1 and 2 add 0. The rating dialog shows the AI line on its own, with the reason, the platform, when it was filed and when it lapses, and what the rules alone would suggest. Without a fresh assessment the line is left out and the suggestion is the rules' value.
+
+### AI risk assessment
+
+An AI files one assessment per stock through the MCP tool `submit_risk_assessment` (the "Stock risk assessment" template in Admin → Analysis tasks, every weekday before the open). It gives a grade, never points:
+
+- **Tail risk** 1 to 5: the risk of a fall beyond the stock's usual range in the next 45 days (1 calm, 2 normal for the stock, 3 elevated, 4 high, 5 severe), with a conviction and a reason. Earnings before expiry and a heavy downside tail already have rule lines, so the AI grades above 2 only for risk beyond those.
+- **Events** (up to 8): date, kind (earnings, macro, company, regulatory, other), direction for the stock (bullish, bearish, two-sided), size against a normal day (small, medium, large), conviction, reason and at least one source.
+
+Every assessment is stored with its time, platform and sources (table `stock_risk_assessments`), and `list_risk_assessments` reads them back. An assessment counts in full for 3 days, at half weight on days 4 to 7, and not at all after; an event whose date has passed no longer counts. When several platforms assess the same stock, the newest assessment of each is used and they are averaged, weighted by conviction × freshness.
+
+### Calendar risk
+
+The calendar slot of the risk adjustment is scored from the AI events that fall before the row's expiry:
+
+| Step | Formula |
+|---|---|
+| Each event | e = size (small 0.33, medium 0.66, large 1) × conviction (0.5 / 0.75 / 1) × direction (bullish +1, bearish −1, two-sided 0) |
+| Macro events | e × HV sensitivity, clamp(HV ÷ 0.30, 0.6, 1.4) |
+| Sum | S = Σe (several platforms: averaged by freshness, each scaled by its freshness) |
+| Row | net = S × the row's share exposure (delta per share, −1..+1) |
+| Points | net < 0: 15 × net, down to −15. net > 0: 10 × net, up to +10 |
+
+So an event only costs points on a row it hurts, and a well-protected row loses little. Help counts less than harm (+10 against −15) because good news also reaches the score through the signal view. Two-sided events, most earnings reports among them, move only the tail grade. Without a fresh assessment the slot scores 0 and says so; the earnings date and the high-importance US macro events before expiry are still listed. Support/resistance and calendar risk together stay within −25..+18.
 
 ## Signal view
 
@@ -148,13 +173,14 @@ Every v2 score comes with three plain sentences: the loss (the bad case, or that
 
 ## Checking it against real outcomes
 
-The outcome ledger ([quant engine, sigmoid and cross-entropy](topology/06-quant-engine/README.md#sigmoid-and-cross-entropy)) keeps for every row the v2 score, the score without signals, the v1 score, the loss numbers, the signal view and the tail tolerance. After expiry:
+The outcome ledger ([quant engine, sigmoid and cross-entropy](topology/06-quant-engine/README.md#sigmoid-and-cross-entropy)) keeps for every row the v2 score, the score without signals, the v1 score, the loss numbers, the signal view and the tail tolerance (with what the rules alone suggested), the AI line (points, grade, assessment ids and platforms) and the calendar slot (points, net, assessment ids). After expiry:
 
 - **Ranking**: do higher scores end better? Rank correlation of score and return, and the gap between the top and bottom third, for v1 and v2 side by side.
 - **Loss numbers**: results worse than the bad case should be about 5% of rows, worse than the extreme case about 1%.
 - **Signals**: the score with and without signals, so the ±30 points can be judged on their own. Topic snapshots only exist since 10 Dec 2026, so this can only be checked going forward.
 - **Did the hedge do its job**: the `withinTolerance` label says whether the loss at expiry stayed inside the tail tolerance the row was scored with.
+- **AI risk assessment**: rows scored with and without an AI line, and calendar points against the move through each event, show whether the AI's grades and directions add anything to the rules.
 
 Rows of one stock and expiry move together, so results are read per stock and expiry, not per row.
 
-Code: `shared/lossEstimate.js`, `shared/signalView.js`, `shared/supportZone.js`, `shared/scoreV2.js`, `shared/builderEngine.js` (`applyCatalysts`), `server/builder/scoreInputs.js`, `src/builder/ScoreV2.jsx`. Tests: `tests/lossEstimate.test.js`, `tests/signalView.test.js`, `tests/supportZone.test.js`, `tests/scoreV2.test.js`.
+Code: `shared/lossEstimate.js`, `shared/signalView.js`, `shared/supportZone.js`, `shared/scoreV2.js`, `shared/builderEngine.js` (`applyCatalysts`), `shared/riskAssessment.js`, `server/riskAssessment.js`, `server/builder/scoreInputs.js`, `src/builder/ScoreV2.jsx`. Tests: `tests/lossEstimate.test.js`, `tests/signalView.test.js`, `tests/supportZone.test.js`, `tests/scoreV2.test.js`, `tests/riskAssessment.test.js`, `tests/riskAssessmentDb.test.js`, `tests/mcpRiskAssessment.test.js`.

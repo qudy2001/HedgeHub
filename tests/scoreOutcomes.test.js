@@ -208,7 +208,8 @@ test("a v2 entry keeps the loss numbers, signals, tolerance, the score without s
   assert.equal(e.features.loss.basis.windows, 900);
   assert.equal(e.features.loss.basis.worstWindow, undefined); // only the fields named are kept
   assert.deepEqual(e.features.signals, { points: -4, exposure: 0.7, lean: -0.16, direction: "Bearish", confidence: 0.5 });
-  assert.deepEqual(e.features.tolerance, { pct: 10, suggested: 25, custom: true });
+  assert.deepEqual(e.features.tolerance, { pct: 10, suggested: 25, custom: true, rulesOnly: null });
+  assert.equal(e.features.aiRisk, null);
   assert.equal(e.features.scoreWithoutSignals, 61); // base 60 + catalysts 3 + risk −2
   assert.deepEqual(e.features.v1, { score: 45, scored: true, baseScore: 60, parts: { protection: 20 }, catalystImpact: -15 });
   // A row from before v2 carries none of this, and says nothing about the session when not told.

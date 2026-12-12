@@ -97,7 +97,7 @@ test("the same structure scores better on a calm stock than on a wild one (v1 co
 });
 
 test("tail tolerance: suggested from measured risk, adjustable, and only Protection moves", () => {
-  assert.deepEqual(suggestTolerance(), { pct: TOLERANCE.default, notes: [] });
+  assert.deepEqual(suggestTolerance(), { pct: TOLERANCE.default, notes: [], rulesOnly: TOLERANCE.default, ai: null });
   const tight = suggestTolerance({ lean: -0.4, earningsBeforeExpiry: true, shapeKind: "down" });
   assert.equal(tight.pct, 10);
   assert.deepEqual(tight.notes.map((n) => n.points), [-5, -5, -10]);
@@ -107,7 +107,7 @@ test("tail tolerance: suggested from measured risk, adjustable, and only Protect
 
   const snap = snapshot();
   const base = byTemplate(scan(snap), "cash_put");
-  assert.deepEqual(base.tolerance, { pct: 30, suggested: 30, custom: false, notes: [] });
+  assert.deepEqual(base.tolerance, { pct: 30, suggested: 30, custom: false, notes: [], rulesOnly: 30, ai: null });
   const own = byTemplate(scan(snap, { tolerancePct: 12 }), "cash_put");
   assert.equal(own.tolerance.pct, 12);
   assert.equal(own.tolerance.custom, true);

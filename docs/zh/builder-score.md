@@ -83,7 +83,7 @@ TSLA，2026 年 12 月 11 日 15:43（纽约时间）的盘中扫描，现价 $3
 
 ```
 Score = Protection (0–35) + Cost (0–25) + Upside (0–20) + Liquidity (0–20)
-        + Signals (−30..+30) + Catalysts (−15..+15) + 支撑/阻力 (−10..+8)
+        + Signals (−30..+30) + Catalysts (−15..+15) + 支撑/阻力 (−10..+8) + 日历风险 (−15..+10)
         限制在 0 到 100 之间
 ```
 
@@ -96,6 +96,7 @@ Score = Protection (0–35) + Cost (0–25) + Upside (0–20) + Liquidity (0–2
 | Signals | 36 × 方向倾向 × 这一行的持股敞口，最多 ±30 |
 | Catalysts | 用户自己写的跟踪条目，每条 −5 到 +5。由 AI 话题生成的条目在这里不计分，这些话题由信号判断读取。 |
 | 支撑/阻力 | 和 v1 相同 |
+| 日历风险 | 由 AI 风险评估里带日期的事件算出（见下文）；没有新鲜评估时为 0 |
 
 "最坏 5% 情况的平均亏损"指到期结果分布最左边的 5%：把所有结果从最差排到最好，取最差的 5%，求平均。Bad case 是这 5% 的门槛，这个数是门槛以内的平均。
 
@@ -111,8 +112,32 @@ Score = Protection (0–35) + Cost (0–25) + Upside (0–20) + Liquidity (0–2
 | 过去一年的收益下行尾部偏重 | −5 |
 | 过去一年的收益双向肥尾 | −3 |
 | 信号偏空 | 最多 −10（方向倾向为 −0.40 时扣满） |
+| AI 风险评估，尾部风险等级 3 / 4 / 5 | −3 / −6 / −10，× 把握度（low 0.5、medium 0.75、high 1）× 新鲜度 |
 
-建议值不低于 10%。它由已量出的数字算出；专门的 AI 风险评估还没有接入，接入后会成为这张表里的一行。
+建议值不低于 10%。AI 这一行只收紧、不放宽：等级 1 和 2 为 0。评分明细里单独列出 AI 这一行，附理由、平台、提交时间和失效时间，并写明只按规则的建议值是多少。没有新鲜评估时这一行不出现，建议值就是规则值。
+
+### AI 风险评估
+
+AI 通过 MCP 工具 `submit_risk_assessment` 为每只股票提交一份评估（Admin → Analysis tasks 里的 "Stock risk assessment" 模板，每个交易日开盘前运行）。它只给等级，不给分数：
+
+- **尾部风险（tailRisk）** 1 到 5：未来 45 天内跌幅超出这只股票正常波动范围的风险（1 平静，2 对这只股票来说正常，3 偏高，4 高，5 严重），附把握度和理由。到期前有财报、下行尾部偏重这两项已经有规则行，所以只有超出这些的风险，AI 才给 2 以上。
+- **事件（events）**，最多 8 个：日期、类型（earnings、macro、company、regulatory、other）、对股价的方向（bullish、bearish、two-sided）、与平常一天相比的幅度（small、medium、large）、把握度、理由，以及至少一个来源。
+
+每份评估连同时间、平台和来源一起存库（表 `stock_risk_assessments`），可以用 `list_risk_assessments` 读回。评估在 3 天内全额计入，第 4 到 7 天按一半计入，之后不再使用；日期已过的事件不再计入。多个平台评估同一只股票时，各取最新一份，按把握度 × 新鲜度加权平均。
+
+### 日历风险
+
+风险调整里的日历风险位，由落在这一行到期日之前的 AI 事件算出：
+
+| 步骤 | 公式 |
+|---|---|
+| 每个事件 | e = 幅度（small 0.33、medium 0.66、large 1）× 把握度（0.5 / 0.75 / 1）× 方向（bullish +1、bearish −1、two-sided 0） |
+| 宏观事件 | e × HV 敏感度，clamp(HV ÷ 0.30, 0.6, 1.4) |
+| 合计 | S = Σe（多个平台：按新鲜度加权平均，每份再乘自己的新鲜度） |
+| 这一行 | net = S × 这一行的持股敞口（每股 delta，−1 到 +1） |
+| 分数 | net < 0：15 × net，最低 −15；net > 0：10 × net，最高 +10 |
+
+所以事件只在对这一行不利时扣分，保护越足的行扣得越少。利好的上限（+10）低于利空（−15），因为好消息也会通过信号判断进入分数。方向不明（two-sided）的事件，包括大多数财报，只影响尾部风险等级。没有新鲜评估时这一位为 0 并注明原因；到期前的财报日期和美国重要宏观数据照样列出。支撑/阻力与日历风险合计限制在 −25 到 +18。
 
 ## 信号判断
 
@@ -148,13 +173,14 @@ Direction      = Strong bullish ≥ 0.40，Bullish ≥ 0.15，Bearish ≤ −0.1
 
 ## 用真实结果检验
 
-结果账本（[量化引擎：Sigmoid 与交叉熵](topology/06-quant-engine/README.md#sigmoid-与交叉熵)）为每一行记下 v2 分数、不含信号的分数、v1 分数、亏损数字、信号判断和尾部容忍度。到期之后：
+结果账本（[量化引擎：Sigmoid 与交叉熵](topology/06-quant-engine/README.md#sigmoid-与交叉熵)）为每一行记下 v2 分数、不含信号的分数、v1 分数、亏损数字、信号判断、尾部容忍度（以及只按规则的建议值）、AI 这一行（分数、等级、评估编号和平台）和日历风险位（分数、net、评估编号）。到期之后：
 
 - **排序**：分数高的是否真的结果更好。看分数与实际收益的等级相关，以及分数最高的三分之一与最低的三分之一之差，v1 和 v2 并排比较。
 - **亏损数字**：实际结果比 Bad case 更糟的行应占 5% 左右，比 Extreme case 更糟的应占 1% 左右。
 - **信号**：含信号和不含信号的分数分别看，这样 ±30 分可以单独评判。话题快照从 2026 年 12 月 10 日才开始有，所以这一项只能向前检验。
 - **对冲是否起作用**：`withinTolerance` 标签记录到期时的亏损是否落在打分时所用的尾部容忍度之内。
+- **AI 风险评估**：对比有无 AI 这一行的打分，以及日历分数与事件前后的实际涨跌，看 AI 的等级和方向是否比规则多带来了信息。
 
 同一只股票、同一到期日的各行同涨同跌，所以结论按"股票 × 到期日"来看，不按行数来看。
 
-代码：`shared/lossEstimate.js`、`shared/signalView.js`、`shared/supportZone.js`、`shared/scoreV2.js`、`shared/builderEngine.js`（`applyCatalysts`）、`server/builder/scoreInputs.js`、`src/builder/ScoreV2.jsx`。测试：`tests/lossEstimate.test.js`、`tests/signalView.test.js`、`tests/supportZone.test.js`、`tests/scoreV2.test.js`。
+代码：`shared/lossEstimate.js`、`shared/signalView.js`、`shared/supportZone.js`、`shared/scoreV2.js`、`shared/builderEngine.js`（`applyCatalysts`）、`shared/riskAssessment.js`、`server/riskAssessment.js`、`server/builder/scoreInputs.js`、`src/builder/ScoreV2.jsx`。测试：`tests/lossEstimate.test.js`、`tests/signalView.test.js`、`tests/supportZone.test.js`、`tests/scoreV2.test.js`、`tests/riskAssessment.test.js`、`tests/riskAssessmentDb.test.js`、`tests/mcpRiskAssessment.test.js`。
