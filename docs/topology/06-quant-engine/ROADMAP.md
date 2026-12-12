@@ -2,7 +2,7 @@
 
 **English** · [中文](../../zh/topology/06-quant-engine/ROADMAP.md) · [Back to Quant engine](README.md)
 
-The quant engine band on the topology shows what these features look like once they are done. Volatility and Sharpe ratio and item 1 (market beta and specific return) are built, item 2 (entropy and Gini) is built on the distribution panels, item 3 (covariance and portfolio variance) is built for paper trading orders, item 4 (skew and kurtosis) is built as a Builder panel; the other items have no code yet, and the numbers in their example panels are illustrative. Nothing here has a committed date. Each item can be developed and released on its own; item 3 reuses the results of item 1.
+The quant engine band on the topology shows what these features look like once they are done. Volatility and Sharpe ratio and item 1 (market beta and specific return) are built, item 2 (entropy and Gini) is built on the distribution panels, item 3 (covariance and portfolio variance) is built for paper trading orders, item 4 (skew and kurtosis) is built as a Builder panel, item 5 (sigmoid and cross-entropy) is recording outcomes; the other items have no code yet, and the numbers in their example panels are illustrative. Nothing here has a committed date. Each item can be developed and released on its own; item 3 reuses the results of item 1.
 
 Option pricing and IV rank formulas are already in the code and are out of scope here.
 
@@ -14,7 +14,7 @@ Option pricing and IV rank formulas are already in the code and are out of scope
 | 2 | Entropy and Gini (concentration) | Open interest and volume distributions, portfolio impact | None | Small | Partly built (distribution panels) |
 | 3 | Covariance matrix and portfolio variance | Builder, scan results, paper trading | None | Medium | **Built** (paper orders) |
 | 4 | Skew and kurtosis | Scanner intelligence, Builder risk flags | None | Small | **Built** (Builder panel) |
-| 5 | Sigmoid and cross-entropy (calibration) | Builder score, Probability Mismatch, Daily desk status | Several months of snapshots with outcomes | Large | Planned |
+| 5 | Sigmoid and cross-entropy (calibration) | Builder score, Probability Mismatch, Daily desk status | Several months of snapshots with outcomes | Large | Recording outcomes |
 | 6 | Text similarity (topic de-duplication) | Market topics, tracker | None; Chinese needs a word segmenter | Medium | Partly built (Topic radar) |
 | 7 | Backtest discipline | Backtests page | None | Medium | On hold |
 
@@ -90,7 +90,7 @@ $$\hat p=\frac{1}{1+e^{-(wx+b)}},\qquad CE=-\frac{1}{m}\sum_{j=1}^{m}\left[y_j\l
 - **Today.** The Builder score is a heuristic. The documentation says plainly that it is not a probability of profit.
 - **Work.** Fit a logistic regression on saved snapshots and their later outcomes to map the score to the probability that "this hedge did its job". Use cross-entropy to score Polymarket odds, option-implied odds and each AI platform's calls.
 - **Prerequisite.** A definition of "did its job", and several months of snapshots with outcomes. Snapshots have only been kept at up to five a day since November 2026, so there is not enough data yet.
-- **First step.** Record the outcome at expiry on each snapshot now. The model comes later.
+- **First step: built.** Every scored row goes into an outcome ledger with no retention, and its P&L at expiry is filled in once the expiry has passed. See [the outcome ledger](README.md#the-outcome-ledger). The model and the panel come once at least 100 hedge rows have resolved.
 
 ## 6. Text similarity
 

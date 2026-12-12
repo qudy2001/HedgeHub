@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { Worker } from "node:worker_threads";
 import { createBuilderStore } from "./store.js";
 import { createSnapshotStore, afterMarketOpen } from "./snapshotStore.js";
+import { createOutcomeLedger } from "./outcomeLedger.js";
 import { createAgentService, agentConfigured } from "./agents.js";
 import { CONTENT_LANGUAGES, normalizeContentLanguage } from "../../shared/contentLanguage.js";
 import { createOptionContext } from "./optionContext.js";
@@ -200,6 +201,8 @@ export function registerBuilderRoutes(
   {
     store: injectedStore = null,
     snapshots: injectedSnapshots = null,
+    // Outcome ledger for the score's calibration (quant engine item 5).
+    outcomes: injectedOutcomes = null,
     loadData = defaultData,
     researchService = null,
     loadMacro = defaultMacro,
@@ -218,12 +221,16 @@ export function registerBuilderRoutes(
     // Factory for the Tiger capital flow source (createCapitalFlow). Off unless given: it adds the flow layer
     // to stock volume results and stores each session's order-size split during the hourly scan.
     capitalFlow: createFlow = null,
+    // Copy kept snapshots into the outcome ledger at start-up and fill in outcomes after expiry, hourly.
+    // Defaults to on where the auto-scan runs (one process only).
+    resolveOutcomes = Boolean(autoScan),
   } = {},
 ) {
   const store = injectedStore ?? createBuilderStore();
   // A caller that brings its own store (tests) gets a throwaway snapshot store, never the real data file.
   const snapshots =
     injectedSnapshots ?? createSnapshotStore(injectedStore ? ":memory:" : undefined);
+  const outcomes = injectedOutcomes ?? createOutcomeLedger(injectedStore ? ":memory:" : undefined);
   // Snapshots are a by-product: a failure to save one must never fail the scan or the panel request.
   const capture = (fn) => {
     try {
@@ -797,6 +804,7 @@ export function registerBuilderRoutes(
       : [];
     for (const [symbol, dataset] of Object.entries(datasets)) {
       const own = rows.filter((r) => r.symbol === symbol);
+      capture(() => outcomes.record(owner, own));
       capture(() =>
         snapshots.saveScan(
           owner,
@@ -1307,6 +1315,35 @@ export function registerBuilderRoutes(
       }),
     ),
   );
+  // Score calibration (quant engine item 5): what the ledger holds and, once enough rows have expired, how often
+  // each score band did its job.
+  app.get(
+    "/api/builder/outcomes/summary",
+    route((req, res) => res.json(outcomes.summary(req.user.id))),
+  );
+  async function resolveDueOutcomes() {
+    for (const symbol of outcomes.dueSymbols()) {
+      try {
+        const { bars } = await loadDailyBars(symbol);
+        const n = outcomes.resolve(symbol, bars);
+        if (n) console.log(`[builder] outcomes: ${n} ${symbol} rows resolved`);
+      } catch (e) {
+        console.warn(`[builder] outcomes for ${symbol} not resolved: ${e.message}`);
+      }
+    }
+  }
+  if (resolveOutcomes) {
+    // Before the first prune, so snapshots about to age out are copied first.
+    if (snapshots.filename && snapshots.filename !== ":memory:")
+      capture(() => {
+        const done = outcomes.backfill(snapshots.filename);
+        if (done) console.log(`[builder] outcomes: ${done.added} rows copied from ${done.snapshots} snapshots`);
+      });
+    const first = setTimeout(() => resolveDueOutcomes().catch(() => {}), 180000);
+    first.unref();
+    const outcomeTimer = setInterval(() => resolveDueOutcomes().catch(() => {}), 3600000);
+    outcomeTimer.unref();
+  }
   // Snapshots older than the retention window go at start-up, every six hours, and whenever one is saved.
   capture(() => snapshots.prune());
   const pruneTimer = setInterval(() => capture(() => snapshots.prune()), 6 * 3600000);

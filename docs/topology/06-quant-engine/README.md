@@ -324,11 +324,43 @@ Code: `concentration` in `shared/quantStats.js`; the per-strike totals in `distr
 
 ## Sigmoid and cross-entropy
 
-**Status: planned.** [Roadmap item 5](ROADMAP.md#5-sigmoid-and-cross-entropy). This one needs months of saved snapshots with outcomes before it can be built.
+**Status: recording outcomes.** [Roadmap item 5](ROADMAP.md#5-sigmoid-and-cross-entropy). The model needs months of outcomes, so the first step, keeping them, runs now; nothing is shown in the product yet.
 
 <img src="../../images/en/topology/quant-sigmoid.png" alt="Topology card: sigmoid and cross-entropy calibration, with sample numbers" width="870">
 
 Converts the 0 to 100 Builder score into a probability checked against actual outcomes, and scores Polymarket odds, option-implied odds and each AI platform's forecasts on the same scale.
+
+$$\hat p=\sigma(wx+b)=\frac{1}{1+e^{-(wx+b)}},\qquad CE=-\frac{1}{m}\sum_{j=1}^{m}\left[y_j\ln\hat p_j+(1-y_j)\ln(1-\hat p_j)\right]$$
+
+x is the score, y is 1 when the row "did its job" and 0 when it did not, and $\hat p$ is the fitted probability. Cross-entropy is the average surprise: 0.693 (ln 2) is a coin toss, lower is better. A fit is only worth having if its cross-entropy is clearly below that of the base rate, the constant probability that ignores the score.
+
+### The outcome ledger
+
+Builder snapshots are deleted after 30 days, long before most rows expire. So every scored row is copied into a ledger that has no retention:
+
+- **What is kept.** One entry per row per market day; the first scan of the day wins, so the five snapshots a day do not count five times. The entry holds the score, its parts (protection, cost, upside, liquidity, catalysts, risk layer), DTE, IV, HV, IV rank and the position itself (legs, shares, prices, capital).
+- **Rows with only a range.** A row whose quotes are not verified has no single score, only a range. These are most option rows (3,652 of 4,312 hedge rows on 12 Dec 2026), so they are kept too, scored at the bottom of their adjusted range and marked as range-only.
+- **The outcome.** Once a row's expiry has passed and a daily bar for that day exists, the hourly resolver adds the stock's close on the expiry day (or the last close before it, for a holiday), the position's P&L at that close, the P&L of the same shares held alone, the return on capital, and the lowest close on the way.
+- **The first copy.** At start-up the ledger copies the scored rows of every snapshot still kept, once. On 12 Dec 2026 that was 5,187 entries from 14 stocks, back to 12 Nov 2026. The first of them expire on 18 Dec 2026.
+
+### What "did its job" means
+
+Not chosen yet. Two answers are kept for every resolved row, so either can be fitted later:
+
+| Label | Yes when | Fits |
+|---|---|---|
+| profit | The position made money at expiry | Income rows: covered call, cash-secured put, put credit spread |
+| beatStock | The position did at least as well as the same shares held alone | Hedges: protective put, collar, put debit spread |
+
+Stock-only rows are recorded but left out of the fit, because their outcome only says whether the stock rose.
+
+### Not built yet
+
+- The panel in Main: score bands against how often each band did its job, with the fitted curve. It needs at least 100 resolved hedge rows; until then `GET /api/builder/outcomes/summary` reports the counts and the next expiry.
+- Cross-entropy for Polymarket odds, option-implied odds and each AI platform's calls.
+- Rows from the same stock and expiry on consecutive days are not independent, so the fit's real sample size is smaller than its count.
+
+Code: `shared/scoreOutcomes.js` (entry, outcome, labels, sigmoid, cross-entropy, Brier score, logistic fit, score bands), `server/builder/outcomeLedger.js` (the ledger, in `data/builder-outcomes.db`). Tests: `tests/scoreOutcomes.test.js`.
 
 ## Text similarity
 
