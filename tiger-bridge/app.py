@@ -5,6 +5,7 @@ import hmac
 import json
 import math
 import os
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -60,18 +61,78 @@ class RateLimited(BlockingIOError):
         super().__init__(f'Provider rate limit: retry after {max(int(self.retry_after + 0.999), 1)} seconds')
 
 
-def call(name, *args, **kwargs):
+def invoke(name, *args, **kwargs):
+    """One SDK call inside the local per-function budget; returns the SDK's own object."""
     with _lock:
         now = time.monotonic()
         q = _calls[name]
         while q and q[0] < now - 60:
             q.popleft()
         # Leave headroom for another consumer; one owner is recommended.
-        limit = 8 if name in ('get_quote_permission', 'get_kline_quota', 'get_market_status') else 45
+        # Tiger itself allows market_scanner 10 times a minute and answers nothing for a while once that is passed.
+        limit = (8 if name in ('get_quote_permission', 'get_kline_quota', 'get_market_status')
+                 else 9 if name == 'market_scanner' else 45)
         if len(q) >= limit:
             raise RateLimited(60 - (now - q[0]))
         q.append(now)
-        return serializable(getattr(client(), name)(*args, **kwargs))
+        return getattr(client(), name)(*args, **kwargs)
+
+
+def call(name, *args, **kwargs):
+    return serializable(invoke(name, *args, **kwargs))
+
+
+def valid_symbol(s):
+    return bool(s) and len(s) <= 16 and all(c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-' for c in s)
+
+
+def bounded(query, name, default, low, high):
+    value = float(query.get(name, [default])[0])
+    if not math.isfinite(value) or not low <= value <= high:
+        raise ValueError('Invalid ' + name)
+    return value
+
+
+def scanner_page(query):
+    """One page (200 names) of Tiger's US stock screener. A field's value comes back only when that field is used as
+    a filter with real bounds, so the wide bounds below are there to fetch values, not to narrow the list; names that
+    lack one of the fields are left out by Tiger. set=etf lists the ETFs (only funds carry a management fee).
+    Each page answers with a cursor; passing it back with the next page keeps one walk through the list consistent."""
+    from tigeropen.common.consts import Market
+    from tigeropen.common.consts.filter_fields import StockField as S, FinancialField
+    from tigeropen.quote.domain.filter import StockFilter
+    filters = [StockFilter(S.MarketValue, filter_min=bounded(query, 'minCap', 2e9, 1e8, 1e13)),
+               StockFilter(S.Amount, filter_min=bounded(query, 'minAmount', 2e7, 1e5, 1e12))]
+    kind = query.get('set', ['core'])[0]
+    if kind == 'core':
+        filters += [StockFilter(S.CurPrice, 0, 1e7), StockFilter(S.PreClosePrice, 0, 1e7),
+                    StockFilter(S.OpenPrice, 0, 1e7), StockFilter(S.HighPrice, 0, 1e7),
+                    StockFilter(S.LowPrice, 0, 1e7), StockFilter(S.Volume, 0, 1e13),
+                    StockFilter(S.VolumeRatio, 0, 1e6), StockFilter(S.current_ChangeRate, -1, 100),
+                    StockFilter(S.Amplitude, 0, 100), StockFilter(S.TurnoverRate, 0, 1000),
+                    StockFilter(S.Week52High, 0, 1e7), StockFilter(S.Week52Low, 0, 1e7),
+                    StockFilter(FinancialField.LargeInflowAmountToday, -1e13, 1e13)]
+    elif kind == 'etf':
+        filters.append(StockFilter(S.ManagementFee, 0, 100))
+    else:
+        raise ValueError('Unknown scanner set')
+    cursor = query.get('cursor', [''])[0]
+    if cursor and not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', cursor):
+        raise ValueError('Invalid cursor')
+    result = invoke('market_scanner', market=Market.US, filters=filters,
+                    page=int(bounded(query, 'page', 0, 0, 500)), page_size=200, **({'cursor_id': cursor} if cursor else {}))
+    if result is None:
+        raise RateLimited(30)
+    items = []
+    for item in result.items or []:
+        row = {'symbol': item.symbol}
+        for field, value in (item.field_data or {}).items():
+            name = getattr(field, 'name', str(field))
+            if name not in ('StockCode', 'Market_Name'):
+                row[name] = value
+        items.append(row)
+    return serializable({'page': result.page, 'totalPage': result.total_page, 'totalCount': result.total_count,
+                         'cursor': getattr(result, 'cursor_id', None), 'items': items})
 
 
 _expiry_cache = {}
@@ -94,7 +155,7 @@ def route(path, query):
     symbols = [x.strip().upper() for x in query.get('symbols', [''])[0].split(',') if x.strip()]
     if path == '/options/analysis' and symbols and not symbol:
         symbol = symbols[0]
-    if path not in ('/health', '/permissions', '/session') and (not symbol or len(symbol) > 16 or any(c not in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-' for c in symbol)):
+    if path not in ('/health', '/permissions', '/session', '/scanner', '/quotes/batch') and not valid_symbol(symbol):
         raise ValueError('Invalid symbol')
     today = dt.datetime.now(dt.timezone.utc).date()
     if path == '/health':
@@ -105,6 +166,13 @@ def route(path, query):
         return call('get_market_status', Market.US)
     if path == '/quotes':
         return call('get_stock_briefs', [symbol])
+    if path == '/quotes/batch':
+        # Tiger refuses more than 50 symbols in one call.
+        if not symbols or len(symbols) > 50 or not all(valid_symbol(s) for s in symbols):
+            raise ValueError('Invalid symbols')
+        return call('get_stock_briefs', symbols)
+    if path == '/scanner':
+        return scanner_page(query)
     if path == '/bars':
         return call('get_bars', [symbol], period=BarPeriod.DAY, limit=1200)
     if path == '/stock-volume/bars':
@@ -152,7 +220,7 @@ def route(path, query):
         if period not in periods:
             raise ValueError('Unsupported analysis period')
         batch = (symbols or [symbol])[:20]
-        if any(not s or len(s) > 16 or any(c not in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-' for c in s) for s in batch):
+        if not all(valid_symbol(s) for s in batch):
             raise ValueError('Invalid symbol')
         return call('get_option_analysis', batch, period=periods[period],
                     market=Market.US, require_volatility_list=True)

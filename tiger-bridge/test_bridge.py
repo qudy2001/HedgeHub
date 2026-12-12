@@ -52,6 +52,46 @@ class BridgeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bridge.route('/stock-volume/bars', {'symbol':['AAPL'],'period':['1min'],'from':[date],'to':[today.isoformat()]})
 
+    def test_scanner_page_returns_named_fields_and_keeps_inside_its_budget(self):
+        from types import SimpleNamespace
+        from tigeropen.common.consts import Market
+        from tigeropen.common.consts.filter_fields import StockField, MultiTagField
+        result = SimpleNamespace(page=0, total_page=12, total_count=2352, cursor_id='c8815578-b5e5', items=[SimpleNamespace(symbol='AAPL', field_data={
+            StockField.VolumeRatio: 2.5, StockField.current_ChangeRate: math.nan, MultiTagField.StockCode: 'AAPL'})])
+        with patch.object(bridge, 'invoke', return_value=result) as invoke:
+            page = bridge.route('/scanner', {'page': ['3']})
+            self.assertEqual(page, {'page': 0, 'totalPage': 12, 'totalCount': 2352, 'cursor': 'c8815578-b5e5',
+                                    'items': [{'symbol': 'AAPL', 'VolumeRatio': 2.5, 'current_ChangeRate': None}]})
+            self.assertEqual(invoke.call_args.args[0], 'market_scanner')
+            self.assertEqual(invoke.call_args.kwargs['market'], Market.US)
+            self.assertEqual((invoke.call_args.kwargs['page'], invoke.call_args.kwargs['page_size']), (3, 200))
+            self.assertNotIn('cursor_id', invoke.call_args.kwargs)
+            bridge.route('/scanner', {'page': ['1'], 'cursor': ['c8815578-b5e5']})
+            self.assertEqual(invoke.call_args.kwargs['cursor_id'], 'c8815578-b5e5')
+            core = [f.field for f in invoke.call_args.kwargs['filters']]
+            self.assertIn(StockField.VolumeRatio, core)
+            bridge.route('/scanner', {'set': ['etf']})
+            self.assertEqual([f.field for f in invoke.call_args.kwargs['filters']][-1], StockField.ManagementFee)
+        with patch.object(bridge, 'invoke', return_value=None):
+            with self.assertRaises(BlockingIOError):
+                bridge.route('/scanner', {})
+        for bad in ({'set': ['orders']}, {'page': ['-1']}, {'minCap': ['nan']}, {'cursor': ['a b;c']}):
+            with self.assertRaises(ValueError):
+                bridge.route('/scanner', bad)
+        bridge._calls['market_scanner'].clear()
+        bridge._calls['market_scanner'].extend([__import__('time').monotonic()] * 9)
+        with self.assertRaises(BlockingIOError):
+            bridge.invoke('market_scanner')
+        bridge._calls['market_scanner'].clear()
+
+    def test_batch_quotes_take_at_most_fifty_valid_symbols(self):
+        with patch.object(bridge, 'call', return_value=[]) as call:
+            bridge.route('/quotes/batch', {'symbols': ['aapl, msft']})
+            self.assertEqual(call.call_args.args, ('get_stock_briefs', ['AAPL', 'MSFT']))
+        for bad in ({}, {'symbols': [','.join(['AAPL'] * 51)]}, {'symbols': ['AAPL,../x']}):
+            with self.assertRaises(ValueError):
+                bridge.route('/quotes/batch', bad)
+
     def test_rate_limit_rejects_without_invoking_sdk(self):
         import time
         bridge._calls['get_quote_permission'].clear()

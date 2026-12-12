@@ -16,6 +16,7 @@ const TopicRadar = lazy(() => import("./TopicRadar.jsx"));
 const SeekingAlpha = lazy(() => import("./SeekingAlpha.jsx"));
 const SnapshotsPage = lazy(() => import("./snapshots/SnapshotsPage.jsx"));
 const PaperPage = lazy(() => import("./PaperPage.jsx"));
+const MarketScan = lazy(() => import("./MarketScan.jsx"));
 import SeekingAlphaPanel, { SeekingAlphaStrip } from "./SeekingAlphaPanel.jsx";
 import MonitoredStocksPanel from "../components/MonitoredStocksPanel.jsx";
 import MonitoredStocksTileGrid from "../components/MonitoredStocksTileGrid.jsx";
@@ -112,6 +113,7 @@ const PAGE_LABELS = {
   tracker: "AI tracking",
   backtests: "Backtests",
   economy: "Economy",
+  "market-scan": "Market scan",
   radar: "Social & News",
   "seeking-alpha": "Seeking Alpha",
   "stock-analysis": "AI Stock Analysis",
@@ -329,6 +331,7 @@ function Icon({ name = "chart", size = 18 }) {
     news: "M4 5h13v14H6a2 2 0 01-2-2V5zM17 9h3v8a2 2 0 01-2 2H6M8 9h5M8 13h5",
     camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 110 7 3.5 3.5 0 010-7",
     wallet: "M4 7h15v12H4zM4 7l11-3v3M15 12h4v3h-4z",
+    pulse: "M3 12h4l3-8 4 16 3-8h4",
   };
   return (
     <svg
@@ -935,13 +938,14 @@ function Workspace({ demo, user, logout, presentation }) {
           "tracker",
           "backtests",
           "economy",
+          "market-scan",
           "radar",
           "seeking-alpha",
           "stock-analysis",
           "snapshots",
           "portfolio",
         ]
-      : ["tracker", "backtests", "economy", "radar", "seeking-alpha", "stock-analysis", "snapshots", "portfolio"]
+      : ["tracker", "backtests", "economy", "market-scan", "radar", "seeking-alpha", "stock-analysis", "snapshots", "portfolio"]
     ).includes(tail === "paper" ? "portfolio" : tail)
       ? tail === "paper" ? "portfolio" : tail
       : "workspace";
@@ -4277,6 +4281,13 @@ function Workspace({ demo, user, logout, presentation }) {
                 Economy
               </button>
               <button
+                className={view === "market-scan" ? "active" : ""}
+                onClick={() => navigate("market-scan")}
+              >
+                <Icon name="pulse" />
+                Market scan
+              </button>
+              <button
                 className={view === "radar" ? "active" : ""}
                 onClick={() => navigate("radar")}
               >
@@ -4543,6 +4554,10 @@ function Workspace({ demo, user, logout, presentation }) {
                 backtests()
               ) : view === "economy" ? (
                 economy()
+              ) : view === "market-scan" ? (
+                <Suspense fallback={<div className="studio-loading">Loading market scan…</div>}>
+                  <MarketScan demo={demo} isAdmin={!demo && user?.role === "admin"} />
+                </Suspense>
               ) : view === "radar" ? (
                 <Suspense fallback={<div className="studio-loading">Loading Social &amp; News…</div>}>
                   <TopicRadar demo={demo} theme={layout.theme} isAdmin={!demo && user?.role === "admin"} symbol={pageTicker ?? ""} />

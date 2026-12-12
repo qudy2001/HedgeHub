@@ -112,6 +112,19 @@ export async function tigerQuotes(requests) {
   return results;
 }
 
+// One page (200 names) of Tiger's US stock screener: `set` "core" carries the price, volume and large-order fields of
+// every stock over the size floors, "etf" lists the ETFs. Tiger allows 10 screener calls a minute.
+export async function tigerScannerPage({ page = 0, set = 'core', cursor, minCap, minAmount } = {}) {
+  const r = await tigerRequest('/scanner', { set, page, ...(cursor ? { cursor } : {}), ...(minCap ? { minCap } : {}), ...(minAmount ? { minAmount } : {}) });
+  return { ...r.data, fetchedAt: r.fetchedAt };
+}
+
+// The US session's state as Tiger names it ("TRADING", "POST_HOUR_TRADING", "MARKET_CLOSED", ...), or null.
+export async function tigerMarketStatus() {
+  const r = await tigerRequest('/session', {}, 30_000);
+  return (r.data ?? []).find((m) => m.market === 'US')?.trading_status ?? null;
+}
+
 export async function tigerHistory({ symbol, lookbackPoints = 320 }) {
   const r = await tigerRequest('/bars', { symbol }, 6 * 3600_000);
   const points = (r.data ?? []).map(p => ({ date: timestampIso(p.time)?.slice(0, 10), open: num(p.open), high: num(p.high),

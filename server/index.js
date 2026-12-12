@@ -2,9 +2,10 @@ import { createResearchStore } from "./researchStore.js";
 import { registerBuilderRoutes } from "./builder/service.js";
 import { PAGE_SNAPSHOT_PATH, registerPageSnapshotRoutes } from "./builder/pageSnapshots.js";
 import { createCapitalFlow } from "./builder/capitalFlow.js";
+import { createMarketScanStore, createMarketScanner, registerMarketScanRoutes } from "./builder/marketScan.js";
 import { scanPolymarketHedgeForSymbol } from "./polymarketScan.js";
 import { createJobStore } from "./asyncJobs.js";
-import { getTigerRateLimitState, withRateLimitWaiting } from "./providers/tiger.js";
+import { getTigerRateLimitState, tigerMarketStatus, tigerScannerPage, withRateLimitWaiting } from "./providers/tiger.js";
 import {
   describeAssetPolymarketStatus,
   refreshPolymarketResolutions,
@@ -171,7 +172,7 @@ import { fetchStockTechnicals } from "./stockTechnicals.js";
 import { fetchMarketDataSnapshot } from "./marketDataSnapshot.js";
 import { buildVolCrushEarningsScan } from "./earningsVolCrush.js";
 import { buildCoveredIncomeScan } from "./coveredIncomeScanner.js";
-import { fetchStockDailyOhlcHistory } from "./stockOhlcHistory.js";
+import { fetchPublicDailyOhlcHistory, fetchStockDailyOhlcHistory } from "./stockOhlcHistory.js";
 import {
   buildEffectiveStrategyAssets,
   buildStrategyQuoteWatchlist,
@@ -1165,6 +1166,26 @@ const builderService = registerBuilderRoutes(app, {
   capitalFlow: tigerEnabled() ? createCapitalFlow : null,
 });
 registerPageSnapshotRoutes(app);
+// Market-wide scan (server/builder/marketScan.js). With Tiger as the data provider the web process scans on the hour
+// of the US session (MARKET_SCAN=off turns scanning off); without Tiger the page only reads what is stored. Only the
+// process that serves HTTP opens the scan's data file: two processes creating it at the same moment crash one of them.
+if (runtimeConfig.enableHttp) {
+  const marketScanStore = createMarketScanStore();
+  registerMarketScanRoutes(app, {
+    store: marketScanStore,
+    scanner:
+      tigerEnabled() && process.env.MARKET_SCAN !== "off"
+        ? createMarketScanner({
+            store: marketScanStore,
+            fetchPage: (args) => withRateLimitWaiting(() => tigerScannerPage(args)),
+            marketStatus: tigerMarketStatus,
+            fetchHistory: fetchPublicDailyOhlcHistory,
+            log: (message) => logInfo(`[market-scan] ${message}`),
+          })
+        : null,
+    schedule: true,
+  });
+}
 const researchTimer = setInterval(() => { researchService.tick().catch(() => {}); }, 15 * 60_000);
 researchTimer.unref();
 

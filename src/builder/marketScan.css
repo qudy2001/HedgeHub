@@ -1,0 +1,260 @@
+/* Market scan page. Colours come from the studio theme (--s-*), so it follows light and dark. */
+.ms-page {
+  max-width: 1600px;
+  margin: auto;
+}
+.ms-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.ms-head h2 {
+  margin: 0 0 2px;
+  font-size: 20px;
+}
+.ms-head p {
+  margin: 0;
+}
+.ms-sample {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--s-line);
+  border-radius: 999px;
+  color: var(--s-muted);
+  font-size: 11px;
+  font-weight: 500;
+  vertical-align: middle;
+}
+.ms-last {
+  margin-left: auto;
+  color: var(--s-muted);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+.ms-last b {
+  color: var(--s-text);
+}
+.ms-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: 10px;
+}
+.studio .ms-actions button {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.ms-error {
+  color: var(--s-red);
+  margin: 0 0 10px;
+}
+.ms-notice {
+  color: var(--s-muted);
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.ms-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.ms-summary > div {
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.ms-summary span {
+  display: block;
+  color: var(--s-muted);
+  font-size: 12px;
+}
+.ms-summary b {
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ms-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.ms-kind {
+  display: inline-flex;
+  margin-right: 6px;
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.studio .ms-kind button {
+  border: 0;
+  border-radius: 0;
+  min-height: 28px;
+  padding: 3px 12px;
+  font-size: 12px;
+  color: var(--s-muted);
+  background: transparent;
+}
+.studio .ms-kind button.on {
+  background: var(--s-tint);
+  color: var(--s-text);
+  font-weight: 600;
+}
+.ms-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--s-line);
+}
+.ms-group-name {
+  color: var(--s-muted);
+  font-size: 11px;
+}
+.studio .ms-chip {
+  border-radius: 999px;
+  padding: 3px 12px;
+  min-height: 28px;
+  color: var(--s-muted);
+  font-size: 12px;
+}
+.studio .ms-chip b {
+  font-weight: 600;
+  color: var(--s-text);
+}
+.studio .ms-chip.on {
+  background: var(--s-tint);
+  border-color: var(--s-green);
+  color: var(--s-text);
+}
+.ms-reading {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  background: var(--s-tint);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.ms-empty {
+  color: var(--s-muted);
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  padding: 28px 16px;
+  text-align: center;
+}
+.ms-table-wrap {
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.ms-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.ms-table th,
+.ms-table td {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--s-line);
+  text-align: left;
+  vertical-align: top;
+}
+.ms-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.ms-table th {
+  color: var(--s-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.studio .ms-table th button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  min-height: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.ms-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ms-symbol {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ms-etf {
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--s-line);
+  border-radius: 4px;
+  color: var(--s-muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+.ms-ratio.high {
+  color: var(--s-text);
+  font-weight: 600;
+}
+.ms-ratio.low {
+  color: var(--s-muted);
+}
+.ms-patterns div + div {
+  margin-top: 4px;
+}
+.ms-tag {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--s-line);
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ms-tag.surge {
+  border-color: var(--s-green);
+}
+.ms-tag.quiet {
+  border-style: dashed;
+}
+.ms-foot {
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .ms-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .ms-last {
+    margin-left: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .ms-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ms-table {
+    font-size: 12px;
+  }
+  .ms-table th,
+  .ms-table td {
+    padding: 6px 8px;
+  }
+}
+@media (max-width: 1200px) {
+  .ms-patterns .subtle {
+    display: block;
+    margin-top: 2px;
+  }
+}

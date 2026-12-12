@@ -163,6 +163,12 @@ async function fetchYahooDailyBars({ symbol, lookbackPoints } = {}) {
 
 export async function fetchStockDailyOhlcHistory({ symbol, lookbackPoints, now = new Date() } = {}) {
   if (tigerEnabled()) return tigerHistory(arguments[0]);
+  return fetchPublicDailyOhlcHistory({ symbol, lookbackPoints });
+}
+
+// Daily bars from the public sources only (Yahoo, then Stooq), whatever the market data provider is. The market
+// scan fills its history from here: Tiger's history covers 20 symbols on this account.
+export async function fetchPublicDailyOhlcHistory({ symbol, lookbackPoints } = {}) {
   const normalizedSymbol = normalizeTicker(symbol);
   if (!normalizedSymbol) {
     throw new Error("symbol is required");
@@ -172,13 +178,14 @@ export async function fetchStockDailyOhlcHistory({ symbol, lookbackPoints, now =
 
   let yahooError = null;
   try {
+    // Yahoo writes share classes with a dash (BRK-B).
     const yahooResult = await fetchYahooDailyBars({
-      symbol: normalizedSymbol,
+      symbol: normalizedSymbol.replace(/\./g, "-"),
       lookbackPoints: desiredLookback
     });
 
     if (yahooResult.points.length >= 2) {
-      return yahooResult;
+      return { ...yahooResult, symbol: normalizedSymbol };
     }
 
     yahooError = new Error("Yahoo Finance returned insufficient daily bars.");
