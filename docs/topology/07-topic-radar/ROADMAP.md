@@ -1,6 +1,6 @@
-# Topic radar · roadmap
+# Social & News · roadmap
 
-**English** · [中文](../../zh/topology/07-topic-radar/ROADMAP.md) · [Back to Topic radar](README.md)
+**English** · [中文](../../zh/topology/07-topic-radar/ROADMAP.md) · [Back to Social & News](README.md)
 
 What was designed for this section and is not built, and what is still unverified. Nothing here has a committed date.
 
@@ -44,7 +44,7 @@ What was designed for this section and is not built, and what is still unverifie
 
 **To decide before building.**
 
-- Which AI platform picks the task up, since the radar prompt is not run through HedgeHub's task queue today.
+- Which AI platform picks the task up, since the Social & News prompt is not run through HedgeHub's task queue today.
 
 ## 5. Calibrating the blend
 

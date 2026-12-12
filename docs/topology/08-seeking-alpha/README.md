@@ -1,10 +1,10 @@
 # 8 · Seeking Alpha
 
-**English** · [中文](../../zh/topology/08-seeking-alpha/README.md) · [Back to README](../../../README.md) · Previous: [Topic radar](../07-topic-radar/README.md)
+**English** · [中文](../../zh/topology/08-seeking-alpha/README.md) · [Back to README](../../../README.md) · Previous: [Social & News](../07-topic-radar/README.md)
 
 A lane for subscription research. The alert emails of a Seeking Alpha subscription are pushed into HedgeHub as they arrive, an AI reads the new ones twice a day and files a brief, and the page shows the brief, charts counted from it, every email, and the three Seeking Alpha ratings per stock.
 
-On the topology it sits in the centre column between the Topic radar and TradingAgents, and it reaches into three other sections: the MCP server ([AI research](../02-ai-research/README.md)), four PostgreSQL tables ([Runtime and storage](../03-runtime-storage/README.md)) and one page plus a panel in Main ([Outputs](../05-outputs/README.md)).
+On the topology it sits in the centre column between Social & News and TradingAgents, and it reaches into three other sections: the MCP server ([AI research](../02-ai-research/README.md)), four PostgreSQL tables ([Runtime and storage](../03-runtime-storage/README.md)) and one page plus a panel in Main ([Outputs](../05-outputs/README.md)).
 
 <img src="../../images/en/topology/section-seeking-alpha.png" alt="Topology card: Seeking Alpha pipeline from the Email Worker to PostgreSQL, the AI brief and the Seeking Alpha page, with the fields of one brief and the four tabs" width="100%">
 

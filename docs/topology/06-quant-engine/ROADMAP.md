@@ -15,7 +15,7 @@ Option pricing and IV rank formulas are already in the code and are out of scope
 | 3 | Covariance matrix and portfolio variance | Builder, scan results, paper trading | None | Medium | **Built** (paper orders) |
 | 4 | Skew and kurtosis | Scanner intelligence, Builder risk flags | None | Small | **Built** (Builder panel) |
 | 5 | Sigmoid and cross-entropy (calibration) | Builder score, Probability Mismatch, Daily desk status | Several months of snapshots with outcomes | Large | Recording outcomes |
-| 6 | Text similarity (topic de-duplication) | Market topics, tracker | None; Chinese needs a word segmenter | Medium | Partly built (Topic radar) |
+| 6 | Text similarity (topic de-duplication) | Market topics, tracker | None; Chinese needs a word segmenter | Medium | Partly built (Social & News) |
 | 7 | Backtest discipline | Backtests page | None | Medium | On hold |
 
 Item 1 came first because it is closest to hedging itself and only needs daily bars. Calibration (item 5) cannot be fitted yet, but its first step, recording outcomes, should start early because the data takes months to collect.
@@ -98,7 +98,7 @@ $$\cos\theta=\frac{\mathbf{A}\cdot\mathbf{B}}{\lVert\mathbf{A}\rVert\,\lVert\mat
 
 - **Today.** Topics match only on an identical normalised title (`topicTitleKey` in `shared/marketTopics.js`). The same event written under two titles by two platforms becomes two topics.
 - **Work.** Compute similarity over title and summary words; above a threshold, suggest a merge and suggest which tracker item a new topic belongs to.
-- **Built for Topic radar.** Possible duplicates among the Topic radar topics are scored this way and offered to the AI, which leads merging; an admin can also merge, and a score alone never merges anything. See [Possible duplicates](../07-topic-radar/README.md#possible-duplicates). Chinese text is split with the word splitter built into Node; a proper segmenter is still open.
+- **Built for Social & News.** Possible duplicates among the Social & News topics are scored this way and offered to the AI, which leads merging; an admin can also merge, and a score alone never merges anything. See [Possible duplicates](../07-topic-radar/README.md#possible-duplicates). Chinese text is split with the word splitter built into Node; a proper segmenter is still open.
 - **Not built.** The same check for Daily desk topics, and suggesting which tracker item a new topic belongs to.
 - **Optional.** A sentiment word list (Loughran-McDonald) as a rule-based second opinion on each AI stance. That list is English only.
 

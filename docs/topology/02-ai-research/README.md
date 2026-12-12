@@ -36,7 +36,7 @@ Admin task template → Scheduler (every 60 s) → analysis_tasks → MCP server
 | `submit_topic_analysis` | File one analysis snapshot for a topic |
 | `list_topic_analysis` | Read a topic's earlier snapshots |
 
-The last two belong to the [Topic radar](../07-topic-radar/README.md), a separate deep-analysis lane with its own prompt. Its snapshots never change a topic's weight or scores.
+The last two belong to [Social & News](../07-topic-radar/README.md), a separate deep-analysis lane with its own prompt. Its snapshots never change a topic's weight or scores.
 
 Two more tools, `list_seeking_alpha_emails` and `submit_seeking_alpha_brief`, belong to the [Seeking Alpha](../08-seeking-alpha/README.md) lane: the first reads the alert emails that arrived since the last brief, the second files the brief. The MCP server also takes the alert emails in, on a signed `POST /inbound/email`.
 

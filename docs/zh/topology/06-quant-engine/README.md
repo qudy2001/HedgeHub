@@ -1,6 +1,6 @@
 # 6 · 量化引擎
 
-[English](../../../topology/06-quant-engine/README.md) · **中文** · [返回首页](../../README.md) · 上一部分：[输出](../05-outputs/README.md) · 下一部分：[新闻话题跟踪](../07-topic-radar/README.md)
+[English](../../../topology/06-quant-engine/README.md) · **中文** · [返回首页](../../README.md) · 上一部分：[输出](../05-outputs/README.md) · 下一部分：[社交媒体与新闻](../07-topic-radar/README.md)
 
 拓扑最下方的一栏。八项指标，每项衡量一类风险。
 
@@ -364,7 +364,7 @@ Builder 快照 30 天后就会删除，大多数行那时还没到期。所以�
 
 ## 文本相似度
 
-**状态：部分完成。** 新闻话题跟踪的疑似重复已按此方法找出；每日研究台话题和追踪项匹配尚未实现。[后续安排第 6 项](ROADMAP.md#6-文本相似度)。
+**状态：部分完成。** “社交媒体与新闻”页面的疑似重复已按此方法找出；每日研究台话题和追踪项匹配尚未实现。[后续安排第 6 项](ROADMAP.md#6-文本相似度)。
 
 <img src="../../../images/zh/topology/quant-text-similarity.png" alt="拓扑卡片：文本相似度（示例数字）" width="870">
 

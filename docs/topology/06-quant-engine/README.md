@@ -1,6 +1,6 @@
 # 6 · Quant engine
 
-**English** · [中文](../../zh/topology/06-quant-engine/README.md) · [Back to README](../../../README.md) · Previous: [Outputs](../05-outputs/README.md) · Next: [Topic radar](../07-topic-radar/README.md)
+**English** · [中文](../../zh/topology/06-quant-engine/README.md) · [Back to README](../../../README.md) · Previous: [Outputs](../05-outputs/README.md) · Next: [Social & News](../07-topic-radar/README.md)
 
 The band along the bottom of the topology. Eight measures, each answering one question about risk.
 
@@ -364,7 +364,7 @@ Code: `shared/scoreOutcomes.js` (entry, outcome, labels, sigmoid, cross-entropy,
 
 ## Text similarity
 
-**Status: partly built.** Possible duplicates on Topic radar are found this way; Daily desk topics and tracker matching are not. [Roadmap item 6](ROADMAP.md#6-text-similarity).
+**Status: partly built.** Possible duplicates on Social & News are found this way; Daily desk topics and tracker matching are not. [Roadmap item 6](ROADMAP.md#6-text-similarity).
 
 <img src="../../images/en/topology/quant-text-similarity.png" alt="Topology card: text similarity for merging topics, with sample numbers" width="870">
 

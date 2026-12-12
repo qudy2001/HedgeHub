@@ -110,7 +110,7 @@ const PAGE_LABELS = {
   tracker: "AI tracking",
   backtests: "Backtests",
   economy: "Economy",
-  radar: "Topic radar",
+  radar: "Social & News",
   "seeking-alpha": "Seeking Alpha",
   "stock-analysis": "AI Stock Analysis",
   portfolio: "Portfolio",
@@ -1055,7 +1055,7 @@ function Workspace({ demo, user, logout, presentation }) {
   });
   const [liveHedgeScan, setHedgeScan] = useState({ busy: false, error: "", results: {}, at: null, waitingUntil: null });
   const [selectedMonitoredStock, setSelectedMonitoredStock] = useState(null);
-  // The ticker bar on AI tracking, AI Stock Analysis, Topic radar and Seeking Alpha: on by default, back on whenever another stock is picked.
+  // The ticker bar on AI tracking, AI Stock Analysis, Social & News and Seeking Alpha: on by default, back on whenever another stock is picked.
   const [tickerFilterOn, setTickerFilterOn] = useState(true);
   useEffect(() => setTickerFilterOn(true), [selectedMonitoredStock]);
   const pageTicker = tickerFilterOn ? selectedMonitoredStock : null;
@@ -4232,7 +4232,7 @@ function Workspace({ demo, user, logout, presentation }) {
                 onClick={() => navigate("radar")}
               >
                 <Icon name="radar" />
-                Topic radar
+                Social &amp; News
               </button>
               <button
                 className={view === "seeking-alpha" ? "active" : ""}
@@ -4494,7 +4494,7 @@ function Workspace({ demo, user, logout, presentation }) {
               ) : view === "economy" ? (
                 economy()
               ) : view === "radar" ? (
-                <Suspense fallback={<div className="studio-loading">Loading topic radar…</div>}>
+                <Suspense fallback={<div className="studio-loading">Loading Social &amp; News…</div>}>
                   <TopicRadar demo={demo} theme={layout.theme} isAdmin={!demo && user?.role === "admin"} symbol={pageTicker ?? ""} />
                 </Suspense>
               ) : view === "seeking-alpha" ? (

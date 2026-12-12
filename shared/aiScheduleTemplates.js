@@ -28,8 +28,8 @@ export const TEMPLATE_GROUPS = [
   },
   {
     id: "radar",
-    label: "Topic radar",
-    blurb: "The deep run behind the Topic Radar panel: a structured analysis snapshot per topic, for social media or news."
+    label: "Social & News",
+    blurb: "The deep run behind the Social & News page: a structured analysis snapshot per topic, for social media or news."
   },
   {
     id: "seeking-alpha",
@@ -802,7 +802,7 @@ const DESK_TEMPLATES = [
   })
 ];
 
-// ---- topic radar -----------------------------------------------------------------------------------------------
+// ---- topic radar (shown as "Social & News") -----------------------------------------------------------------------------------------------
 // One template, two readings: social media (written for Grok in Expert mode, the only platform with first-hand X data)
 // or news (any platform with web search). It does not keep topics alive - the daily runs do that - it files a
 // structured snapshot per topic through submit_topic_analysis, and the Topic Radar panel is drawn from the series.
@@ -832,9 +832,9 @@ const RADAR_FOCUS = {
 const RADAR_TEMPLATE = {
   id: "topic-radar",
   group: "radar",
-  title: "Topic radar: deep analysis snapshots",
+  title: "Social & News: deep analysis snapshots",
   summary:
-    "The detailed read behind the Topic Radar panel. Researches each social or news topic in depth and files a structured snapshot: attention, sentiment, evidence, key voices, links to other topics and the outlook.",
+    "The detailed read behind the Social & News page. Researches each social or news topic in depth and files a structured snapshot: attention, sentiment, evidence, key voices, links to other topics and the outlook.",
   needsWeb: true,
   queueable: false,
   schedule: () => at("07:15", WEEKDAYS, "after the daily social and news runs, before the US open"),
@@ -868,8 +868,8 @@ const RADAR_TEMPLATE = {
   body: (v) => {
     const f = RADAR_FOCUS[v.focus];
     return [
-      `TOPIC RADAR - DEEP ANALYSIS - ${f.label}`,
-      "This is the deep run behind my Topic Radar panel. For each topic in scope you research it in depth and file one structured snapshot with submit_topic_analysis. HedgeHub keeps every snapshot, so the series becomes the topic's history. A snapshot never changes a topic's weight, scores or summary. Besides the tools named above, this run uses two more from the same connector: submit_topic_analysis and list_topic_analysis.",
+      `SOCIAL & NEWS - DEEP ANALYSIS - ${f.label}`,
+      "This is the deep run behind my Social & News page. For each topic in scope you research it in depth and file one structured snapshot with submit_topic_analysis. HedgeHub keeps every snapshot, so the series becomes the topic's history. A snapshot never changes a topic's weight, scores or summary. Besides the tools named above, this run uses two more from the same connector: submit_topic_analysis and list_topic_analysis.",
       "",
       "STEP 1: SCOPE",
       `- From the list you loaded take ${f.scope}, highest weight first, at most ${v.maxTopics} topics.${

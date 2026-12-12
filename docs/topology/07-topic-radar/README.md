@@ -1,4 +1,4 @@
-# 7 · Topic radar
+# 7 · Social & News
 
 **English** · [中文](../../zh/topology/07-topic-radar/README.md) · [Back to README](../../../README.md) · Previous: [Quant engine](../06-quant-engine/README.md) · Next: [Seeking Alpha](../08-seeking-alpha/README.md)
 
@@ -6,7 +6,7 @@ A deep-analysis lane for social-media and news topics. An AI platform researches
 
 On the topology it sits in the centre column between the Daily desk and TradingAgents, and it reaches into three other sections: the MCP server ([AI research](../02-ai-research/README.md)), one PostgreSQL table ([Runtime and storage](../03-runtime-storage/README.md)) and one page in Main ([Outputs](../05-outputs/README.md)).
 
-<img src="../../images/en/topology/section-topic-radar.png" alt="Topology card: Topic radar pipeline from AI platform to MCP server, PostgreSQL and the Topic radar page, with the fields of one snapshot and the four views" width="100%">
+<img src="../../images/en/topology/section-topic-radar.png" alt="Topology card: Social & News pipeline from AI platform to MCP server, PostgreSQL and the Social & News page, with the fields of one snapshot and the four views" width="100%">
 
 > **Read this first.**
 > - Everything on this page of the topology is built. A few additions that were designed but have no data source yet are in the [roadmap](ROADMAP.md).
@@ -32,7 +32,7 @@ On the topology it sits in the centre column between the Daily desk and TradingA
 
 Both lanes use the same MCP server and the same list of market topics, but they do different jobs and are kept apart on purpose.
 
-| | Daily desk | Topic radar |
+| | Daily desk | Social & News |
 |---|---|---|
 | Question | What matters in the market today? | How has this one topic developed, and what is it tied to? |
 | What a run writes | A topic: title, summary, weight, bullish and bearish scores | A snapshot of an existing topic: attention, sentiment, stage, version, evidence, links |
@@ -40,17 +40,17 @@ Both lanes use the same MCP server and the same list of market topics, but they 
 | History | The latest state, plus a short change log | Every run is kept; the page is drawn from the series |
 | Prompt | Four lane prompts, one per AI platform | One prompt, run with a social or a news focus |
 
-A topic must exist before a snapshot can be filed for it. The Topic radar prompt creates the few new topics it needs with `upsert_market_topic` and then files its snapshots.
+A topic must exist before a snapshot can be filed for it. The Social & News prompt creates the few new topics it needs with `upsert_market_topic` and then files its snapshots.
 
 ## The pipeline
 
 ```
-Topic radar prompt → AI platform → MCP: submit_topic_analysis → market_topic_snapshots → GET /api/builder/topic-radar → Topic radar page
+Social & News prompt → AI platform → MCP: submit_topic_analysis → market_topic_snapshots → GET /api/builder/topic-radar → Social & News page
 ```
 
 ### 1 · Research
 
-The prompt lives in **Admin → Analysis tasks**, in the group **Topic radar** (template "Topic radar: deep analysis snapshots"). It is written in English and in Chinese and is pasted into the AI platform as a scheduled task; it is not sent through HedgeHub's own task queue.
+The prompt lives in **Admin → Analysis tasks**, in the group **Social & News** (template "Social & News: deep analysis snapshots"). It is written in English and in Chinese and is pasted into the AI platform as a scheduled task; it is not sent through HedgeHub's own task queue.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -108,9 +108,9 @@ The page makes one request, `GET /api/builder/topic-radar`, and receives every t
 
 ## The page
 
-Open **Main → Analysis → Topic radar** (`/builder/radar`; it is also available in Flex at `/flex/radar`). To see it without any data or account, open `/builder/radar?demo=1`.
+Open **Main → Analysis → Social & News** (`/builder/radar`; it is also available in Flex at `/flex/radar`). To see it without any data or account, open `/builder/radar?demo=1`.
 
-<img src="../../images/product/main-topic-radar.png" alt="Topic radar page in demo mode: sidebar link, source and window controls, summary row and the attention stream" width="100%">
+<img src="../../images/product/main-topic-radar.png" alt="Social & News page in demo mode: sidebar link, source and window controls, summary row and the attention stream" width="100%">
 
 Two controls apply to all four views:
 
@@ -217,7 +217,7 @@ One lane per topic, oldest first, up to ten lanes. A lane is cut into the versio
 
 ## Rules
 
-- **Snapshots never change the topic.** Weight, bullish and bearish scores, summary and the archive clock are untouched, so the radar cannot move a hedge score.
+- **Snapshots never change the topic.** Weight, bullish and bearish scores, summary and the archive clock are untouched, so this page cannot move a hedge score.
 - **Versions belong to the AI.** It names version 1 and decides when the core claim has changed enough to open the next. HedgeHub only numbers them and keeps the reason.
 - **Links may run ahead of the topic list.** A link to a theme HedgeHub does not hold is stored and drawn as a grey node. It joins the real topic as soon as one with that title exists.
 - **A merge is final.** The AI leads merging and an admin can also merge. There is no undo, and a similarity score alone never merges anything.
@@ -228,8 +228,8 @@ One lane per topic, oldest first, up to ten lanes. A lane is cut into the versio
 
 1. Start the MCP server (an optional Compose profile) and connect it to the AI platform: see the [deployment guide](../../deployment.md#optional-integrations) and `mcp-server/README.md`.
 2. `MCP_ACCESS_TOKEN` may hold several tokens separated by commas, so each AI platform can have its own. After an upgrade, refresh the connector on the AI platform so it lists all eight tools with their current fields (`referenceName` and `keepSeparate` were added to `submit_topic_analysis`).
-3. In **Admin → Analysis tasks**, open the **Topic radar** group, choose the focus, platform and language, and copy the prompt into the AI platform. Run it once by hand, read the report, then schedule it.
-4. Open **Main → Analysis → Topic radar**. The stream and the network fill in after the first run; the model range appears once a topic has three runs.
+3. In **Admin → Analysis tasks**, open the **Social & News** group, choose the focus, platform and language, and copy the prompt into the AI platform. Run it once by hand, read the report, then schedule it.
+4. Open **Main → Analysis → Social & News**. The stream and the network fill in after the first run; the model range appears once a topic has three runs.
 
 The feature needs the PostgreSQL backend. On SQLite the page says so and stays empty.
 

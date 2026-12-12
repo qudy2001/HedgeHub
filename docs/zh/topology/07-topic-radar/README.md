@@ -1,4 +1,4 @@
-# 7 · 新闻话题跟踪
+# 7 · 社交媒体与新闻
 
 [English](../../../topology/07-topic-radar/README.md) · **中文** · [返回首页](../../README.md) · 上一部分：[量化引擎](../06-quant-engine/README.md) · 下一部分：[Seeking Alpha](../08-seeking-alpha/README.md)
 
@@ -6,7 +6,7 @@
 
 在拓扑中，它位于中间一列，每日研究台和 TradingAgents 之间，并与另外三个部分相连：MCP 服务（[AI 研究](../02-ai-research/README.md)）、PostgreSQL 中的一张表（[运行环境与存储](../03-runtime-storage/README.md)）以及 Main 里的一个页面（[输出](../05-outputs/README.md)）。
 
-<img src="../../../images/zh/topology/section-topic-radar.png" alt="拓扑卡片：新闻话题跟踪流程，从 AI 平台经 MCP 服务、PostgreSQL 到新闻话题跟踪页面，以及一份快照的字段和四个视图" width="100%">
+<img src="../../../images/zh/topology/section-topic-radar.png" alt="拓扑卡片：社交媒体与新闻流程，从 AI 平台经 MCP 服务、PostgreSQL 到社交媒体与新闻页面，以及一份快照的字段和四个视图" width="100%">
 
 > **注意。**
 > - 拓扑在这一部分展示的内容都已完成。少数设计过但暂无数据来源的补充功能列在[后续安排](ROADMAP.md)里。
@@ -32,7 +32,7 @@
 
 两条线共用同一个 MCP 服务和同一份市场话题清单，但职责不同，并且有意分开运行。
 
-| | 每日研究台 | 新闻话题跟踪 |
+| | 每日研究台 | 社交媒体与新闻 |
 |---|---|---|
 | 关注点 | 今天市场上最重要的事 | 单个话题的发展过程，以及它和什么相关 |
 | 每次运行写入 | 一个话题：标题、摘要、权重、看多与看空评分 | 已有话题的一份快照：热度、情绪、阶段、版本、证据、关联 |
@@ -40,17 +40,17 @@
 | 历史 | 最新状态，加一份简短的变更记录 | 每次运行都保留，页面依据整个序列绘制 |
 | 提示词 | 四份研究线提示词，每个 AI 平台一份 | 一份提示词，按社交或新闻两种侧重运行 |
 
-话题必须先存在，才能为它提交快照。新闻话题跟踪提示词会用 `upsert_market_topic` 建立少量确有需要的新话题，然后再提交快照。
+话题必须先存在，才能为它提交快照。社交媒体与新闻提示词会用 `upsert_market_topic` 建立少量确有需要的新话题，然后再提交快照。
 
 ## 流程
 
 ```
-新闻话题跟踪提示词 → AI 平台 → MCP：submit_topic_analysis → market_topic_snapshots → GET /api/builder/topic-radar → 新闻话题跟踪页面
+社交媒体与新闻提示词 → AI 平台 → MCP：submit_topic_analysis → market_topic_snapshots → GET /api/builder/topic-radar → 社交媒体与新闻页面
 ```
 
 ### 1 · 研究
 
-提示词在**后台 → Analysis tasks** 的 **Topic radar** 分组里（模板名为 "Topic radar: deep analysis snapshots"），提供中英文两个版本。它作为定时任务粘贴到 AI 平台上运行，不经过 HedgeHub 自己的任务队列。
+提示词在**后台 → Analysis tasks** 的 **Social & News** 分组里（模板名为 "Social & News: deep analysis snapshots"），提供中英文两个版本。它作为定时任务粘贴到 AI 平台上运行，不经过 HedgeHub 自己的任务队列。
 
 | 设置项 | 默认值 | 含义 |
 |---|---|---|
@@ -108,9 +108,9 @@ PostgreSQL 中的一张表 `market_topic_snapshots`。每个话题每次运行�
 
 ## 页面
 
-打开 **Main → Analysis → Topic radar**（地址 `/builder/radar`，在 Flex 中为 `/flex/radar`）。无需数据和账号即可查看：打开 `/builder/radar?demo=1`。界面文字为英文。
+打开 **Main → Analysis → Social & News**（地址 `/builder/radar`，在 Flex 中为 `/flex/radar`）。无需数据和账号即可查看：打开 `/builder/radar?demo=1`。界面文字为英文。
 
-<img src="../../../images/product/main-topic-radar.png" alt="演示模式下的新闻话题跟踪页面：侧栏入口、来源与时间窗口选项、概览数字和主题热度流图" width="100%">
+<img src="../../../images/product/main-topic-radar.png" alt="演示模式下的社交媒体与新闻页面：侧栏入口、来源与时间窗口选项、概览数字和主题热度流图" width="100%">
 
 两个选项对四个视图同时生效：
 
@@ -217,7 +217,7 @@ $$\mathrm{score} = \min\left(1,\ \cos\theta + \mathrm{bonus}\right) \qquad \cos\
 
 ## 规则
 
-- **快照不改动话题本身。** 权重、看多与看空评分、摘要和归档计时都不受影响，所以新闻话题跟踪不会改变任何对冲评分。
+- **快照不改动话题本身。** 权重、看多与看空评分、摘要和归档计时都不受影响，所以这个页面不会改变任何对冲评分。
 - **版本由 AI 主导。** AI 为第一版命名，并判断核心论点何时变化到需要开启新版本。HedgeHub 只负责编号并保存原因。
 - **关联可以先于话题存在。** 指向 HedgeHub 尚未收录主题的关联会被保存，并以灰色节点显示；同名话题建立后，它自动归入这个话题。
 - **合并不可撤销。** 合并以 AI 为主，管理员也可以合并。没有撤销，相似度得分本身也不会触发合并。
@@ -228,8 +228,8 @@ $$\mathrm{score} = \min\left(1,\ \cos\theta + \mathrm{bonus}\right) \qquad \cos\
 
 1. 启动 MCP 服务（可选的 Compose profile）并把它接入 AI 平台，见[部署说明](../../deployment.md#可选组件)和 `mcp-server/README.md`。
 2. `MCP_ACCESS_TOKEN` 可以用逗号分隔填入多个密钥，这样每个 AI 平台可以各用一个。升级之后，请在 AI 平台上刷新连接器，确认它列出全部八个工具和最新的字段（`submit_topic_analysis` 新增了 `referenceName` 和 `keepSeparate`）。
-3. 在**后台 → Analysis tasks** 打开 **Topic radar** 分组，选择侧重、平台和语言，把提示词复制到 AI 平台。先手动运行一次并阅读结果，再设为定时任务。
-4. 打开 **Main → Analysis → Topic radar**。流图和网络图在第一次运行后即有内容；同一话题累计三次运行后，才会出现模型区间。
+3. 在**后台 → Analysis tasks** 打开 **Social & News** 分组，选择侧重、平台和语言，把提示词复制到 AI 平台。先手动运行一次并阅读结果，再设为定时任务。
+4. 打开 **Main → Analysis → Social & News**。流图和网络图在第一次运行后即有内容；同一话题累计三次运行后，才会出现模型区间。
 
 这项功能需要 PostgreSQL 后端。使用 SQLite 时，页面会给出说明并保持为空。
 

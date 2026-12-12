@@ -1,4 +1,5 @@
-// Topic Radar: the page behind the "Topic radar" link in Main. It draws the analysis snapshots an AI files through
+// Topic Radar (shown to users as "Social & News"; the code, the address /builder/radar and the template id keep the
+// first name): the page behind the "Social & News" link in Main. It draws the analysis snapshots an AI files through
 // the connector (submit_topic_analysis) as four views - attention stream, sentiment and momentum quadrant, relation
 // network and lifecycle timeline - plus the detail of the selected topic. All arithmetic lives in
 // shared/topicRadar.js; this file only draws. Nothing on the page feeds position scoring.
@@ -1019,7 +1020,7 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
     <div className="page-title tr-title">
       <div>
         <span className="eyebrow">ANALYSIS</span>
-        <h1>Topic radar</h1>
+        <h1>Social &amp; News</h1>
         <p>
           Social-media and news topics as analysed by your AI runs: how much attention each holds, which way sentiment leans, how topics link to one
           another and to tickers, and how each has changed over time. Readings are AI assessments and do not feed position scoring.
@@ -1028,7 +1029,7 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
     </div>
   );
 
-  if (!data && !error) return <div className="tr-page">{head}<div className="studio-loading">Loading topic radar…</div></div>;
+  if (!data && !error) return <div className="tr-page">{head}<div className="studio-loading">Loading Social &amp; News…</div></div>;
   if (!data) return <div className="tr-page">{head}<div className="notice">{error}</div></div>;
 
   const total = data.topics.length;
@@ -1050,11 +1051,11 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
         <section className="panel tr-empty">
           <h2>No analysis has been filed yet</h2>
           {data.available === false ? (
-            <p>Topic radar needs the Postgres database; it is not available on the SQLite backend.</p>
+            <p>Social &amp; News needs the Postgres database; it is not available on the SQLite backend.</p>
           ) : (
             <>
               <p>
-                This page fills in once an AI run files analysis snapshots through the HedgeHub connector. Paste the <b>Topic radar</b> prompt
+                This page fills in once an AI run files analysis snapshots through the HedgeHub connector. Paste the <b>Social &amp; News</b> prompt
                 {isAdmin ? <> from <a href="/admin/analysis-tasks">Admin → Analysis tasks</a></> : " (Admin → Analysis tasks)"} into Grok or another AI and run it; each
                 run adds one snapshot per topic, and the history charts build up run by run.
               </p>

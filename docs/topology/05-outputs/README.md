@@ -21,7 +21,7 @@ Switch between Main, Flex and Legacy with the control at the top right. All thre
 
 ## Main
 
-Payoff heatmap, ranked results and a broker-style option chain. Open interest and volume distributions with unusual-volume marks. A tracker with pinned AI topics, backtests and the agent report. The [Topic radar](../07-topic-radar/README.md) page shows how social-media and news topics develop over time. The [Seeking Alpha](../08-seeking-alpha/README.md) page holds the AI brief of your alert emails, charts, the inbox and ratings, and adds a ratings strip and a panel to each stock's page.
+Payoff heatmap, ranked results and a broker-style option chain. Open interest and volume distributions with unusual-volume marks. A tracker with pinned AI topics, backtests and the agent report. The [Social & News](../07-topic-radar/README.md) page shows how social-media and news topics develop over time. The [Seeking Alpha](../08-seeking-alpha/README.md) page holds the AI brief of your alert emails, charts, the inbox and ratings, and adds a ratings strip and a panel to each stock's page.
 
 <img src="../../images/product/main-workspace.png" alt="Main workspace" width="100%">
 
@@ -61,7 +61,7 @@ A scanner candidate can be promoted to a paper trade. The live portfolio streams
 
 ## Admin
 
-- Analysis tasks with 12 schedule templates, the Daily desk, Topic radar and Seeking Alpha brief prompts, and the Daily desk status panel.
+- Analysis tasks with 12 schedule templates, the Daily desk, Social & News and Seeking Alpha brief prompts, and the Daily desk status panel.
 - Catalysts calendar and user management.
 
 The Daily desk status panel shows what each AI platform last wrote in its lane and when:
@@ -74,7 +74,7 @@ The schedule templates produce a prompt to paste into a scheduled task on each p
 
 ## External interfaces
 
-- **MCP tools**: eight tools let AI platforms read and write topics, tasks, analysis snapshots and the Seeking Alpha brief. See [AI research](../02-ai-research/README.md#daily-desk-four-ai-platforms), [Topic radar](../07-topic-radar/README.md#2--file) and [Seeking Alpha](../08-seeking-alpha/README.md#3--brief).
+- **MCP tools**: eight tools let AI platforms read and write topics, tasks, analysis snapshots and the Seeking Alpha brief. See [AI research](../02-ai-research/README.md#daily-desk-four-ai-platforms), [Social & News](../07-topic-radar/README.md#2--file) and [Seeking Alpha](../08-seeking-alpha/README.md#3--brief).
 - **Strategy query API** with per-user API keys, described in [gpt-strategy-query-openapi.json](../../gpt-strategy-query-openapi.json).
 - **CSV export** from the results table.
 

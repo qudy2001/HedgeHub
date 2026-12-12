@@ -1,4 +1,4 @@
-// Topic Radar: turns the analysis snapshots an AI files for market topics (shared/topicSnapshots.js) into what the
+// Topic Radar (the page shown to users as "Social & News"): turns the analysis snapshots an AI files for market topics (shared/topicSnapshots.js) into what the
 // four charts of the Topic Radar page draw. Everything here is plain arithmetic on the stored snapshots, shared by
 // the page and the tests; nothing is fetched and nothing is invented. Where a number is a projection it is named so,
 // and a projection never feeds position scoring.

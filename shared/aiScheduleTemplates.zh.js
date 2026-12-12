@@ -395,8 +395,8 @@ const RADAR_FOCUS = {
 const radarBody = (v) => {
   const f = RADAR_FOCUS[v.focus];
   return [
-    `新闻话题跟踪：${f.label}深度分析`,
-    "这是新闻话题跟踪面板背后的深度分析。范围内的每个话题都要深入研究一遍，然后用 submit_topic_analysis 提交一份结构化快照。HedgeHub 会保留每一份快照，连起来就是这个话题的历史。快照不会改动话题的 weight、分数和 summary。除了上面提到的工具，本次还要用到同一个连接器里的 submit_topic_analysis 和 list_topic_analysis。",
+    `社交媒体与新闻：${f.label}深度分析`,
+    "这是社交媒体与新闻页面背后的深度分析。范围内的每个话题都要深入研究一遍，然后用 submit_topic_analysis 提交一份结构化快照。HedgeHub 会保留每一份快照，连起来就是这个话题的历史。快照不会改动话题的 weight、分数和 summary。除了上面提到的工具，本次还要用到同一个连接器里的 submit_topic_analysis 和 list_topic_analysis。",
     "",
     "第一步：确定范围",
     `- 从拿到的列表里选出${f.scope}，按 weight 从高到低，最多取 ${v.maxTopics} 个。${

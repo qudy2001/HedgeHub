@@ -23,10 +23,10 @@
 - **Scores hedges from real quotes.** Seven option templates (collar, protective put, covered call and more) are built from the live chain, bought at the ask and sold at the bid, then scored 0 to 100 on protection, cost, upside and liquidity.
 - **Shows where the option market is positioned.** Open interest, volume, unusual-volume marks and order-size capital flow by strike and expiry.
 - **Runs an AI research desk.** Four AI platforms each own a research lane and write market topics back through an MCP server. A 12-role TradingAgents workflow produces a rating, a price target and the evidence behind it.
-- **Follows topics over time.** The Topic radar keeps a structured AI analysis snapshot of each social-media and news topic per run, and draws attention, sentiment, links between topics and tickers, and each topic's version history.
+- **Follows topics over time.** Social & News keeps a structured AI analysis snapshot of each social-media and news topic per run, and draws attention, sentiment, links between topics and tickers, and each topic's version history.
 - **Reads your subscription research.** Alert emails from a Seeking Alpha subscription are pushed in as they arrive. Twice a day an AI files a brief of them, and the page adds charts, a searchable inbox and the three Seeking Alpha ratings per stock.
 - **Compares option prices with event odds.** Polymarket markets are matched to a stock's price thresholds for threshold hedges and probability-mismatch checks.
-- **Keeps a person in the loop.** Nothing an AI writes counts as evidence until someone reviews it.
+- **Lets a person review and edit.** Anything an AI writes can be reviewed and edited by a person. Only then is it passed to the other AI workflows as evidence for their analysis.
 
 Try it without any account or data feed: start the app and open `/builder?demo=1`.
 
@@ -48,7 +48,7 @@ Each part of the map is shown on its own below, re-arranged to fit the page, and
 | 4 | [Logic](docs/topology/04-logic/README.md) | Builder score, covered-income score, scanner intelligence, IV rank, hedge choices, distributions, pricing | Built. Two hedge choices are planned: [roadmap](docs/topology/04-logic/ROADMAP.md) |
 | 5 | [Outputs](docs/topology/05-outputs/README.md) | Main, Flex and Legacy interfaces, paper trading, admin, MCP and API, Greeks reference | Built |
 | 6 | [Quant engine](docs/topology/06-quant-engine/README.md) | Volatility and Sharpe, beta, covariance, skew and kurtosis, entropy, calibration, text similarity, backtest practice | Volatility and Sharpe, market beta and specific return, covariance and portfolio variance, and skew and kurtosis are built; entropy and Gini and text similarity are partly built. The others are planned: [roadmap](docs/topology/06-quant-engine/ROADMAP.md) |
-| 7 | [Topic radar](docs/topology/07-topic-radar/README.md) | Deep-analysis snapshots filed through the MCP server, and the page that draws them: attention stream, sentiment quadrant, relation network, lifecycle timeline | Built. Additions under consideration: [roadmap](docs/topology/07-topic-radar/ROADMAP.md) |
+| 7 | [Social & News](docs/topology/07-topic-radar/README.md) | Deep-analysis snapshots filed through the MCP server, and the page that draws them: attention stream, sentiment quadrant, relation network, lifecycle timeline | Built. Additions under consideration: [roadmap](docs/topology/07-topic-radar/ROADMAP.md) |
 | 8 | [Seeking Alpha](docs/topology/08-seeking-alpha/README.md) | Alert emails pushed in by a Cloudflare Email Worker, the twice-daily AI brief, and the page: brief, charts, inbox and imported ratings | Built. Rating-change emails and newsletters are not read yet: [roadmap](docs/topology/08-seeking-alpha/ROADMAP.md) |
 
 ### Data sources
@@ -63,11 +63,11 @@ Four AI platforms each own a research lane and write market topics back through 
 
 <img src="docs/images/en/topology/section-ai-daily-desk.png" alt="AI research · Daily desk" width="100%">
 
-### Topic radar
+### Social & News
 
 A separate deep-analysis lane. An AI files one structured snapshot per topic per run, and the page draws the series four ways. [Read more →](docs/topology/07-topic-radar/README.md)
 
-<img src="docs/images/en/topology/section-topic-radar.png" alt="Topic radar" width="100%">
+<img src="docs/images/en/topology/section-topic-radar.png" alt="Social & News" width="100%">
 
 ### Seeking Alpha
 
@@ -158,11 +158,11 @@ Market topics written by the AI desk, plus tracked catalysts sorted into bullish
 
 <img src="docs/images/product/main-ai-tracker.png" alt="AI catalyst tracker with market topics and tracked items" width="100%">
 
-### Topic radar
+### Social & News
 
 How much attention each social-media and news topic holds, which way sentiment leans, how topics link to one another and to tickers, and how each has changed. Readings are AI assessments and do not feed position scoring. The screenshot shows the built-in sample data. [How each view is calculated →](docs/topology/07-topic-radar/README.md#the-page)
 
-<img src="docs/images/product/main-topic-radar.png" alt="Topic radar page with the attention stream, in demo mode with sample data" width="100%">
+<img src="docs/images/product/main-topic-radar.png" alt="Social & News page with the attention stream, in demo mode with sample data" width="100%">
 
 ### Seeking Alpha
 
@@ -196,7 +196,7 @@ Everything below is optional. Each item switches on one part of the system, and 
 |---|---|---|
 | Tiger Brokers account with OpenAPI and API quote permissions | Live option chains, IV history, price bars and capital flow | The account and the API are free. API quotes are bought separately from the ones in the app: US options Level 1 is about US$1.99 a month; Nasdaq Basic for US stock quotes is US$35 for 30 days (US$105 for 90 days, US$385 for 365 days). See [Tiger's market data fees](https://docs.itigerup.com/docs/fee) |
 | ChatGPT Plus | Daily desk: overall market view | About US$20 a month |
-| SuperGrok | Daily desk: social sentiment, and the Topic radar | About US$30 a month |
+| SuperGrok | Daily desk: social sentiment, and Social & News | About US$30 a month |
 | Seeking Alpha subscription | The Seeking Alpha page: brief, charts, inbox and ratings | See seekingalpha.com for the current price |
 | Claude Pro | Daily desk: deep research | About US$20 a month, or US$17 a month billed yearly |
 | Google AI Pro (Gemini) | Daily desk: news and calendar | About US$19.99 a month |
@@ -273,7 +273,7 @@ The topology shows a few things that are designed but not finished. Each has a r
 - [Data sources roadmap](docs/topology/01-data-sources/ROADMAP.md): a more current Indonesia figure and more economies in Rest of World M2.
 - [Logic roadmap](docs/topology/04-logic/ROADMAP.md): the Macro Breakout and Calendar Spread hedge choices, and pricing limits.
 - [Quant engine roadmap](docs/topology/06-quant-engine/ROADMAP.md): seven of the eight quant measures.
-- [Topic radar roadmap](docs/topology/07-topic-radar/ROADMAP.md): tuning the duplicate suggestions, lead and lag arrows, a price line on the timeline, and calibrating the projection weights.
+- [Social & News roadmap](docs/topology/07-topic-radar/ROADMAP.md): tuning the duplicate suggestions, lead and lag arrows, a price line on the timeline, and calibrating the projection weights.
 - [Seeking Alpha roadmap](docs/topology/08-seeking-alpha/ROADMAP.md): rating-change alert emails, and newsletters and digests. Real portfolio exports have been imported and all three rating columns were found; a real export's header row still has to be added to the tests.
 
 ## Disclaimer

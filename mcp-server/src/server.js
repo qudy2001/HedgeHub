@@ -136,7 +136,7 @@ server.registerTool(
   {
     title: "File a structured analysis snapshot for a topic",
     description:
-      "File one detailed, structured analysis of an existing market topic for HedgeHub's Topic Radar panel: attention, " +
+      "File one detailed, structured analysis of an existing market topic for HedgeHub's Social & News page: attention, " +
       "net sentiment, stage, outlook, evidence, key voices, dated events and links to other topics or tickers. " +
       "HedgeHub keeps every snapshot, so the series is the topic's history. It does not change the topic's weight, " +
       "scores or summary (use upsert_market_topic for those), and the topic must already exist. " +
