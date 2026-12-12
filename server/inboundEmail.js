@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import PostalMime from "postal-mime";
 import { plainLink } from "../shared/seekingAlpha.js";
+import { readRatingChanges } from "../shared/seekingAlphaRatings.js";
 
 // Reads an alert email pushed in by the Cloudflare Email Worker: the raw MIME message in, one row for
 // inbound_emails out. The HTML is kept as it arrived; the fields read out of it (headline, author, tickers, link)
@@ -234,13 +235,15 @@ export function describeSeekingAlphaEmail({ subject = "", html = "", text = "" }
       : null;
 
   author = author ? clip(author, LIMITS.author) : null;
+  const ratingChanges = readRatingChanges(lines);
   return {
     kind: contentKind({ articleUrl, title, author }),
     title,
     author,
     symbols,
     articleUrl,
-    detail: { alertType, alertName, teaser, bullets, related }
+    // Rating changes listed in a portfolio digest (shared/seekingAlphaRatings.js); absent from every other email.
+    detail: { alertType, alertName, teaser, bullets, related, ...(ratingChanges.length ? { ratingChanges } : {}) }
   };
 }
 

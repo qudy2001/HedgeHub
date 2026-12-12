@@ -5,6 +5,9 @@ import { deflateRawSync } from "node:zlib";
 import {
   RATING_LIMITS,
   ratingCard,
+  ratingChangeList,
+  ratingChangeNotes,
+  readRatingChanges,
   ratingLabel,
   ratingTone,
   readRatingCell,
@@ -18,6 +21,7 @@ import {
 import { xlsxRows } from "../shared/xlsxRows.js";
 import { CHART_LIMITS, buildCharts, heatBin, sampleChartRows } from "../shared/seekingAlphaCharts.js";
 import { emailCard, filterCards, sampleSeekingAlpha } from "../shared/seekingAlpha.js";
+import { describeSeekingAlphaEmail } from "../server/inboundEmail.js";
 
 // A zip file with these entries, as a spreadsheet program writes one. `stored` names are kept without compression.
 function zip(entries, stored = []) {
@@ -177,15 +181,96 @@ test("a stock's card: scores, labels, the change since the import before, and wh
   );
   assert.equal(card.stale, false);
   assert.deepEqual(card.sources, [
-    { key: "quant", name: "Quant", score: 3.17, label: "Hold", tone: "mid", change: -0.31 },
-    { key: "saAnalysts", name: "SA Analysts", score: 3.88, label: "Buy", tone: "good", change: 0 },
-    { key: "wallStreet", name: "Wall Street", score: null, label: "Buy", tone: "good", change: null }
+    { key: "quant", name: "Quant", score: 3.17, label: "Hold", tone: "mid", change: -0.31, outdated: null },
+    { key: "saAnalysts", name: "SA Analysts", score: 3.88, label: "Buy", tone: "good", change: 0, outdated: null },
+    { key: "wallStreet", name: "Wall Street", score: null, label: "Buy", tone: "good", change: null, outdated: null }
   ]);
+  assert.equal(card.outdated, false);
   assert.equal(ratingCard({ symbol: "NFLX", asOf: "2026-12-01T09:00:00Z", quant: 3 }, null, now).stale, true);
   assert.equal(ratingCard(null), null);
   const sample = sampleRatings(now);
   assert.equal(sample.sample, true);
   assert.equal(sample.ratings.every((rating) => rating.sources.length === 3 && !rating.stale), true);
+  assert.deepEqual(sample.ratings.filter((rating) => rating.outdated).map((rating) => rating.symbol), ["AAPL"], "the sample shows one outdated stock");
+  assert.deepEqual(sample.changes.map((change) => [change.symbol, change.status]), [["CRM", "untracked"], ["AAPL", "pending"], ["NVDA", "imported"]]);
+});
+
+// The visible lines of a portfolio digest, as the email reader hands them over: every cell on its own line.
+const DIGEST = [
+  "Pre-market Portfolio Digest",
+  "Pre-market summary on your portfolio: First",
+  "Top Losers", "ZZA:", "-7.87%",
+  "Rating Downgrades", "ZZA", "Quant Rating", "Buy", "to", "Hold",
+  "See all ratings for stocks you follow in First »",
+  "Breaking News", "Broker downgrades ZZB to Neutral", "SA News • ZZB",
+  "Pre-market summary on your portfolio: Second",
+  "Rating Upgrades", "ZZC", "Quant Rating", "Hold", "to", "Strong Buy", "BRK.B", "Wall Street Rating", "Sell", "to", "Hold",
+  "Rating Downgrades", "ZZA", "Quant Rating", "Buy", "to", "Hold", "ZZD", "SA Author Rating", "Strong Buy", "to", "Buy", "ZZE", "Momentum Rating", "Buy", "to", "Sell",
+  "See all ratings for stocks you follow in Second »",
+  "Analysis", "ZZF: A Quant Rating Buy to Hold Would Be Wrong (Rating Downgrade)"
+];
+
+test("rating changes are read out of the portfolio digest: ticker, which rating, and the two labels", () => {
+  assert.deepEqual(readRatingChanges(DIGEST), [
+    { symbol: "ZZA", source: "quant", sourceName: "Quant Rating", from: "Buy", to: "Hold", direction: "downgrade" },
+    { symbol: "ZZC", source: "quant", sourceName: "Quant Rating", from: "Hold", to: "Strong Buy", direction: "upgrade" },
+    { symbol: "BRK.B", source: "wallStreet", sourceName: "Wall Street Rating", from: "Sell", to: "Hold", direction: "upgrade" },
+    { symbol: "ZZD", source: "saAnalysts", sourceName: "SA Author Rating", from: "Strong Buy", to: "Buy", direction: "downgrade" },
+    { symbol: "ZZE", source: null, sourceName: "Momentum Rating", from: "Buy", to: "Sell", direction: "downgrade" }
+  ]);
+  // The same cells on one line read the same; a headline that only talks about a rating is not a change.
+  assert.deepEqual(readRatingChanges(["Rating Upgrades", "ZZC Quant Rating Hold to Buy"]).map((change) => [change.symbol, change.to]), [["ZZC", "Buy"]]);
+  assert.deepEqual(readRatingChanges(["ZZF: Still A Buy (Rating Downgrade)", "ZZF Quant Rating Buy to Hold"]), []);
+  assert.deepEqual(readRatingChanges([]), []);
+
+  const html = (cells) => `<table>${cells.map((cell) => `<tr><td><p>${cell}</p></td></tr>`).join("")}</table><p>This email was sent to you because you signed up to receive Pre-Market Portfolio Digest. If you do not wish</p>`;
+  const digest = describeSeekingAlphaEmail({ subject: "Pre-market summary on your portfolios", html: html(DIGEST) });
+  assert.equal(digest.detail.alertName, "Pre-Market Portfolio Digest");
+  assert.deepEqual(digest.detail.ratingChanges.map((change) => change.symbol), ["ZZA", "ZZC", "BRK.B", "ZZD", "ZZE"]);
+  assert.equal("ratingChanges" in describeSeekingAlphaEmail({ subject: "An article", html: html(["ZZF: Still A Buy (Rating Downgrade)"]) }).detail, false);
+});
+
+test("a rating is outdated when an email reports a change after the import and the import shows another label", () => {
+  const now = Date.parse("2026-12-12T12:00:00Z");
+  const mail = (id, receivedAt, ...changes) => ({ id, receivedAt, changes: changes.map(([symbol, source, from, to]) => ({ symbol, source, sourceName: `${source} Rating`, from, to, direction: "downgrade" })) });
+  const list = ratingChangeList([
+    mail(7, "2026-12-11T13:00:00Z", ["ZZA", "quant", "Buy", "Hold"], ["ZZB", "quant", "Hold", "Buy"], ["ZZC", "wallStreet", "Buy", "Hold"]),
+    mail(9, "2026-12-12T13:00:00Z", ["ZZA", "quant", "Buy", "Hold"], ["ZZD", "quant", "Buy", "Sell"]), // repeats ZZA's change
+    mail(3, "2026-12-09T13:00:00Z", ["ZZA", "saAnalysts", "Hold", "Buy"]),
+    mail(8, "2026-12-11T14:00:00Z", ["bad symbol", "quant", "Buy", "Hold"], ["ZZA", "quant", "Buy", "Great"])
+  ]);
+  assert.deepEqual(list.map((change) => [change.symbol, change.source, change.to, change.emailId]), [
+    ["ZZD", "quant", "Sell", 9],
+    ["ZZA", "quant", "Hold", 7],
+    ["ZZB", "quant", "Buy", 7],
+    ["ZZC", "wallStreet", "Hold", 7],
+    ["ZZA", "saAnalysts", "Buy", 3]
+  ]);
+  assert.equal(list[1].name, "Quant");
+  assert.equal(list[1].at, "2026-12-11T13:00:00.000Z");
+
+  const imported = "2026-12-10T09:00:00Z";
+  const card = (row) => ratingCard({ asOf: imported, ...row }, null, now, list);
+  // ZZA: Quant still shows Buy and the change came after the import; the SA Analysts change came before it.
+  const a = card({ symbol: "ZZA", quant: 3.9, saAnalysts: 3.2 });
+  assert.equal(a.outdated, true);
+  assert.deepEqual(a.sources.map((source) => source.outdated), [{ from: "Buy", to: "Hold", direction: "downgrade", at: "2026-12-11T13:00:00.000Z" }, null, null]);
+  // ZZB: the import already shows the new label, so there is nothing to refresh.
+  assert.equal(card({ symbol: "ZZB", quant: 3.6 }).outdated, false);
+  // ZZC: a rating the import does not hold at all is outdated too: it now has a label.
+  assert.equal(card({ symbol: "ZZC", quant: 3.6 }).sources[2].outdated.to, "Hold");
+  // An import made after the email has the change in it.
+  assert.equal(ratingCard({ symbol: "ZZA", asOf: "2026-12-11T15:00:00Z", quant: 3.9 }, null, now, list).outdated, false);
+  assert.equal(ratingCard({ symbol: "ZZA", asOf: imported, quant: 3.9 }, null, now).outdated, false, "no emails, nothing outdated");
+
+  const notes = ratingChangeNotes(list, [a, card({ symbol: "ZZB", quant: 3.6 })]);
+  assert.deepEqual(notes.map((note) => [note.symbol, note.source, note.status]), [
+    ["ZZD", "quant", "untracked"],
+    ["ZZA", "quant", "pending"],
+    ["ZZB", "quant", "imported"],
+    ["ZZC", "wallStreet", "untracked"],
+    ["ZZA", "saAnalysts", "imported"]
+  ]);
 });
 
 test("the charts count tagged emails per day, per theme and per ticker, and say what is not tagged yet", () => {
@@ -337,7 +422,8 @@ test("ratings are imported by an admin, shown with their change, and the charts 
     assert.equal(one.ratings[0].stale, false);
     const all = await get("/ratings");
     const other = all.ratings.find((card) => card.symbol === B);
-    assert.deepEqual(other.sources[0], { key: "quant", name: "Quant", score: null, label: "Sell", tone: "bad", change: null }, "a stock missing from the newest import keeps its last ratings");
+    assert.deepEqual(other.sources[0], { key: "quant", name: "Quant", score: null, label: "Sell", tone: "bad", change: null, outdated: null }, "a stock missing from the newest import keeps its last ratings");
+    assert.deepEqual(all.changes.filter((change) => change.symbol === A || change.symbol === B), []);
 
     // Emails: two tagged, one not; the inbox filters and the charts see them.
     const first = store("a");
@@ -367,6 +453,24 @@ test("ratings are imported by an admin, shown with their change, and the charts 
     assert.equal(wide.days.length, 30);
     assert.equal(wide.tickers.some((ticker) => ticker.symbol === B) || wide.tickers.length === CHART_LIMITS.tickers, true);
     assert.equal((await get("/charts?days=5")).range, 14);
+
+    // A portfolio digest reports that A's Quant rating went from Hold to Buy: the import still says Hold, so it is
+    // outdated everywhere the rating is served, until a newer import shows the new label.
+    const change = (symbol, source, from, to) => ({ symbol, source, sourceName: "Quant Rating", from, to, direction: "upgrade" });
+    const digest = store("digest", { kind: "other", symbols: [], articleUrl: null, detail: { alertName: "Pre-Market Portfolio Digest", ratingChanges: [change(A, "quant", "Hold", "Buy"), change(`${SYM}C`, "quant", "Sell", "Hold")] } });
+    const marked = await get(`/ratings?symbol=${A}`);
+    assert.equal(marked.ratings[0].outdated, true);
+    assert.deepEqual([marked.ratings[0].sources[0].outdated.from, marked.ratings[0].sources[0].outdated.to], ["Hold", "Buy"]);
+    assert.deepEqual(marked.changes.map((entry) => [entry.symbol, entry.name, entry.to, entry.status, entry.emailId]), [[A, "Quant", "Buy", "pending", digest.id]]);
+    const listed = (await get("/ratings")).changes.filter((entry) => entry.emailId === digest.id);
+    assert.deepEqual(listed.map((entry) => [entry.symbol, entry.status]), [[A, "pending"], [`${SYM}C`, "untracked"]]);
+    assert.equal((await get("/charts?days=14&scope=watch")).ratings[0].outdated, true);
+    role = "admin";
+    await post({ filename: "third.csv", entries: [{ symbol: A, quant: 3.9 }] });
+    role = "user";
+    const fresh = await get(`/ratings?symbol=${A}`);
+    assert.equal(fresh.ratings[0].outdated, false);
+    assert.deepEqual(fresh.changes.map((entry) => entry.status), ["imported"]);
   } finally {
     server.close();
     psql(`DELETE FROM seeking_alpha_rating_imports WHERE user_id = '${user}'`);

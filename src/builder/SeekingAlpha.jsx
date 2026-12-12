@@ -62,7 +62,7 @@ function OriginalEmail({ id, onClose }) {
   );
 }
 
-export default function SeekingAlpha({ demo, isAdmin, symbol = "", onSymbol, onOpenTicker }) {
+export default function SeekingAlpha({ demo, isAdmin, symbol = "", open = null, onSymbol, onOpenTicker }) {
   const [kind, setKind] = useState("");
   const [watch, setWatch] = useState(false);
   const [followed, setFollowed] = useState(false);
@@ -79,6 +79,10 @@ export default function SeekingAlpha({ demo, isAdmin, symbol = "", onSymbol, onO
   useEffect(() => {
     if (symbol) setTab("inbox");
   }, [symbol]);
+  // `open` ({ tab }, a new object each time): a link elsewhere asked for one tab, e.g. "Update ratings" on a stock's page.
+  useEffect(() => {
+    if (open?.tab) setTab(open.tab);
+  }, [open]);
   const shown = tab ?? (symbol ? "inbox" : brief.loading && !brief.data ? null : brief.data?.brief ? "brief" : "inbox");
   // The list follows the search box half a second after typing stops.
   useEffect(() => {

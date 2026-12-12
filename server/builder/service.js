@@ -32,9 +32,9 @@ import {
   fetchEconomicCalendarWindow,
 } from "../providers/tradingViewCalendars.js";
 import { curatedCatalysts } from "../researchCatalysts.js";
-import { getCalendarCache, upsertCalendarCache, getLatestIvRankDaily, listMarketTopics, listMarketTopicHistory, listMarketTopicSnapshots, listRecentMarketTopicSnapshots, listMonitoredStocks, listInboundEmails, countInboundEmails, getInboundEmail, listSeekingAlphaBriefs, listInboundEmailTags, createSeekingAlphaRatingImport, listSeekingAlphaRatings, getLastSeekingAlphaRatingImport, listPaperOrders } from "../db.js";
+import { getCalendarCache, upsertCalendarCache, getLatestIvRankDaily, listMarketTopics, listMarketTopicHistory, listMarketTopicSnapshots, listRecentMarketTopicSnapshots, listMonitoredStocks, listInboundEmails, countInboundEmails, getInboundEmail, listSeekingAlphaBriefs, listInboundEmailTags, createSeekingAlphaRatingImport, listSeekingAlphaRatings, listSeekingAlphaRatingChanges, getLastSeekingAlphaRatingImport, listPaperOrders } from "../db.js";
 import { CHART_RANGES, buildCharts } from "../../shared/seekingAlphaCharts.js";
-import { ratingCard, sanitizeRatingsImport } from "../../shared/seekingAlphaRatings.js";
+import { RATING_CHANGE_LIMITS, ratingCard, ratingChangeList, ratingChangeNotes, sanitizeRatingsImport } from "../../shared/seekingAlphaRatings.js";
 import { briefCard, briefLine } from "../../shared/seekingAlphaBrief.js";
 import { SA_KIND_LABEL, emailCard, emailCounts } from "../../shared/seekingAlpha.js";
 import { safeEmailHtml } from "../inboundEmail.js";
@@ -477,14 +477,18 @@ export function registerBuilderRoutes(
       res.json({ id: email.id, subject: email.subject, html: safeEmailHtml(email.html) });
     }),
   );
-  // Each stock's newest ratings with the change since the import before, as the app shows them.
-  const seekingAlphaRatingCards = (symbol = null) => {
+  // Rating changes announced by email in the last two months, newest first, for every stock or one.
+  const seekingAlphaRatingChanges = (symbol = null) =>
+    ratingChangeList(listSeekingAlphaRatingChanges({ since: new Date(Date.now() - RATING_CHANGE_LIMITS.days * 86_400_000) })).filter((change) => !symbol || change.symbol === symbol);
+  // Each stock's newest ratings with the change since the import before, as the app shows them. A rating that an
+  // email has since reported as changed is marked outdated.
+  const seekingAlphaRatingCards = (symbol = null, changes = seekingAlphaRatingChanges(symbol)) => {
     const cards = [];
     const rows = listSeekingAlphaRatings({ symbol });
     for (let index = 0; index < rows.length; index += 1) {
       if (rows[index].position !== 1) continue;
       const before = rows[index + 1]?.symbol === rows[index].symbol ? rows[index + 1] : null;
-      cards.push(ratingCard(rows[index], before));
+      cards.push(ratingCard(rows[index], before, Date.now(), changes));
     }
     return cards;
   };
@@ -518,7 +522,9 @@ export function registerBuilderRoutes(
     route((req, res) => {
       const symbol = String(req.query.symbol ?? "").trim().slice(0, 12).toUpperCase();
       try {
-        res.json({ available: true, lastImport: getLastSeekingAlphaRatingImport(), ratings: seekingAlphaRatingCards(symbol || null), changes: [] });
+        const changes = seekingAlphaRatingChanges(symbol || null);
+        const ratings = seekingAlphaRatingCards(symbol || null, changes);
+        res.json({ available: true, lastImport: getLastSeekingAlphaRatingImport(), ratings, changes: ratingChangeNotes(changes, ratings) });
       } catch (error) {
         if (!/DB_TYPE=postgres/.test(String(error.message))) throw error;
         res.json({ available: false, lastImport: null, ratings: [], changes: [] });

@@ -1014,6 +1014,13 @@ function Workspace({ demo, user, logout, presentation }) {
   }, [snapStatus]);
   // The stock the Seeking Alpha page is narrowed to ("" = all): set by "View all" in a stock's Seeking Alpha panel.
   const [saSymbol, setSaSymbol] = useState("");
+  const [saOpen, setSaOpen] = useState(null); // { tab }: the Seeking Alpha tab a link asked for
+  const openSeekingAlphaRatings = () => {
+    setSaSymbol("");
+    setSaOpen({ tab: "ratings" });
+    navigate("seeking-alpha");
+    window.scrollTo({ top: 0 });
+  };
   // Phones and portrait tablets: the sidebar is a drawer opened from the header (see the 1023px rules in builder.css).
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => {
@@ -3435,6 +3442,7 @@ function Workspace({ demo, user, logout, presentation }) {
           <SeekingAlphaPanel
             demo={demo}
             symbol={symbol}
+            onUpdate={openSeekingAlphaRatings}
             onViewAll={(ticker) => {
               setSaSymbol(ticker);
               navigate("seeking-alpha");
@@ -4425,6 +4433,7 @@ function Workspace({ demo, user, logout, presentation }) {
                 <SeekingAlphaStrip
                   demo={demo}
                   symbol={selectedMonitoredStock}
+                  onUpdate={openSeekingAlphaRatings}
                   onViewAll={(ticker) => {
                     setSaSymbol(ticker);
                     navigate("seeking-alpha");
@@ -4503,6 +4512,7 @@ function Workspace({ demo, user, logout, presentation }) {
                     demo={demo}
                     isAdmin={!demo && user?.role === "admin"}
                     symbol={saSymbol || pageTicker || ""}
+                    open={saOpen}
                     onSymbol={(ticker) => {
                       setSaSymbol(ticker);
                       if (!ticker) setTickerFilterOn(false);

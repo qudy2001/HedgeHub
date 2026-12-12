@@ -178,32 +178,122 @@ export function sanitizeRatingsImport(body = {}) {
   return { filename: clean(body.filename).slice(0, RATING_LIMITS.filename), entries };
 }
 
-// A stored row and the one from the import before it -> what the app shows for a stock.
-export function ratingCard(row, previous = null, now = Date.now()) {
+// ---- Rating changes announced by email --------------------------------------------------------------------------
+// The weekday portfolio digest ("Pre-market summary on your portfolios") lists, under each portfolio, the ratings
+// that changed: a "Rating Upgrades" or "Rating Downgrades" heading, then for each stock its ticker, which rating
+// ("Quant Rating", "SA Author Rating") and "Buy to Hold". Labels only: the email carries no score.
+const CHANGE_LABEL = "(Strong Buy|Strong Sell|Buy|Sell|Hold)";
+const CHANGE = new RegExp(`([A-Z0-9][A-Z0-9.\\-=^]{0,11})\\s+([A-Z][A-Za-z.' ]{1,38}? Ratings?)\\s+${CHANGE_LABEL}\\s+to\\s+${CHANGE_LABEL}`, "g");
+const CHANGE_HEADING = /^rating (upgrades?|downgrades?|changes?)\b/i;
+const CHANGE_END = /^(see all|breaking news|analysis|related analysis|yesterday's performance|top gainers|top losers)\b|summary on your portfolio/i;
+export const RATING_CHANGE_LIMITS = { perEmail: 60, blockLines: 120, listed: 50, days: 60 };
+
+export const ratingSourceKey = (name) => RATING_SOURCES.find(([, , pattern]) => pattern.test(String(name ?? "")))?.[0] ?? null;
+const sameLabel = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase();
+
+// The visible lines of an email -> [{ symbol, source, sourceName, from, to, direction }]. `source` is the app's key
+// for the rating, or null for one it does not know (its own name is kept in sourceName). A change listed under
+// several portfolios is returned once.
+export function readRatingChanges(lines = []) {
+  const found = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    if (!CHANGE_HEADING.test(lines[index])) continue;
+    let end = index + 1;
+    while (end < lines.length && end - index <= RATING_CHANGE_LIMITS.blockLines && !CHANGE_END.test(lines[end]) && !CHANGE_HEADING.test(lines[end])) end += 1;
+    for (const match of lines.slice(index + 1, end).join(" ").matchAll(CHANGE)) {
+      const [, symbol, sourceName, from, to] = match;
+      if (sameLabel(from, to)) continue;
+      const entry = {
+        symbol,
+        source: ratingSourceKey(sourceName),
+        sourceName: clean(sourceName),
+        from,
+        to,
+        direction: RATING_LABELS.indexOf(to) > RATING_LABELS.indexOf(from) ? "upgrade" : "downgrade"
+      };
+      if (!found.some((other) => other.symbol === entry.symbol && other.sourceName === entry.sourceName && other.from === entry.from && other.to === entry.to)) found.push(entry);
+    }
+    index = end - 1;
+  }
+  return found.slice(0, RATING_CHANGE_LIMITS.perEmail);
+}
+
+// Stored emails ([{ id, receivedAt, changes }], any order) -> one list of changes, newest first. A digest may repeat
+// yesterday's change, so a change equal to the one before it for the same stock and rating is dropped.
+export function ratingChangeList(rows = []) {
+  const flat = [];
+  for (const row of [...rows].sort((a, b) => new Date(a.receivedAt) - new Date(b.receivedAt) || a.id - b.id)) {
+    for (const change of Array.isArray(row.changes) ? row.changes : []) {
+      if (!change || !SYMBOL.test(String(change.symbol ?? "")) || !RATING_LABELS.includes(change.from) || !RATING_LABELS.includes(change.to)) continue;
+      const sourceName = clean(change.sourceName).slice(0, 40);
+      const source = RATING_KEYS.includes(change.source) ? change.source : null;
+      const last = flat.findLast((other) => other.symbol === change.symbol && other.sourceName === sourceName);
+      if (last && last.from === change.from && last.to === change.to) continue;
+      flat.push({
+        symbol: change.symbol,
+        source,
+        sourceName,
+        name: RATING_SOURCES.find(([key]) => key === source)?.[1] ?? sourceName,
+        from: change.from,
+        to: change.to,
+        direction: change.direction === "upgrade" ? "upgrade" : "downgrade",
+        at: new Date(row.receivedAt).toISOString(),
+        emailId: row.id
+      });
+    }
+  }
+  // Newest email first; within one email, the order it listed them (the sort is stable).
+  return flat.sort((a, b) => new Date(b.at) - new Date(a.at) || b.emailId - a.emailId);
+}
+
+// What the Ratings tab lists: each change, and how it stands against the import. "pending": the imported rating
+// is older than the change and still shows another label. "imported": the import already shows the new label, or
+// is newer than the change. "untracked": the stock or that rating is not in any import.
+export function ratingChangeNotes(changes = [], cards = []) {
+  return changes.slice(0, RATING_CHANGE_LIMITS.listed).map((change) => {
+    const source = cards.find((card) => card.symbol === change.symbol)?.sources.find((entry) => entry.key === change.source);
+    const status = !source ? "untracked" : source.outdated?.at === change.at ? "pending" : "imported";
+    return { ...change, status };
+  });
+}
+
+// A stored row and the one from the import before it -> what the app shows for a stock. `changes` (from
+// ratingChangeList) marks a rating as outdated when an email announced a change after the import and the import
+// still shows another label.
+export function ratingCard(row, previous = null, now = Date.now(), changes = []) {
   if (!row) return null;
   const number = (value) => (value === null || value === undefined ? null : Number(value));
   const sources = RATING_SOURCES.map(([key, name]) => {
     const score = number(row[key]);
     const before = previous ? number(previous[key]) : null;
     const label = ratingLabel(score) ?? row[`${key}Label`] ?? null;
+    // `changes` is newest first, so the first match is the latest word on this rating.
+    const latest = row.asOf ? changes.find((change) => change.symbol === row.symbol && change.source === key) : null;
+    const outdated = latest && new Date(latest.at) > new Date(row.asOf) && !sameLabel(latest.to, label) ? { from: latest.from, to: latest.to, direction: latest.direction, at: latest.at } : null;
     return {
       key,
       name,
       score,
       label,
       tone: ratingTone(score, label),
-      change: score !== null && before !== null ? Math.round((score - before) * 100) / 100 : null
+      change: score !== null && before !== null ? Math.round((score - before) * 100) / 100 : null,
+      outdated
     };
   });
   const age = row.asOf ? (now - new Date(row.asOf).getTime()) / 86_400_000 : null;
-  return { symbol: row.symbol, asOf: row.asOf ?? null, stale: age !== null && age > RATING_LIMITS.staleDays, sources };
+  return { symbol: row.symbol, asOf: row.asOf ?? null, stale: age !== null && age > RATING_LIMITS.staleDays, outdated: sources.some((source) => source.outdated), sources };
 }
 
 // Invented ratings for the demo mode.
 export function sampleRatings(now = Date.now()) {
   const asOf = new Date(now - 26 * 3_600_000).toISOString();
+  const hoursAgo = (hours) => new Date(now - hours * 3_600_000).toISOString();
+  const change = (id, hours, symbol, source, from, to) => ({ id, receivedAt: hoursAgo(hours), changes: [{ symbol, source, sourceName: `${RATING_SOURCES.find(([key]) => key === source)[1]} Rating`, from, to, direction: RATING_LABELS.indexOf(to) > RATING_LABELS.indexOf(from) ? "upgrade" : "downgrade" }] });
+  // One change after the import (AAPL: outdated), one before it (NVDA: already in the import), one for a stock that
+  // was never imported.
+  const changes = ratingChangeList([change(1, 3, "AAPL", "quant", "Hold", "Buy"), change(2, 40, "NVDA", "wallStreet", "Buy", "Strong Buy"), change(3, 3, "CRM", "quant", "Buy", "Hold")]);
   const make = (symbol, quant, saAnalysts, wallStreet, was = {}) =>
-    ratingCard({ symbol, asOf, quant, saAnalysts, wallStreet }, { quant, saAnalysts, wallStreet, ...was }, now);
+    ratingCard({ symbol, asOf, quant, saAnalysts, wallStreet }, { quant, saAnalysts, wallStreet, ...was }, now, changes);
   const ratings = [
     make("AAPL", 3.42, 3.61, 4.12, { quant: 3.6 }),
     make("NVDA", 4.71, 3.95, 4.58),
@@ -211,5 +301,5 @@ export function sampleRatings(now = Date.now()) {
     make("MSFT", 3.55, 4.2, 4.66),
     make("AMD", 3.12, 3.48, 4.05)
   ];
-  return { available: true, sample: true, lastImport: { createdAt: asOf, symbols: ratings.length, filename: "sample.xlsx" }, ratings, changes: [] };
+  return { available: true, sample: true, lastImport: { createdAt: asOf, symbols: ratings.length, filename: "sample.xlsx" }, ratings, changes: ratingChangeNotes(changes, ratings) };
 }

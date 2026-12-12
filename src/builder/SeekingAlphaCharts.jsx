@@ -255,12 +255,19 @@ function RatingDots({ ratings, tip }) {
               tip.show(
                 event,
                 card.symbol,
-                card.sources.map((source) => [source.name, source.score !== null ? `${source.score.toFixed(2)} ${source.label}` : source.label ?? "Not rated", `sa-mark sa-mark-${source.key}`])
+                card.sources.map((source) => [
+                  source.name,
+                  `${source.score !== null ? `${source.score.toFixed(2)} ${source.label}` : source.label ?? "Not rated"}${source.outdated ? ` · outdated, now ${source.outdated.to}` : ""}`,
+                  `sa-mark sa-mark-${source.key}`
+                ])
               )
             }
             onMouseLeave={tip.hide}
           >
-            <b>{card.symbol}</b>
+            <b>
+              {card.symbol}
+              {card.outdated && <small className="sa-outdated">Outdated</small>}
+            </b>
             <div>
               {[0, 25, 50, 75, 100].map((left) => (
                 <i key={left} className="sa-grid-v" style={{ left: `${left}%` }} />
@@ -328,6 +335,7 @@ export default function SeekingAlphaCharts({ demo, onSymbol, onOpenRatings, froz
   const untagged = data.totals.emails - data.totals.tagged;
   const waiting = untagged ? `${plural(untagged, "email")} in this range ${untagged === 1 ? "is" : "are"} not tagged yet; the next brief tags them.` : null;
   const noneTagged = !data.totals.tagged;
+  const outdated = data.ratings.filter((card) => card.outdated).length;
   const emptyTags = noneTagged
     ? data.totals.emails
       ? "No email in this range has been tagged yet. Tags are added when the Seeking Alpha brief task runs."
@@ -398,14 +406,35 @@ export default function SeekingAlphaCharts({ demo, onSymbol, onOpenRatings, froz
           note={
             sampleNote ??
             (data.ratings.length ? (
-              `Imported ${shortDay(String(data.ratings[0].asOf).slice(0, 10))}${data.ratings.some((card) => card.stale) ? " · over a week old" : ""} · up to 12 stocks, yours first`
+              <>
+                {`Imported ${shortDay(String(data.ratings[0].asOf).slice(0, 10))}${data.ratings.some((card) => card.stale) ? " · over a week old" : ""} · up to 12 stocks, yours first`}
+                {outdated > 0 && (
+                  <>
+                    {` · ${plural(outdated, "stock")} with a rating that changed after the import `}
+                    {onOpenRatings && (
+                      <button className="text-button" onClick={onOpenRatings}>
+                        Update ratings →
+                      </button>
+                    )}
+                  </>
+                )}
+              </>
             ) : (
               <button className="text-button" onClick={onOpenRatings}>
                 Import your portfolio ratings →
               </button>
             ))
           }
-          table={<Table head={["Ticker", ...SOURCES.map(([, label]) => label)]} rows={data.ratings.map((card) => [card.symbol, ...card.sources.map((source) => (source.score !== null ? source.score.toFixed(2) : source.label ?? "–"))])} />}
+          table={
+            <Table
+              head={["Ticker", ...SOURCES.map(([, label]) => label), "Outdated"]}
+              rows={data.ratings.map((card) => [
+                card.symbol,
+                ...card.sources.map((source) => (source.score !== null ? source.score.toFixed(2) : source.label ?? "–")),
+                card.sources.filter((source) => source.outdated).map((source) => `${source.name} now ${source.outdated.to}`).join(", ") || "–"
+              ])}
+            />
+          }
         >
           <RatingDots ratings={data.ratings} tip={tip} />
         </ChartCard>

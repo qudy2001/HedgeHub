@@ -1237,3 +1237,72 @@
     overflow-x: auto;
   }
 }
+
+/* A rating an email has reported as changed since the import: the word carries it, the colour only backs it up. */
+.sa-outdated {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--s-earnings);
+  border-radius: 9px;
+  color: var(--s-earnings);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: help;
+}
+.sa-outdated-note {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border: 1px solid var(--s-earnings);
+  border-left-width: 3px;
+  border-radius: 8px;
+  color: var(--s-text);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.sa-outdated-note b {
+  color: var(--s-earnings);
+}
+.studio .sa-outdated-note .text-button {
+  min-height: 0;
+  padding: 0;
+  color: var(--s-green);
+}
+.studio .sa-strip .text-button.sa-update {
+  margin-left: 0;
+}
+.sa-strip .sa-outdated {
+  margin-left: 2px;
+}
+.sa-dot-row > b small.sa-outdated {
+  display: block;
+  width: max-content;
+  margin-top: 2px;
+  font-size: 10px;
+  line-height: 13px;
+  padding: 0 4px;
+}
+.sa-changes em {
+  font-style: normal;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.sa-change-upgrade {
+  color: var(--s-green);
+}
+.sa-change-downgrade {
+  color: var(--s-red, #d64545);
+}
+@media (max-width: 1023px) {
+  /* Under the badge, so the mark adds no width to a narrow table or tile. */
+  .sa-rating-table .sa-outdated,
+  .sa-rating-tile .sa-outdated {
+    display: block;
+    width: max-content;
+    margin-top: 3px;
+  }
+  .sa-ratings-tab > * {
+    min-width: 0;
+  }
+}

@@ -128,8 +128,25 @@ export function RatingBadge({ source }) {
 }
 export const ratingAsOf = (card) => (card?.asOf ? `as of ${dayStamp(card.asOf)}${card.stale ? " · over a week old" : ""}` : "");
 
+// A rating that an email has reported as changed since the import: the word "Outdated", and what it changed to.
+export function Outdated({ source, short = false }) {
+  if (!source?.outdated) return null;
+  const { from, to, at } = source.outdated;
+  return (
+    <span className="sa-outdated" title={`${source.name} changed ${from} → ${to} on ${dayStamp(at)}, after this import. Import the portfolio ratings again for the new score.`}>
+      Outdated{short ? "" : ` · now ${to}`}
+    </span>
+  );
+}
+// In words, for a stock: "Quant changed to Hold on Dec 11".
+export const outdatedNote = (card) =>
+  (card?.sources ?? [])
+    .filter((source) => source.outdated)
+    .map((source) => `${source.name} changed to ${source.outdated.to} on ${dayStamp(source.outdated.at)}`)
+    .join(" · ");
+
 // The three ratings as tiles: score, label and where the score sits between 1 (Strong Sell) and 5 (Strong Buy).
-function RatingTiles({ card }) {
+function RatingTiles({ card, onUpdate }) {
   return (
     <div className="sa-ratings">
       <div className="sa-rating-tiles">
@@ -139,6 +156,7 @@ function RatingTiles({ card }) {
             <div>
               <RatingBadge source={source} />
               <b>{source.score !== null ? source.label : source.label ? "" : "Not rated"}</b>
+              <Outdated source={source} />
               {source.change ? (
                 <small title="Change since the import before">
                   {source.change > 0 ? "+" : "−"}
@@ -156,6 +174,14 @@ function RatingTiles({ card }) {
         {card.asOf ? `As of ${new Date(card.asOf).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} (portfolio import)` : ""}
         {card.stale ? " · over a week old, import again for current scores" : ""}
       </p>
+      {card.outdated && (
+        <p className="sa-outdated-note" role="status">
+          <b>Outdated.</b> {outdatedNote(card)}, after this import.{" "}
+          <button className="text-button" onClick={onUpdate}>
+            Import the ratings again →
+          </button>
+        </p>
+      )}
     </div>
   );
 }
@@ -186,7 +212,7 @@ export function ArticleLink({ card, children }) {
 
 // One line under a stock's name: its three ratings, their date, and how many articles there are. Draws nothing for
 // a stock with neither.
-export function SeekingAlphaStrip({ demo, symbol, onViewAll }) {
+export function SeekingAlphaStrip({ demo, symbol, onViewAll, onUpdate }) {
   const ratings = useSeekingAlphaRatings({ demo, symbol });
   const emails = useSeekingAlphaEmails({ demo, symbol, limit: 1 });
   const card = ratings.data?.ratings?.[0] ?? null;
@@ -200,9 +226,15 @@ export function SeekingAlphaStrip({ demo, symbol, onViewAll }) {
           {card.sources.map((source) => (
             <span key={source.key} className="sa-strip-source">
               {source.name} <RatingBadge source={source} />
+              <Outdated source={source} />
             </span>
           ))}
           <span className={card.stale ? "sa-strip-asof stale" : "sa-strip-asof"}>{ratingAsOf(card)}</span>
+          {card.outdated && (
+            <button className="text-button sa-update" onClick={onUpdate} title={`${outdatedNote(card)}, after this import`}>
+              Update ratings →
+            </button>
+          )}
         </>
       ) : (
         <span className="sa-strip-asof">No ratings imported</span>
@@ -217,7 +249,7 @@ export function SeekingAlphaStrip({ demo, symbol, onViewAll }) {
 }
 
 // The Seeking Alpha panel on a stock's page: its ratings, then the newest articles naming that stock.
-export default function SeekingAlphaPanel({ demo, symbol, onViewAll }) {
+export default function SeekingAlphaPanel({ demo, symbol, onViewAll, onUpdate }) {
   const { loading, error, data } = useSeekingAlphaEmails({ demo, symbol, limit: 3 });
   const ratings = useSeekingAlphaRatings({ demo, symbol });
   if (!symbol) return null;
@@ -229,7 +261,7 @@ export default function SeekingAlphaPanel({ demo, symbol, onViewAll }) {
   return (
     <div className="sa-panel">
       {card ? (
-        <RatingTiles card={card} />
+        <RatingTiles card={card} onUpdate={onUpdate} />
       ) : (
         <p className="subtle sa-rating-none">No Seeking Alpha ratings imported for {symbol} yet (Seeking Alpha page → Ratings).</p>
       )}

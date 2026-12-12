@@ -5,7 +5,7 @@
 import { useRef, useState } from "react";
 import { RATING_SOURCES, readRatingsSheets, readRatingsText } from "../../shared/seekingAlphaRatings.js";
 import { xlsxRows } from "../../shared/xlsxRows.js";
-import { RatingBadge, load, stamp, useSeekingAlphaRatings } from "./SeekingAlphaPanel.jsx";
+import { Outdated, RatingBadge, dayStamp, load, stamp, useSeekingAlphaRatings } from "./SeekingAlphaPanel.jsx";
 
 const NAMES = Object.fromEntries(RATING_SOURCES.map(([key, name]) => [key, name]));
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
@@ -16,6 +16,13 @@ async function readFile(file) {
   if (/\.xls$/i.test(file.name)) throw new Error("Old .xls files are not read. Save it as .xlsx or .csv, or paste the table.");
   return readRatingsText(await file.text());
 }
+
+// How an emailed change stands against the import (shared/seekingAlphaRatings.js ratingChangeNotes).
+const CHANGE_STATUS = {
+  pending: "not in your import yet",
+  imported: "already in your import",
+  untracked: "stock not in your import"
+};
 
 // What changed for a stock since the import before, in words.
 function changeNote(card) {
@@ -68,6 +75,8 @@ export default function SeekingAlphaRatings({ demo, isAdmin, onSymbol }) {
   const ratings = data?.ratings ?? [];
   const last = data?.lastImport ?? null;
   const stale = ratings.some((card) => card.stale);
+  // Emailed changes the import does not show yet: these make a rating outdated.
+  const pending = (data?.changes ?? []).filter((change) => change.status === "pending");
 
   return (
     <div className="sa-two sa-ratings-tab">
@@ -76,6 +85,18 @@ export default function SeekingAlphaRatings({ demo, isAdmin, onSymbol }) {
         <p className="sa-cap">
           Quant, SA Analysts and Wall Street scores from your Seeking Alpha portfolio · 1 = Strong Sell, 5 = Strong Buy
         </p>
+
+        {pending.length > 0 && (
+          <div className="sa-outdated-note" role="status">
+            <b>
+              {pending.length} {pending.length === 1 ? "rating is" : "ratings are"} outdated.
+            </b>{" "}
+            Seeking Alpha's emails report {pending.length === 1 ? "a change" : "changes"} after your last import:{" "}
+            {pending.slice(0, 6).map((change) => `${change.symbol} ${change.name} ${change.from} → ${change.to} (${dayStamp(change.at)})`).join(", ")}
+            {pending.length > 6 ? ` and ${pending.length - 6} more` : ""}.{" "}
+            {isAdmin || demo ? "Export the portfolio from Seeking Alpha and import it again for the new scores." : "Ask an admin to import the ratings again."}
+          </div>
+        )}
 
         {(isAdmin || demo) && (
           <>
@@ -206,7 +227,8 @@ export default function SeekingAlphaRatings({ demo, isAdmin, onSymbol }) {
                   </td>
                   {card.sources.map((source) => (
                     <td key={source.key}>
-                      <RatingBadge source={source} /> <span className="sa-rating-word">{source.score !== null ? source.label : ""}</span>
+                      <RatingBadge source={source} /> <span className="sa-rating-word">{source.score !== null ? source.label : ""}</span>{" "}
+                      <Outdated source={source} />
                     </td>
                   ))}
                   <td>{changeNote(card)}</td>
@@ -219,20 +241,21 @@ export default function SeekingAlphaRatings({ demo, isAdmin, onSymbol }) {
 
       <section className="sa-card">
         <h4>Rating changes from alert emails</h4>
-        <p className="sa-cap">Arrive on their own between imports · label only, no score</p>
+        <p className="sa-cap">From the weekday portfolio digest · label only, no score · last 60 days</p>
         {data?.changes?.length ? (
-          <ul className="sa-missed">
+          <ul className="sa-missed sa-changes">
             {data.changes.map((change) => (
-              <li key={`${change.symbol}-${change.at}`}>
-                <b className="sa-sym">{change.symbol}</b> {change.source}: {change.from} → {change.to}
-                <span>{stamp(change.at)}</span>
+              <li key={`${change.symbol}-${change.sourceName}-${change.at}`}>
+                <b className="sa-sym">{change.symbol}</b> {change.name}: {change.from} → {change.to}{" "}
+                <em className={`sa-change-${change.direction}`}>{change.direction === "upgrade" ? "▲ Upgrade" : "▼ Downgrade"}</em>
+                <span>
+                  {stamp(change.at)} · {CHANGE_STATUS[change.status]}
+                </span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="sa-chart-empty">
-            No rating-change email has arrived yet. When Seeking Alpha sends the first one, its format can be added and the changes will list here.
-          </p>
+          <p className="sa-chart-empty">No rating change has arrived by email in the last 60 days. Seeking Alpha lists them in the weekday portfolio digest.</p>
         )}
       </section>
     </div>

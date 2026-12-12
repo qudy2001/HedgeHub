@@ -2564,6 +2564,20 @@ export function listSeekingAlphaRatings({ symbol = null } = {}) {
   `);
 }
 
+// Emails that announced rating changes (detail.ratingChanges, read from the portfolio digest), newest first.
+export function listSeekingAlphaRatingChanges({ since } = {}) {
+  const from = since instanceof Date && !Number.isNaN(since.getTime()) ? since : new Date(Date.now() - 60 * 86_400_000);
+  return queryJson(`
+    SELECT id, received_at AS "receivedAt", detail->'ratingChanges' AS changes
+    FROM inbound_emails
+    WHERE received_at > ${quoteLiteral(from.toISOString())}::timestamptz
+      AND jsonb_typeof(detail->'ratingChanges') = 'array'
+      AND jsonb_array_length(detail->'ratingChanges') > 0
+    ORDER BY id DESC
+    LIMIT 400
+  `);
+}
+
 export function getLastSeekingAlphaRatingImport() {
   return queryJson(`SELECT id, created_at AS "createdAt", filename, symbols FROM seeking_alpha_rating_imports ORDER BY id DESC`, false);
 }

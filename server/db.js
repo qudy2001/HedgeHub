@@ -93,6 +93,7 @@ export const listSeekingAlphaBriefs = (...args) => backend.listSeekingAlphaBrief
 export const listInboundEmailTags = (...args) => backend.listInboundEmailTags(...args);
 export const createSeekingAlphaRatingImport = (...args) => backend.createSeekingAlphaRatingImport(...args);
 export const listSeekingAlphaRatings = (...args) => backend.listSeekingAlphaRatings(...args);
+export const listSeekingAlphaRatingChanges = (...args) => backend.listSeekingAlphaRatingChanges(...args);
 export const getLastSeekingAlphaRatingImport = (...args) => backend.getLastSeekingAlphaRatingImport(...args);
 export const updateInboundEmailParsed = (...args) => backend.updateInboundEmailParsed(...args);
 export const purgeExpiredInboundEmails = (...args) => backend.purgeExpiredInboundEmails(...args);
