@@ -39,6 +39,8 @@ import { briefCard, briefLine } from "../../shared/seekingAlphaBrief.js";
 import { SA_KIND_LABEL, emailCard, emailCounts } from "../../shared/seekingAlpha.js";
 import { safeEmailHtml } from "../inboundEmail.js";
 import { createScanQueue } from "./scanQueue.js";
+import { createScoreInputs } from "./scoreInputs.js";
+import { scoreRows, cleanTolerance, regularSession } from "../../shared/scoreV2.js";
 import { TOPIC_ITEM_KEY, refreshItemFromTopic } from "../../shared/marketTopics.js";
 import { withAttentionChange } from "../../shared/topicSnapshots.js";
 import { RADAR_FETCH_DAYS } from "../../shared/topicRadar.js";
@@ -224,6 +226,9 @@ export function registerBuilderRoutes(
     // Copy kept snapshots into the outcome ledger at start-up and fill in outcomes after expiry, hourly.
     // Defaults to on where the auto-scan runs (one process only).
     resolveOutcomes = Boolean(autoScan),
+    // Gathers what score v2 needs beside the scan (signal view, support zone): async (symbol, snapshot, { zones }).
+    // A caller that brings its own store (tests) gets none unless it passes one, so no test reads live sources.
+    scoreInputs: injectedScoreInputs = undefined,
   } = {},
 ) {
   const store = injectedStore ?? createBuilderStore();
@@ -253,6 +258,12 @@ export function registerBuilderRoutes(
     );
   let stockVolume, capitalFlow;
   const flowSource = () => (createFlow ? (capitalFlow ??= createFlow()) : null);
+  const scoreInputs =
+    injectedScoreInputs !== undefined
+      ? injectedScoreInputs
+      : injectedStore
+        ? null
+        : createScoreInputs({ flow: flowSource, loadBenchmark });
   app.post("/api/builder/stock-volume", (req, res) => {
     try {
       stockVolume ??= createStockVolumeService({
@@ -320,7 +331,11 @@ export function registerBuilderRoutes(
     }
   });
   // Preferences that apply to everything a user does in the Builder. Unknown keys are dropped, bad values fall back.
-  const preferences = (owner) => ({ contentLanguage: normalizeContentLanguage(store.prefs(owner).contentLanguage) });
+  // tailTolerancePct: the user's own tail tolerance for score v2 (shared/scoreV2.js), or null to use the suggestion.
+  const preferences = (owner) => {
+    const prefs = store.prefs(owner);
+    return { contentLanguage: normalizeContentLanguage(prefs.contentLanguage), tailTolerancePct: cleanTolerance(prefs.tailTolerancePct) };
+  };
   const agents = createAgentService(store, {
       optionContext: createOptionContext(snapshots),
       language: (owner) => preferences(owner).contentLanguage,
@@ -362,10 +377,23 @@ export function registerBuilderRoutes(
   app.put(
     "/api/builder/preferences",
     route((req, res) => {
-      const wanted = req.body?.contentLanguage;
-      if (!CONTENT_LANGUAGES.some(([key]) => key === wanted))
+      const body = req.body ?? {},
+        next = { ...store.prefs(req.user.id) };
+      if (!("contentLanguage" in body) && !("tailTolerancePct" in body))
         throw Object.assign(new Error("contentLanguage must be en or zh"), { status: 400 });
-      store.savePrefs(req.user.id, { ...store.prefs(req.user.id), contentLanguage: wanted });
+      if ("contentLanguage" in body) {
+        if (!CONTENT_LANGUAGES.some(([key]) => key === body.contentLanguage))
+          throw Object.assign(new Error("contentLanguage must be en or zh"), { status: 400 });
+        next.contentLanguage = body.contentLanguage;
+      }
+      if ("tailTolerancePct" in body) {
+        // null (or an empty value) goes back to the suggested tolerance.
+        const own = body.tailTolerancePct == null || body.tailTolerancePct === "" ? null : cleanTolerance(body.tailTolerancePct);
+        if (own == null && body.tailTolerancePct != null && body.tailTolerancePct !== "")
+          throw Object.assign(new Error("tailTolerancePct must be a number or null"), { status: 400 });
+        next.tailTolerancePct = own;
+      }
+      store.savePrefs(req.user.id, next);
       res.json(preferences(req.user.id));
     }),
   );
@@ -808,9 +836,14 @@ export function registerBuilderRoutes(
     const valuations = job.strategyId
       ? (capture(() => store.agent(owner, job.strategyId))?.valuations ?? [])
       : [];
+    // In session: a weekday between the New York bells with live option quotes (a holiday has none).
+    const at = Date.now(),
+      session = regularSession(at);
     for (const [symbol, dataset] of Object.entries(datasets)) {
       const own = rows.filter((r) => r.symbol === symbol);
-      capture(() => outcomes.record(owner, own));
+      const optionRows = own.filter((r) => r.legs?.length);
+      const live = session && (!optionRows.length || optionRows.some((r) => r.legs.some((l) => l.verifiedQuote)));
+      capture(() => outcomes.record(owner, own, at, { live }));
       capture(() =>
         snapshots.saveScan(
           owner,
@@ -828,7 +861,7 @@ export function registerBuilderRoutes(
                 (v) => v.symbol === symbol && (!v.status || v.status === "completed"),
               ) ?? null,
           },
-          { spot: dataset.spot ?? null, strategy: strategy.name ?? null, source: job.source ?? "manual" },
+          { spot: dataset.spot ?? null, strategy: strategy.name ?? null, source: job.source ?? "manual", live },
         ),
       );
     }
@@ -941,10 +974,27 @@ export function registerBuilderRoutes(
             ...(snapshot.warnings ?? []).map((w) => `${symbol}: ${w}`),
           );
           if (kind === "scan") {
-            const candidates = buildCandidates(snapshot, strategy, job.templates);
-            const extras = candidates.length
+            const built = buildCandidates(snapshot, strategy, job.templates);
+            const extras = built.length
               ? await scanExtras(symbol, snapshot)
               : null;
+            // Score v2: loss numbers from the stock's own history and today's option prices, plus the signal view.
+            // A failure here leaves the rows on the v1 score rather than failing the scan.
+            let candidates = built;
+            if (built.length)
+              try {
+                const context = scoreInputs ? await scoreInputs(symbol, snapshot, { zones: extras.zones }) : null;
+                candidates = scoreRows(built, {
+                  snapshot,
+                  signal: context?.signal ?? null,
+                  shapeKind: context?.shapeKind ?? null,
+                  nextEarnings: extras.nextEarnings,
+                  tolerancePct: preferences(owner).tailTolerancePct,
+                });
+                snapshot.scoreContext = { signal: context?.signal ?? null, support: context?.support ?? null };
+              } catch (e) {
+                warnings.push(`${symbol}: new score unavailable (${e.message})`);
+              }
             for (const r of candidates)
               rows.push(
                 applyCatalysts(

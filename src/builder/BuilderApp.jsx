@@ -3,6 +3,8 @@ import OptionSummary, { SUMMARY_SECTIONS } from "./OptionSummary.jsx";
 import AgentReport, { AgentHighlights, CompanySummary } from "./AgentReport.jsx";
 import { companySummary, reportHighlights } from "../../shared/agentReport.js";
 import { CONTENT_LANGUAGES, normalizeContentLanguage } from "../../shared/contentLanguage.js";
+import { withTolerance, isV2, cleanTolerance } from "../../shared/scoreV2.js";
+import { ScoreV2Details, ScoreV2Strip, lossMetrics, lossMoney, chanceText, LOSS_METRIC_LABELS, QUOTE_BASIS_LABEL } from "./ScoreV2.jsx";
 import OptionChainView from "./OptionChainView.jsx";
 import TailRiskView from "./TailRiskView.jsx";
 import TigerSubscriptions from "./TigerSubscriptions.jsx";
@@ -214,7 +216,7 @@ function emaAverage(bars) {
   return last.length ? last.reduce((t, v) => t + v, 0) / last.length : null;
 }
 const METRICS = {
-  payoff: ["Net option cost", "Max loss", "Max gain", "Breakeven"],
+  payoff: ["Net option cost", "Max loss", ...LOSS_METRIC_LABELS, "Max gain", "Breakeven"],
   technicals: ["RSI", "EMA average", "Support", "Resistance"],
   options: ["IV", "HV", "IV rank", "Min OI"],
   "risk-split": ["Beta", "Market part", "Specific part", "Specific vol", "Total vol"],
@@ -795,6 +797,8 @@ const SORT_VALUES = {
   cost: (r) => r.netDebit,
   maxProfit: (r) => (r.maxProfit == null ? Infinity : r.maxProfit),
   maxLoss: (r) => (r.maxLoss == null ? -Infinity : r.maxLoss),
+  badCase: (r) => r.loss?.badCase ?? null,
+  extremeCase: (r) => r.loss?.extremeCase ?? null,
   iv: (r) => r.iv,
   minOi: (r) => r.minOi,
   overall: (r) => r.overall,
@@ -972,6 +976,8 @@ function Workspace({ demo, user, logout, presentation }) {
     [agentAvailable, setAgentAvailable] = useState(false),
     // The language AI research (and the rule-based option read beside it) is written in. The interface stays English.
     [contentLanguage, setContentLanguage] = useState(normalizeContentLanguage());
+  // The user's own tail tolerance for the score (% of the position's value); null uses each row's suggested value.
+  const [tailTolerance, setTailTolerance] = useState(null);
   const [selectedId, setSelectedId] = useState(sample?.rows[0]?.id ?? ""),
     [notice, setNotice] = useState(""),
     [hedgeTab, setHedgeTab] = useState("scans"),
@@ -1249,8 +1255,8 @@ function Workspace({ demo, user, logout, presentation }) {
   // A snapshot is scored with the tracking items it was scanned with, so its ratings read as they did then.
   const scoreItems = history?.scan.items ?? items;
   const ratedRows = useMemo(
-    () => rows.map((r) => applyCatalysts(r, scoreItems, includeCatalysts)),
-    [rows, scoreItems, includeCatalysts],
+    () => rows.map((r) => applyCatalysts(withTolerance(r, tailTolerance), scoreItems, includeCatalysts)),
+    [rows, scoreItems, includeCatalysts, tailTolerance],
   );
   const selected = row?.reversed ? undefined : ratedRows.find((r) => r.id === row?.id),
     symbol = selectedMonitoredStock ?? row?.symbol ?? strategy.symbols[0],
@@ -1651,6 +1657,7 @@ function Workspace({ demo, user, logout, presentation }) {
         setSaved(data.strategies);
         setAgentAvailable(data.agentConfigured);
         setContentLanguage(normalizeContentLanguage(data.preferences?.contentLanguage));
+        setTailTolerance(cleanTolerance(data.preferences?.tailTolerancePct));
         if (data.strategies.length) loadStrategy(data.strategies[0].id);
       })
       .catch((e) => setError(e.message));
@@ -2023,6 +2030,24 @@ function Workspace({ demo, user, logout, presentation }) {
       setError(e.message);
     }
   }
+  // Saved per user on the server so the next scan is scored with it. The page rescores at once from the loss
+  // numbers already on each row; null goes back to the suggested value.
+  async function saveTailTolerance(next) {
+    if (demo) return;
+    try {
+      const saved = await api("/builder/preferences", { tailTolerancePct: next }, "PUT");
+      setTailTolerance(cleanTolerance(saved.tailTolerancePct));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  const ratingProps = (r) => ({
+    row: ratedRows.find((x) => x.id === r.id) ?? r,
+    context: datasets[r.symbol]?.scoreContext ?? null,
+    tolerance: tailTolerance,
+    onTolerance: setTailTolerance,
+    onToleranceCommit: saveTailTolerance,
+  });
   // Shared by the "run" and "check" actions below: `start` controls whether
   // this call starts a new TradingAgents run (POST) or just reads the
   // current status/result (GET) — either way, while a run is in flight it
@@ -2574,6 +2599,8 @@ function Workspace({ demo, user, logout, presentation }) {
                   <>
                     {sortTh("maxProfit", "Max profit")}
                     {sortTh("maxLoss", "Max loss")}
+                    {sortTh("badCase", "Bad case")}
+                    {sortTh("extremeCase", "Extreme case")}
                   </>
                 )}
                 {sortTh("annRet", "Ann ret %")}
@@ -2725,6 +2752,17 @@ function Workspace({ demo, user, logout, presentation }) {
                       </td>
                       <td className="negative">
                         {r.maxLoss == null ? "Unlimited" : money(r.maxLoss)}
+                        {isV2(r) && r.loss.chanceOfMaxLoss != null && (
+                          <small className="sv2-chance" title="Chance of ending at the max loss at expiry">
+                            {chanceText(r.loss.chanceOfMaxLoss)} chance
+                          </small>
+                        )}
+                      </td>
+                      <td className={r.loss?.badCase < 0 ? "negative" : ""} title="Bad case: 1 time in 20 the result at expiry is worse than this">
+                        {lossMoney(r.loss?.badCase)}
+                      </td>
+                      <td className={r.loss?.extremeCase < 0 ? "negative" : ""} title="Extreme case: 1 time in 100 the result at expiry is worse than this">
+                        {lossMoney(r.loss?.extremeCase)}
                       </td>
                     </>
                   )}
@@ -2804,7 +2842,7 @@ function Workspace({ demo, user, logout, presentation }) {
                       </span>
                     ) : (
                     <button
-                      className={`rating ${tone(r.catalystImpact)}`}
+                      className={`rating ${tone(r.catalystImpact + (isV2(r) ? r.signals.points : 0))}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         setModal({ type: "rating", row: r });
@@ -2814,14 +2852,15 @@ function Workspace({ demo, user, logout, presentation }) {
                         `${r.adjustedRange[0]}–${r.adjustedRange[1]}`}{" "}
                       <small
                         title={
-                          r.riskAdjustment
-                            ? "Catalysts · risk adjustment (support/resistance + calendar)"
-                            : "Catalysts"
+                          (isV2(r) ? "Signals · catalysts" : "Catalysts") +
+                          (r.riskAdjustment ? " · risk adjustment (support/resistance + calendar)" : "")
                         }
                       >
-                        ({delta(r.catalystImpact)}
+                        ({isV2(r) && `${delta(r.signals.points)} · `}
+                        {delta(r.catalystImpact)}
                         {r.riskAdjustment && ` · ${delta(r.riskAdjustment.total)}`})
                       </small>
+                      {QUOTE_BASIS_LABEL[r.quoteBasis] && <small className="sv2-basis">{QUOTE_BASIS_LABEL[r.quoteBasis]}</small>}
                     </button>
                     )}
                   </td>
@@ -2879,6 +2918,7 @@ function Workspace({ demo, user, logout, presentation }) {
                 row.maxLoss == null ? "Unlimited" : money(row.maxLoss),
                 "negative",
               ],
+              ...lossMetrics(row),
               [
                 "Max gain",
                 row.maxProfit == null ? "Unlimited" : money(row.maxProfit),
@@ -3420,10 +3460,11 @@ function Workspace({ demo, user, logout, presentation }) {
                         </b>
                       </span>
                     )}
+                    <ScoreV2Strip row={selected} />
                     <span className="subtle">
                       {selected?.baseScore == null
                         ? "Liquidity unverified · score range only"
-                        : "Explainable quality score"}
+                        : QUOTE_BASIS_LABEL[selected?.quoteBasis] ?? "Explainable quality score"}
                     </span>
                     <span className="spacer" />
                     <button
@@ -4818,7 +4859,7 @@ function Workspace({ demo, user, logout, presentation }) {
                 }
               </label>
             ))}
-          {modal.type === "rating" && <RatingDetails row={modal.row} />}
+          {modal.type === "rating" && <RatingDetails {...ratingProps(modal.row)} />}
           {modal.type === "result" && (
             <>
               <h3>
@@ -4857,7 +4898,7 @@ function Workspace({ demo, user, logout, presentation }) {
                 Required capital {money(modal.row.capital)} · Entry fees{" "}
                 {money(modal.row.fees, 2)} · Net delta {num(modal.row.delta)}
               </p>
-              <RatingDetails row={modal.row} />
+              <RatingDetails {...ratingProps(modal.row)} />
             </>
           )}
           {modal.type === "valuation" && (
@@ -5517,9 +5558,14 @@ function RiskDetails({ risk, expiry }) {
     </>
   );
 }
-function RatingDetails({ row: r }) {
+function RatingDetails({ row: r, context = null, tolerance = null, onTolerance, onToleranceCommit }) {
+  const v2 = isV2(r);
   return (
     <>
+      {v2 ? (
+        <ScoreV2Details row={r} context={context} tolerance={tolerance} onTolerance={onTolerance} onToleranceCommit={onToleranceCommit} />
+      ) : (
+      <>
       <h3>
         {r.symbol} · {r.name}
       </h3>
@@ -5546,6 +5592,8 @@ function RatingDetails({ row: r }) {
         Missing liquidity produces a range and excludes the result from
         exact-score ranking.
       </p>
+      </>
+      )}
       {r.riskAdjustment && (
         <RiskDetails risk={r.riskAdjustment} expiry={r.expiry} />
       )}
@@ -5559,6 +5607,7 @@ function RatingDetails({ row: r }) {
       ))}
       <p className="subtle">
         Catalyst adjustment is capped at ±15 points. Related events count once.
+        {v2 && " Items made from AI topics are read by the signal view and add nothing here."}{" "}
         These contributions are not measured statistical correlations.
       </p>
     </>

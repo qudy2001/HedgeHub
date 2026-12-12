@@ -260,7 +260,7 @@ Computed on 11 December 2026 over the last 252 sessions:
 - One year of daily closes: a single crash or a single earnings jump moves the figures a lot. The standard errors in the small print show how much is noise.
 - Moves between closes only; intraday swings and gaps that recover by the close do not count.
 - Put skew uses one expiry and one strike, and needs the option chain to be loaded (the Open interest distribution panel loads it).
-- Not yet used in any score. Whether to weight the −30% scenario of the protection score by the tail is still to be agreed (see the roadmap).
+- Used by the Builder score since `studio-v2`: a heavy downside tail or fat tails tighten the suggested tail tolerance, and the loss numbers are built from the stock's own past windows, so the tail is in them directly. See [Builder score and loss estimates](../../builder-score.md).
 
 Code: `returnShape`, `shapeVerdict`, `impliedPutSkew` and `putPricingVerdict` in `shared/quantStats.js`; the panel is `src/builder/TailRiskView.jsx`.
 
@@ -338,19 +338,21 @@ x is the score, y is 1 when the row "did its job" and 0 when it did not, and $\h
 
 Builder snapshots are deleted after 30 days, long before most rows expire. So every scored row is copied into a ledger that has no retention:
 
-- **What is kept.** One entry per row per market day; the first scan of the day wins, so the five snapshots a day do not count five times. The entry holds the score, its parts (protection, cost, upside, liquidity, catalysts, risk layer), DTE, IV, HV, IV rank and the position itself (legs, shares, prices, capital).
-- **Rows with only a range.** A row whose quotes are not verified has no single score, only a range. These are most option rows (3,652 of 4,312 hedge rows on 12 Dec 2026), so they are kept too, scored at the bottom of their adjusted range and marked as range-only.
+- **What is kept.** One entry per row per market day, so the five snapshots a day do not count five times. The scan kept is one taken during the regular session, where quotes are live: rows recorded while the market was closed stand only until that day's first in-session scan of the stock replaces them, and weekend days are not recorded (they would repeat Friday's close). The entry holds the score, its parts (protection, cost, upside, liquidity, catalysts, risk layer), DTE, IV, HV, IV rank and the position itself (legs, shares, prices, capital).
+- **Rows with only a range.** Under `studio-v1` a row whose quotes were not verified had no single score, only a range. That was most option rows (3,652 of 4,312 hedge rows on 12 Dec 2026): quotes are only verified during the regular session, and the first scan of a New York day is always before the open. Those rows are kept, scored at the bottom of their adjusted range and marked as range-only. Since `studio-v2` a closed-market row gets one score from its closing quotes, and the ledger prefers the in-session scan.
+- **Both formulas.** A `studio-v2` entry also holds the score without signals, the v1 score, the loss numbers (bad case, extreme case, chance of max loss), the signal view and the tail tolerance, so the two formulas are compared on the same rows. See [Builder score and loss estimates](../../builder-score.md).
 - **The outcome.** Once a row's expiry has passed and a daily bar for that day exists, the hourly resolver adds the stock's close on the expiry day (or the last close before it, for a holiday), the position's P&L at that close, the P&L of the same shares held alone, the return on capital, and the lowest close on the way.
 - **The first copy.** At start-up the ledger copies the scored rows of every snapshot still kept, once. On 12 Dec 2026 that was 5,187 entries from 14 stocks, back to 12 Nov 2026. The first of them expire on 18 Dec 2026.
 
 ### What "did its job" means
 
-Not chosen yet. Two answers are kept for every resolved row, so either can be fitted later:
+Three answers are kept for every resolved row, so any of them can be fitted:
 
 | Label | Yes when | Fits |
 |---|---|---|
 | profit | The position made money at expiry | Income rows: covered call, cash-secured put, put credit spread |
 | beatStock | The position did at least as well as the same shares held alone | Hedges: protective put, collar, put debit spread |
+| withinTolerance | The loss at expiry stayed inside the tail tolerance the row was scored with (`studio-v2` rows only) | Any row: did the structure keep the tail as thin as the user asked |
 
 Stock-only rows are recorded but left out of the fit, because their outcome only says whether the stock rose.
 

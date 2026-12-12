@@ -7,7 +7,7 @@
 // regression fitted on resolved entries, and cross-entropy says how good that probability is.
 import { payoff, DAY } from "./builderEngine.js";
 
-export const OUTCOME_LABELS = ["profit", "beatStock"];
+export const OUTCOME_LABELS = ["profit", "beatStock", "withinTolerance"];
 // A holiday on the expiry day: the last close at most this many calendar days before it stands in.
 export const EXPIRY_CLOSE_SLACK_DAYS = 4;
 export const CALIBRATION_MIN_RESOLVED = 100; // fewer resolved entries than this and no fit is reported
@@ -23,7 +23,28 @@ export function rowScore(row) {
   const floor = num(row?.adjustedRange?.[0]);
   return floor == null ? null : { score: floor, scored: false };
 }
-export function outcomeEntry(row, { owner, day, capturedAt }) {
+// `live` says whether the scan ran during the regular session (the ledger prefers those rows for a day).
+// A v2 row (shared/scoreV2.js) also keeps its loss numbers, signal points, tail tolerance, the score it would
+// have without signals and its v1 score, so the two formulas can be compared against the same outcome.
+const pick = (source, keys) => (source ? Object.fromEntries(keys.map((key) => [key, source[key] ?? null])) : null);
+function v2Features(row) {
+  if (row?.version !== "studio-v2" || !row.loss) return {};
+  const risk = num(row.riskAdjustment?.total) ?? 0;
+  const bare = (base) => Math.max(0, Math.min(100, Math.round(base + (num(row.catalystImpact) ?? 0) + risk)));
+  const old = row.v1 ? (num(row.v1.overall) ?? num(row.v1.adjustedRange?.[0])) : null;
+  return {
+    quoteBasis: row.quoteBasis ?? null,
+    loss: {
+      ...pick(row.loss, ["badCase", "extremeCase", "tailAverage", "chanceOfMaxLoss", "chanceOfLoss", "expectedGain", "expectedPnl"]),
+      basis: pick(row.loss.basis, ["days", "windows", "shape", "volatility", "volatilitySource", "leftScale", "badPrice", "extremePrice"]),
+    },
+    signals: pick(row.signals, ["points", "exposure", "lean", "direction", "confidence"]),
+    tolerance: pick(row.tolerance, ["pct", "suggested", "custom"]),
+    scoreWithoutSignals: num(row.baseScore) != null ? bare(row.baseScore) : num(row.scoreRange?.[0]) != null ? bare(row.scoreRange[0]) : null,
+    v1: row.v1 && old != null ? { score: old, scored: num(row.v1.overall) != null, baseScore: num(row.v1.baseScore), parts: row.v1.parts ?? null, catalystImpact: num(row.v1.catalystImpact) } : null,
+  };
+}
+export function outcomeEntry(row, { owner, day, capturedAt, live = null }) {
   const s = rowScore(row);
   if (!row?.id || !row.symbol || !row.expiry || !s || !(row.spot > 0)) return null;
   return {
@@ -52,6 +73,8 @@ export function outcomeEntry(row, { owner, day, capturedAt }) {
       annRetPct: num(row.annRetPct),
       earnings: row.earnings ?? null,
       version: row.version ?? null,
+      live: live == null ? null : Boolean(live),
+      ...v2Features(row),
     },
     position: {
       spot: row.spot,
@@ -116,15 +139,19 @@ export function resolveOutcome(entry, bars = []) {
   };
 }
 
-// The yes/no answers a probability can be fitted to. Which one means "this hedge did its job" is still to be
-// chosen, so both are kept: profit (the position made money at expiry) and beatStock (it did better than the
-// same shares held alone; only for rows with option legs).
+// The yes/no answers a probability can be fitted to: profit (the position made money at expiry), beatStock (it
+// did better than the same shares held alone; only for rows with option legs) and withinTolerance (the loss at
+// expiry stayed inside the tail tolerance the row was scored with: the hedge kept the tail as thin as asked;
+// only for rows that carry a tolerance).
 export function outcomeLabels(entry, outcome) {
   if (!outcome) return null;
   const hasLegs = (entry?.position?.legs?.length ?? 0) > 0 || Boolean(entry?.position?.binary);
+  const tolerance = num(entry?.features?.tolerance?.pct),
+    p = entry?.position;
   return {
     profit: outcome.pnl > 0 ? 1 : 0,
     beatStock: hasLegs ? (outcome.pnl >= outcome.stockPnl ? 1 : 0) : null,
+    withinTolerance: tolerance > 0 && p?.spot > 0 ? (outcome.pnl >= -(tolerance / 100) * p.spot * (p.lots || 1) * 100 ? 1 : 0) : null,
   };
 }
 

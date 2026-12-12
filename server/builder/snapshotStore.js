@@ -5,7 +5,8 @@ import crypto from "node:crypto";
 import { deflateSync, inflateSync } from "node:zlib";
 
 // Historical Builder snapshots: what a scan returned and what each workspace panel showed, per user and symbol.
-// Up to SNAPSHOT_MAX_PER_DAY snapshots per symbol per US market day (New York date); past that, the day's oldest is dropped.
+// Up to SNAPSHOT_MAX_PER_DAY snapshots per symbol per US market day (New York date); past that, the day's oldest is
+// dropped, except that the newest one taken during the regular session (summary.live) is kept in its place.
 // Kept in its own SQLite file, like the stock-volume cache, so large compressed chains stay out of builder.db.
 export const SNAPSHOT_RETENTION_DAYS = 30;
 export const SNAPSHOT_MAX_PER_DAY = 5;
@@ -102,7 +103,14 @@ export function createSnapshotStore(
       }
       const id = crypto.randomUUID(),
         blob = pack(scan),
-        drop = today.slice(Math.max(maxPerDay - 1, 0));
+        keep = today.slice(0, Math.max(maxPerDay - 1, 0));
+      let drop = today.slice(Math.max(maxPerDay - 1, 0));
+      // Evening scans must not push out the day's only in-session snapshot: the oldest of the others goes instead.
+      const live = (o) => JSON.parse(o.summary).live === true;
+      if (summary.live !== true && keep.length && !keep.some(live)) {
+        const session = drop.find(live);
+        if (session) drop = [...drop.filter((o) => o !== session), keep.at(-1)];
+      }
       db.transaction(() => {
         for (const o of drop) {
           db.prepare("DELETE FROM builder_snapshot_parts WHERE snapshot_id=?").run(o.id);

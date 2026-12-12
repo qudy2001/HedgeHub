@@ -257,14 +257,21 @@ test("the research language is saved per user, defaults to English and reaches a
     realUrl = process.env.TRADINGAGENTS_URL,
     runs = [];
   try {
-    assert.deepEqual(await json("/preferences", send("GET")), { contentLanguage: "en" });
-    assert.deepEqual((await json("/strategies", send("GET"))).preferences, { contentLanguage: "en" });
-    assert.deepEqual(await json("/preferences", send("PUT", { contentLanguage: "zh" })), { contentLanguage: "zh" });
+    assert.deepEqual(await json("/preferences", send("GET")), { contentLanguage: "en", tailTolerancePct: null });
+    assert.deepEqual((await json("/strategies", send("GET"))).preferences, { contentLanguage: "en", tailTolerancePct: null });
+    assert.deepEqual(await json("/preferences", send("PUT", { contentLanguage: "zh" })), { contentLanguage: "zh", tailTolerancePct: null });
+    // The tail tolerance of the score is saved the same way: clamped to 5–40, null goes back to the suggestion,
+    // and saving one setting leaves the other alone.
+    assert.deepEqual(await json("/preferences", send("PUT", { tailTolerancePct: 18 })), { contentLanguage: "zh", tailTolerancePct: 18 });
+    assert.equal((await json("/preferences", send("PUT", { tailTolerancePct: 99 }))).tailTolerancePct, 40);
+    assert.equal((await fetch(root + "/preferences", send("PUT", { tailTolerancePct: "wide" }))).status, 400);
+    assert.equal((await fetch(root + "/preferences", send("PUT", {}))).status, 400);
+    assert.deepEqual(await json("/preferences", send("PUT", { tailTolerancePct: null })), { contentLanguage: "zh", tailTolerancePct: null });
     // Another user is not affected, and a value that is not a language is refused, not stored.
-    assert.deepEqual(await json("/preferences", send("GET", null, "b")), { contentLanguage: "en" });
+    assert.deepEqual(await json("/preferences", send("GET", null, "b")), { contentLanguage: "en", tailTolerancePct: null });
     const bad = await fetch(root + "/preferences", send("PUT", { contentLanguage: "fr" }));
     assert.equal(bad.status, 400);
-    assert.deepEqual((await json("/strategies", send("GET"))).preferences, { contentLanguage: "zh" });
+    assert.deepEqual((await json("/strategies", send("GET"))).preferences, { contentLanguage: "zh", tailTolerancePct: null });
 
     await fetch(root + "/strategies/s1", send("PUT", { definition: { ...DEFAULT_STRATEGY, symbols: ["AAPL"] } }));
     await fetch(root + "/strategies/s1", send("PUT", { definition: { ...DEFAULT_STRATEGY, symbols: ["AAPL"] } }, "b"));
@@ -285,5 +292,74 @@ test("the research language is saved per user, defaults to English and reaches a
     else process.env.TRADINGAGENTS_URL = realUrl;
     await new Promise((r) => server.close(r));
     service.close();
+  }
+});
+
+test("a scan scores rows with v2: loss numbers, signal points from the stock's signal view, and the user's tail tolerance", async () => {
+  const store = createBuilderStore(":memory:"),
+    app = express();
+  app.use(express.json());
+  app.use((req, res, next) => {
+    req.user = { id: "a" };
+    next();
+  });
+  let closes = 100;
+  const bars = Array.from({ length: 700 }, (_, i) => {
+    closes *= 1 + 0.015 * Math.sin(i * 1.7) + (i % 97 === 0 ? -0.08 : 0);
+    return { date: new Date(Date.parse("2023-01-02") + i * 86400000).toISOString().slice(0, 10), open: closes, high: closes, low: closes, close: closes, volume: 1e6 };
+  });
+  const asked = [];
+  const service = registerBuilderRoutes(app, {
+    store,
+    loadMacro: async () => ({ events: [], coveredUntil: "2026-01-01" }),
+    loadData: async (symbol) => ({ symbol, spot: closes, hv: 0.3, asOf: "2025-07-01T12:00:00Z", bars, chain: [], warnings: [], source: "fixture" }),
+    scoreInputs: async (symbol, snapshot, { zones }) => {
+      asked.push({ symbol, bars: snapshot.bars.length, zones: Boolean(zones) });
+      return {
+        signal: { lean: -0.5, direction: "Strong bearish", confidence: 0.8, strongest: { key: "flow", text: "Capital flow: net selling." }, groups: [] },
+        support: { low: 90, high: 95, sources: [], missing: [] },
+        shapeKind: "down",
+      };
+    },
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const root = `http://127.0.0.1:${server.address().port}/api/builder`;
+  const send = (method, body) => ({ method, headers: { "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const definition = { ...DEFAULT_STRATEGY, symbols: ["AAPL"], pricingMode: "modeled" };
+  const scan = async () => {
+    const started = await (await fetch(root + "/scan", send("POST", { strategy: definition, strategyId: "s1" }))).json();
+    for (let i = 0; i < 100; i++) {
+      const job = await (await fetch(root + "/jobs/" + started.id)).json();
+      if (job.status === "completed") return job.result;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error("scan did not finish");
+  };
+  try {
+    await fetch(root + "/strategies/s1", send("PUT", { definition }));
+    const first = await scan();
+    assert.deepEqual(asked, [{ symbol: "AAPL", bars: 700, zones: true }]);
+    const stock = first.rows.find((r) => r.template === "stock"),
+      collar = first.rows.find((r) => r.template === "collar");
+    assert.equal(stock.version, "studio-v2");
+    assert.equal(stock.v1.version, "studio-v1");
+    assert.ok(stock.loss.badCase < 0 && stock.loss.badCase > stock.maxLoss);
+    assert.equal(stock.loss.basis.shape, "history");
+    assert.equal(stock.signals.points, -18);
+    assert.equal(stock.overall, Math.max(0, stock.baseScore - 18 + stock.riskAdjustment.total));
+    assert.ok(collar.signals.points > stock.signals.points);
+    // Suggested tolerance: 30 − 5 (heavy downside tail) − 10 (strongly bearish signals).
+    assert.deepEqual([stock.tolerance.pct, stock.tolerance.suggested, stock.tolerance.custom], [15, 15, false]);
+    assert.equal(first.datasets.AAPL.scoreContext.support.low, 90);
+    assert.equal(first.datasets.AAPL.scoreContext.signal.direction, "Strong bearish");
+    // The user's own tolerance is used at the next scan.
+    await fetch(root + "/preferences", send("PUT", { tailTolerancePct: 35 }));
+    const second = (await scan()).rows.find((r) => r.template === "stock");
+    assert.deepEqual([second.tolerance.pct, second.tolerance.suggested, second.tolerance.custom], [35, 15, true]);
+    assert.ok(second.parts.protection >= stock.parts.protection);
+  } finally {
+    server.close();
+    service.close?.();
   }
 });

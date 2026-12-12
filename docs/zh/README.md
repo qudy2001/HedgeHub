@@ -262,7 +262,8 @@ docker compose up -d
 | Strategy Studio 配置与数据说明 | [strategy-studio.md](../strategy-studio.md) |
 | 数据库结构与迁移 | [database.md](../database.md) |
 | 扫描器架构 | [scanner-architecture.md](../scanner-architecture.md) |
-| 评分体系 | [scoring-system.md](../scoring-system.md) |
+| 评分体系（Legacy） | [scoring-system.md](../scoring-system.md) |
+| Builder 评分与亏损估算 | [builder-score.md](builder-score.md) |
 | 波动率环境 | [volatility-regime.md](../volatility-regime.md) |
 | 入场研究与老虎数据 | [entry-research.md](../entry-research.md) |
 | 界面架构 | [ui-architecture.md](../ui-architecture.md) |

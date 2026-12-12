@@ -2,13 +2,17 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import { inflateSync } from "node:zlib";
-import { outcomeEntry, resolveOutcome, outcomeLabels, calibrationBins, fitLogistic, CALIBRATION_MIN_RESOLVED } from "../../shared/scoreOutcomes.js";
+import { outcomeEntry, resolveOutcome, outcomeLabels, calibrationBins, fitLogistic, CALIBRATION_MIN_RESOLVED, OUTCOME_LABELS } from "../../shared/scoreOutcomes.js";
 import { marketDay } from "./snapshotStore.js";
 
 // Outcome ledger for quant engine item 5 (shared/scoreOutcomes.js). One entry per scored Builder row per market
-// day (the first scan of the day wins), kept with no retention in its own SQLite file: snapshots go after 30 days,
-// these entries are the data the score's calibration is fitted on. Once a row's expiry has passed, the resolver
-// adds the stock's close on that day and the row's real P&L.
+// day, kept with no retention in its own SQLite file: snapshots go after 30 days, these entries are the data the
+// score's calibration is fitted on. Once a row's expiry has passed, the resolver adds the stock's close on that day
+// and the row's real P&L.
+// Which scan of a day is kept: one taken during the regular session, where quotes are live. Rows recorded while
+// the market was closed stand only until that day's first in-session scan of the stock replaces them, and once a
+// stock has in-session rows for a day, closed-market scans add nothing. Weekend days are not recorded: they would
+// repeat Friday's close.
 export function createOutcomeLedger(
   filename = process.env.BUILDER_OUTCOME_DB_PATH || path.join(process.cwd(), "data/builder-outcomes.db"),
   { now = Date.now } = {},
@@ -41,13 +45,25 @@ export function createOutcomeLedger(
     resolvedAt: r.resolved_at,
     outcome: r.outcome ? JSON.parse(r.outcome) : null,
   });
-  // Records a scan's scored rows. Returns how many were new.
-  function record(owner, rows = [], at = now()) {
+  const liveToday = db.prepare(
+    "SELECT 1 FROM builder_outcomes WHERE owner=? AND symbol=? AND day=? AND json_extract(features,'$.live')=1 LIMIT 1",
+  );
+  const dropClosed = db.prepare(
+    "DELETE FROM builder_outcomes WHERE owner=? AND symbol=? AND day=? AND resolved_at IS NULL AND json_extract(features,'$.live')=0",
+  );
+  // Records a scan's scored rows. `live`: the scan ran in the regular session with live quotes (null when not
+  // known, as for rows copied from old snapshots). Returns how many were new.
+  function record(owner, rows = [], at = now(), { live = null } = {}) {
     const day = marketDay(at);
+    if ([0, 6].includes(new Date(day).getUTCDay())) return 0;
     let added = 0;
     db.transaction(() => {
+      const symbols = [...new Set(rows.map((r) => r?.symbol).filter(Boolean))];
+      const settled = new Set(live === false ? symbols.filter((s) => liveToday.get(String(owner), s, day)) : []);
+      if (live === true) for (const s of symbols) dropClosed.run(String(owner), s, day);
       for (const row of rows) {
-        const e = outcomeEntry(row, { owner, day, capturedAt: at });
+        if (settled.has(row?.symbol)) continue;
+        const e = outcomeEntry(row, { owner, day, capturedAt: at, live });
         if (!e) continue;
         added += insert.run(e.owner, e.rowKey, e.day, e.capturedAt, e.symbol, e.template, e.expiry, e.score, JSON.stringify(e.features), JSON.stringify(e.position)).changes;
       }
@@ -132,7 +148,7 @@ export function createOutcomeLedger(
       const all = this.entries(o),
         resolved = all.filter((e) => e.outcome && e.template !== "stock");
       const labels = Object.fromEntries(
-        ["profit", "beatStock"].map((name) => {
+        OUTCOME_LABELS.map((name) => {
           const points = resolved
             .map((e) => ({ score: e.score, label: outcomeLabels(e, e.outcome)?.[name] }))
             .filter((p) => p.label === 0 || p.label === 1);

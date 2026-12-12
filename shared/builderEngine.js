@@ -1,4 +1,5 @@
 import { optionPrice, optionDelta, normalCdf } from "./optionMath.js";
+import { TOPIC_ITEM_KEY } from "./marketTopics.js";
 
 export const ENGINE_VERSION = "studio-v1";
 export const DAY = 86400000;
@@ -282,6 +283,10 @@ export function reversePosition(row) {
     baseScore: null,
     catalystImpact: 0,
     riskAdjustment: null,
+    loss: null,
+    signals: null,
+    tolerance: null,
+    v1: null,
   };
   Object.assign(next, summarizePosition(next));
   // An open-ended loss has no capital at risk to divide by; use the notional of what is sold short instead.
@@ -449,12 +454,9 @@ export function riskAdjustment(row, { zones = null, calendar = {} } = {}) {
     calendar: cal,
   };
 }
-export function applyCatalysts(
-  row,
-  items = [],
-  enabled = true,
-  asOf = new Date().toISOString(),
-) {
+// What each tracking item adds to a row's score. With `skipTopics` (score v2) an item made from an AI market
+// topic adds nothing here: the topic is read by the signal view instead.
+function catalystContributions(row, items, enabled, asOf, skipTopics) {
   const seen = new Set();
   const contributions = items
     .filter(
@@ -471,8 +473,10 @@ export function applyCatalysts(
         i.checkedAt &&
         Date.parse(asOf) - Date.parse(i.checkedAt) >= -5000 &&
         Date.parse(asOf) - Date.parse(i.checkedAt) < 30 * DAY;
+      const inSignals = skipTopics && TOPIC_ITEM_KEY.test(String(i.eventKey ?? ""));
       const eligible =
         enabled &&
+        !inSignals &&
         !duplicate &&
         i.verified &&
         fresh &&
@@ -484,35 +488,58 @@ export function applyCatalysts(
         excluded: !eligible,
         reason: !enabled
           ? "Excluded by toggle"
-          : duplicate
-            ? "Related event already counted"
-            : !i.verified
-              ? "Unverified"
-              : !fresh
-                ? "Evidence needs refresh"
-                : i.impactUntil && i.impactUntil < asOf.slice(0, 10)
-                  ? "Impact horizon ended"
-                  : i.rationale,
+          : inSignals
+            ? "Counted in Signals"
+            : duplicate
+              ? "Related event already counted"
+              : !i.verified
+                ? "Unverified"
+                : !fresh
+                  ? "Evidence needs refresh"
+                  : i.impactUntil && i.impactUntil < asOf.slice(0, 10)
+                    ? "Impact horizon ended"
+                    : i.rationale,
       };
     });
-  const catalystImpact = clamp(
-    contributions.reduce((a, i) => a + i.points, 0),
-    -15,
-    15,
-  );
-  const risk = number(row.riskAdjustment?.total) ?? 0;
   return {
+    contributions,
+    catalystImpact: clamp(
+      contributions.reduce((a, i) => a + i.points, 0),
+      -15,
+      15,
+    ),
+  };
+}
+// The overall score of a row: base + catalysts + risk adjustment, and for a v2 row (shared/scoreV2.js) the
+// signal points as well. A v2 row also carries its v1 score under `v1`, worked out the old way.
+export function applyCatalysts(
+  row,
+  items = [],
+  enabled = true,
+  asOf = new Date().toISOString(),
+) {
+  const v2 = row.version === "studio-v2" && Boolean(row.loss);
+  const { contributions, catalystImpact } = catalystContributions(row, items, enabled, asOf, v2);
+  const risk = number(row.riskAdjustment?.total) ?? 0,
+    signals = v2 ? (number(row.signals?.points) ?? 0) : 0;
+  const total = (base, extra) => clamp(Math.round(base + extra + risk), 0, 100);
+  const next = {
     ...row,
     contributions,
     catalystImpact,
-    overall:
-      row.baseScore == null
-        ? null
-        : clamp(Math.round(row.baseScore + catalystImpact + risk), 0, 100),
-    adjustedRange: row.scoreRange.map((n) =>
-      clamp(Math.round(n + catalystImpact + risk), 0, 100),
-    ),
+    overall: row.baseScore == null ? null : total(row.baseScore, catalystImpact + signals),
+    adjustedRange: row.scoreRange.map((n) => total(n, catalystImpact + signals)),
   };
+  if (v2 && row.v1?.scoreRange) {
+    const old = catalystContributions(row, items, enabled, asOf, false);
+    next.v1 = {
+      ...row.v1,
+      catalystImpact: old.catalystImpact,
+      overall: row.v1.baseScore == null ? null : total(row.v1.baseScore, old.catalystImpact),
+      adjustedRange: row.v1.scoreRange.map((n) => total(n, old.catalystImpact)),
+    };
+  }
+  return next;
 }
 export function buildCandidates(
   snapshot,

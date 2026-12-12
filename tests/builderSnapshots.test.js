@@ -197,3 +197,31 @@ test("the next market day's copy of a panel can be read on its own, skipping cop
   assert.equal(store.nextPart("a", "TSLA", day1, "research"), null);
   store.close();
 });
+
+test("evening scans do not push out the day's in-session snapshot", () => {
+  const time = clock(),
+    store = createSnapshotStore(":memory:", { now: time.now, maxPerDay: 3 });
+  const save = (live) => {
+    time.add(60000);
+    return store.saveScan("u1", "TSLA", scan(2), { live }).id;
+  };
+  const closedEarly = save(false),
+    session = save(true),
+    eveningA = save(false),
+    eveningB = save(false),
+    eveningC = save(false);
+  const ids = store.list("u1", "TSLA").map((s) => s.id);
+  assert.equal(ids.length, 3);
+  assert.ok(ids.includes(session), "the in-session snapshot is kept");
+  assert.ok(ids.includes(eveningC) && ids.includes(eveningB));
+  assert.ok(!ids.includes(closedEarly) && !ids.includes(eveningA));
+  // A newer in-session snapshot takes over, and the older one may then go like any other.
+  const later = save(true);
+  save(false);
+  save(false);
+  save(false);
+  const after = store.list("u1", "TSLA").map((s) => s.id);
+  assert.equal(after.length, 3);
+  assert.ok(after.includes(later) && !after.includes(session));
+  store.close?.();
+});

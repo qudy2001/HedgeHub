@@ -1,0 +1,112 @@
+/* Score v2 (ScoreV2.jsx): reasons, loss numbers, support zone, tail tolerance and signal table in the rating dialog. */
+.sv2-reasons {
+  margin: 10px 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.sv2-reasons li + li {
+  margin-top: 4px;
+}
+.sv2-loss {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+.sv2-loss > div {
+  border: 1px solid var(--s-line, #e2e9ed);
+  border-radius: 7px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.sv2-loss span {
+  display: block;
+  font-size: 10px;
+  color: var(--s-muted, #788791);
+}
+.sv2-loss strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.sv2-zone,
+.sv2-signals,
+.sv2-tolerance {
+  border: 1px solid var(--s-line, #e2e9ed);
+  border-radius: 7px;
+  padding: 10px 12px;
+  margin: 12px 0;
+  font-size: 12px;
+}
+.sv2-zone small,
+.sv2-signals small {
+  font-weight: 400;
+  color: var(--s-muted, #788791);
+}
+.sv2-zone ul {
+  margin: 6px 0;
+  padding-left: 16px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.sv2-zone li span {
+  font-weight: 600;
+}
+.sv2-signals table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 4px;
+  font-size: 11px;
+}
+.sv2-signals th,
+.sv2-signals td {
+  text-align: left;
+  padding: 4px 6px 4px 0;
+  border-bottom: 1px solid var(--s-line, #e2e9ed);
+  vertical-align: top;
+}
+.sv2-signals th {
+  font-weight: 600;
+  color: var(--s-muted, #788791);
+}
+.sv2-signals td:nth-child(2),
+.sv2-signals td:nth-child(3) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sv2-tolerance label {
+  display: block;
+}
+.sv2-tolerance label > span:first-child em {
+  font-style: normal;
+  color: var(--s-muted, #788791);
+}
+.sv2-tolerance input[type="range"] {
+  display: block;
+  width: 100%;
+  margin: 8px 0 2px;
+  accent-color: var(--s-green, #087655);
+}
+.sv2-tolerance-ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--s-muted, #788791);
+}
+.sv2-chance {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--s-muted, #788791);
+  white-space: nowrap;
+}
+.sv2-basis {
+  display: block;
+  font-size: 9px;
+  font-weight: 400;
+  color: var(--s-muted, #788791);
+}
+@media (max-width: 720px) {
+  .sv2-loss {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

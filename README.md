@@ -260,7 +260,8 @@ Admin pages are at `/admin/*`.
 | Strategy Studio setup and data notes | [docs/strategy-studio.md](docs/strategy-studio.md) |
 | Database schema and migration | [docs/database.md](docs/database.md) |
 | Scanner architecture | [docs/scanner-architecture.md](docs/scanner-architecture.md) |
-| Scoring system | [docs/scoring-system.md](docs/scoring-system.md) |
+| Scoring system (Legacy) | [docs/scoring-system.md](docs/scoring-system.md) |
+| Builder score and loss estimates | [docs/builder-score.md](docs/builder-score.md) |
 | Volatility regime | [docs/volatility-regime.md](docs/volatility-regime.md) |
 | Entry research and Tiger data | [docs/entry-research.md](docs/entry-research.md) |
 | UI architecture | [docs/ui-architecture.md](docs/ui-architecture.md) |

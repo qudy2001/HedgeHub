@@ -39,6 +39,10 @@ export function createCapitalFlow({
         source: CAPITAL_FLOW_SOURCE,
       };
     },
+    // The order-size sessions kept for a stock between two dates (YYYY-MM-DD), oldest first.
+    sessions(symbol, from, to) {
+      return store.range(symbol, from, to);
+    },
     close() {
       store.close();
     },

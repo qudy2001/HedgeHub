@@ -6,6 +6,7 @@ import {
   dateOnly,
   DAY,
 } from "../../shared/builderEngine.js";
+import { scoreRows } from "../../shared/scoreV2.js";
 import { optionPrice } from "../../shared/optionMath.js";
 // expiry index : strike index : option type
 const SAMPLE_UNUSUAL = new Set(["1:26:call", "2:30:call", "4:8:put"]);
@@ -153,7 +154,7 @@ export function demoWorkspace(settings = {}) {
   }));
   const rows = definition.symbols
     .filter((s) => datasets[s])
-    .flatMap((s) => buildCandidates(datasets[s], definition))
+    .flatMap((s) => scoreRows(buildCandidates(datasets[s], definition), { snapshot: datasets[s] }))
     .map((r) => applyCatalysts(r, items));
   return {
     definition,

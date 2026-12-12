@@ -72,10 +72,10 @@ test("a protective put that pays off beats the stock alone; one that expires wor
   assert.equal(Math.round(down.pnl), -700);
   assert.equal(Math.round(down.stockPnl), -2000);
   assert.ok(Math.abs(down.lowReturn + 0.2) < 1e-12);
-  assert.deepEqual(outcomeLabels(e, down), { profit: 0, beatStock: 1 });
+  assert.deepEqual(outcomeLabels(e, down), { profit: 0, beatStock: 1, withinTolerance: null });
   const up = resolveOutcome(e, bars([["2026-12-18", 110]]));
   assert.equal(Math.round(up.pnl), 800);
-  assert.deepEqual(outcomeLabels(e, up), { profit: 1, beatStock: 0 });
+  assert.deepEqual(outcomeLabels(e, up), { profit: 1, beatStock: 0, withinTolerance: null });
   assert.equal(resolveOutcome(e, bars([["2026-12-17", 80]])), null);
   // A stock-only row has nothing to compare with itself.
   const stock = outcomeEntry(protectivePut({ legs: [], template: "stock" }), { owner: "a", day: "2026-11-10", capturedAt: T0 });
@@ -184,4 +184,74 @@ test("the ledger backfills the scored rows of kept snapshots once", () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ---- Score v2: in-session rows, v2 numbers and the tail-tolerance label --------------------------------------
+const v2Row = (extra = {}) =>
+  protectivePut({
+    version: "studio-v2",
+    quoteBasis: "live",
+    catalystImpact: 3,
+    riskAdjustment: { total: -2 },
+    loss: { badCase: -700, extremeCase: -700, tailAverage: -700, chanceOfMaxLoss: 0.3, chanceOfLoss: 0.6, expectedGain: 400, expectedPnl: -20, scenarios: 900, basis: { days: 24, windows: 900, shape: "history", volatility: 0.4, volatilitySource: "implied", leftScale: 1.03, badPrice: 80, extremePrice: 72, worstWindow: -0.4 } },
+    signals: { points: -4, exposure: 0.7, lean: -0.16, direction: "Bearish", confidence: 0.5, reason: "Capital flow: net selling." },
+    tolerance: { pct: 10, suggested: 25, custom: true, notes: [] },
+    v1: { overall: 45, baseScore: 60, parts: { protection: 20 }, catalystImpact: -15, adjustedRange: [45, 45] },
+    ...extra,
+  });
+
+test("a v2 entry keeps the loss numbers, signals, tolerance, the score without signals and the v1 score", () => {
+  const e = outcomeEntry(v2Row(), { owner: "u1", day: "2026-11-10", capturedAt: T0, live: true });
+  assert.equal(e.features.live, true);
+  assert.equal(e.features.version, "studio-v2");
+  assert.equal(e.features.loss.badCase, -700);
+  assert.equal(e.features.loss.basis.windows, 900);
+  assert.equal(e.features.loss.basis.worstWindow, undefined); // only the fields named are kept
+  assert.deepEqual(e.features.signals, { points: -4, exposure: 0.7, lean: -0.16, direction: "Bearish", confidence: 0.5 });
+  assert.deepEqual(e.features.tolerance, { pct: 10, suggested: 25, custom: true });
+  assert.equal(e.features.scoreWithoutSignals, 61); // base 60 + catalysts 3 + risk −2
+  assert.deepEqual(e.features.v1, { score: 45, scored: true, baseScore: 60, parts: { protection: 20 }, catalystImpact: -15 });
+  // A row from before v2 carries none of this, and says nothing about the session when not told.
+  const old = outcomeEntry(protectivePut(), { owner: "u1", day: "2026-11-10", capturedAt: T0 });
+  assert.equal(old.features.live, null);
+  assert.equal(old.features.loss, undefined);
+});
+
+test("withinTolerance: the loss at expiry stayed inside the tolerance the row was scored with", () => {
+  const e = outcomeEntry(v2Row(), { owner: "u1", day: "2026-11-10", capturedAt: T0, live: true });
+  // Tolerance 10% of a 10,000 position is 1,000. The put caps the loss at 700, so a crash stays inside it.
+  const crash = resolveOutcome(e, bars([["2026-12-18", 60]]));
+  assert.equal(outcomeLabels(e, crash).withinTolerance, 1);
+  const stock = outcomeEntry(v2Row({ id: "ABC:stock:2026-12-18:", template: "stock", legs: [], netDebit: 0 }), { owner: "u1", day: "2026-11-10", capturedAt: T0, live: true });
+  assert.equal(outcomeLabels(stock, resolveOutcome(stock, bars([["2026-12-18", 60]]))).withinTolerance, 0);
+  assert.equal(outcomeLabels(stock, resolveOutcome(stock, bars([["2026-12-18", 95]]))).withinTolerance, 1);
+  const old = outcomeEntry(protectivePut(), { owner: "u1", day: "2026-11-10", capturedAt: T0 });
+  assert.equal(outcomeLabels(old, resolveOutcome(old, bars([["2026-12-18", 60]]))).withinTolerance, null);
+});
+
+test("the ledger prefers a day's in-session scan and records nothing at the weekend", () => {
+  let at = Date.parse("2026-11-10T08:00:00Z"); // Tuesday 03:00 in New York: market closed
+  const ledger = createOutcomeLedger(":memory:", { now: () => at });
+  const other = v2Row({ id: "ABC:protective_put:2026-12-18:90", overall: 50 });
+  assert.equal(ledger.record("u1", [v2Row({ overall: 40 }), other], at, { live: false }), 2);
+  // The first in-session scan of the stock replaces that day's closed-market rows, even ones it no longer holds.
+  at = Date.parse("2026-11-10T15:00:00Z");
+  assert.equal(ledger.record("u1", [v2Row({ overall: 62 })], at, { live: true }), 1);
+  let kept = ledger.entries("u1");
+  assert.deepEqual(kept.map((e) => [e.rowKey, e.score, e.features.live]), [["ABC:protective_put:2026-12-18:95", 62, true]]);
+  // After that, an evening scan adds nothing for the stock, and a later in-session scan does not replace the first.
+  at = Date.parse("2026-11-10T23:00:00Z");
+  assert.equal(ledger.record("u1", [v2Row({ overall: 10 }), other], at, { live: false }), 0);
+  at = Date.parse("2026-11-10T19:00:00Z");
+  assert.equal(ledger.record("u1", [v2Row({ overall: 99 })], at, { live: true }), 0);
+  assert.equal(ledger.entries("u1")[0].score, 62);
+  // Another stock's closed-market rows are untouched by this one's in-session scan.
+  ledger.record("u1", [v2Row({ id: "XYZ:protective_put:2026-12-18:95", symbol: "XYZ" })], Date.parse("2026-11-10T08:30:00Z"), { live: false });
+  ledger.record("u1", [v2Row({ overall: 70 })], Date.parse("2026-11-10T20:00:00Z"), { live: true });
+  assert.equal(ledger.entries("u1").filter((e) => e.symbol === "XYZ").length, 1);
+  // Saturday in New York: a copy of Friday's close, not recorded.
+  assert.equal(ledger.record("u1", [v2Row()], Date.parse("2026-11-14T15:00:00Z"), { live: false }), 0);
+  // The summary reports the third label too.
+  assert.deepEqual(Object.keys(ledger.summary("u1", at).labels), ["profit", "beatStock", "withinTolerance"]);
+  ledger.close();
 });
