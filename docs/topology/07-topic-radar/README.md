@@ -76,7 +76,7 @@ The server checks every field before anything is stored and refuses the whole sn
 
 ### 3 · Store
 
-One table, `market_topic_snapshots`, in PostgreSQL. One row per topic per run, append-only. The scalar readings are columns with database-level range checks; evidence, voices, events, links and predecessors are kept together in one JSON column. Deleting a topic deletes its snapshots.
+One table, `market_topic_snapshots`, in PostgreSQL. One row per topic per run, append-only. The scalar readings are columns with database-level range checks; evidence, key sources, events, links and predecessors are kept together in one JSON column. Deleting a topic deletes its snapshots.
 
 A second table, `market_topic_merge_decisions`, holds one row per pair of topics that was merged or judged to be separate stories: who decided, when, and the similarity score at that moment.
 
@@ -99,7 +99,7 @@ The page makes one request, `GET /api/builder/topic-radar`, and receives every t
 | `outlook` | attention: rising, steady, fading · sentiment: improving, steady, worsening · conviction: low, medium, high · reason | The AI's direction call for the next five trading days |
 | `analysis` | up to 4,000 characters | The detailed read |
 | `confirmed`, `unconfirmed` | up to 6 each | Evidence, each with text, source, date and link |
-| `voices` | up to 6 | Accounts and outlets driving the topic |
+| `voices` | up to 6 | Key sources: the accounts and outlets driving the topic |
 | `events` | up to 5 | Dated events ahead |
 | `relations` | up to 8 | Links to other topics or tickers: supports or opposes, strength 1 to 100, reason, up to 3 sources |
 | `predecessors` | up to 5 | Topics this one merged in or was split from. Naming an existing topic as merged folds it into this one for good |
@@ -126,6 +126,8 @@ Before the first analysis run there is nothing to draw. The page then explains h
 <img src="../../images/product/topic-radar-stream.png" alt="Attention stream: stacked bands per topic, coloured by sentiment, with dashed event lines" width="100%">
 
 Each band is one topic. Its width on a day is the attention index of the run that was current at the end of that day; a topic nobody has analysed for four days drops to zero rather than being carried forward indefinitely. The eight largest topics get their own band and the rest are folded into one. Colour is the direction of the topic's latest sentiment: bullish at +15 or above, bearish at −15 or below, neutral in between. Dashed lines mark dated events filed with the snapshots, at most four and one per day.
+
+Pointing at a band opens a card for that topic, shown pinned in the picture above. It gives the attention index and net sentiment on the day under the pointer next to the latest readings, the 7-day change, the peak in the window, the stage and version, the manipulation risk, the AI's outlook for the next five trading days, the opening lines of the newest analysis, and up to three pieces of evidence and three key sources from the newest snapshot, those filed with a link first. Clicking the band selects the topic and pins the card, so its links can be opened in a new tab; Esc, the close button or a click on empty chart space releases it. The folded band's card lists the topics inside it, and once pinned each of them can be selected. The evidence and sources are the ones the AI chose to cite, not posts ranked by reach: snapshots carry no engagement counts.
 
 ### Sentiment and momentum
 
@@ -179,7 +181,7 @@ A link's colour runs from −1 (opposes) to +1 (supports) and its weight shows s
 
 The slider replays the network day by day across the window. Positions are computed once for the whole replay, so a node keeps its place while links appear and strengthen.
 
-Selecting a topic, here or in any other view, fills the panel on the right: the latest readings, stage and version, the AI's outlook and the projected position, the analysis text, confirmed and unconfirmed evidence with source links, key voices, dated events and the version list.
+Selecting a topic, here or in any other view, fills the panel on the right: the latest readings, stage and version, the AI's outlook and the projected position, the analysis text, confirmed and unconfirmed evidence with source links, key sources, dated events and the version list.
 
 ### Possible duplicates
 

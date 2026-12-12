@@ -80,6 +80,40 @@ test("the stream carries a run forward for up to four days, then lets the topic 
   assert.deepEqual(streamModel([], { now: NOW }), { days: [], bands: [], events: [] });
 });
 
+test("each stream band carries its hover card: sentiment per day, the newest readings, and evidence and sources with links first", () => {
+  const detail = {
+    confirmed: [{ text: "No link." }, { text: "Filed with a link.", source: "Newswire", date: "2026-12-08", url: "https://example.com/a" }],
+    unconfirmed: [{ text: "A rumour.", url: "https://example.com/b" }, { text: "Another rumour." }],
+    voices: [{ name: "@plain", kind: "account" }, { name: "Outlet", kind: "outlet", url: "https://example.com/outlet" }]
+  };
+  const latest = run(0, 50, 30, { analysis: `${"Long read. ".repeat(40)}`, attentionOutlook: "rising", sentimentOutlook: "steady", outlookConviction: "medium", detail });
+  const prepared = prepareRadar([topic(1, "Fresh", [run(9, 20, -10), run(2, 40, 12), latest])], { now: NOW, days: 30 });
+  const [band] = streamModel(prepared, { now: NOW, days: 30 }).bands;
+  // The same run that gives a day its attention gives it its sentiment; a stale day has neither.
+  assert.deepEqual(band.sentiment, [null, -10, -10, -10, -10, null, null, null, 12, 12, 30]);
+  assert.equal(band.info.attention, 50);
+  assert.equal(band.info.netSentiment, 30);
+  assert.equal(band.info.runs, 3);
+  assert.equal(band.info.change, 30); // against the run current seven days earlier (attention 20)
+  assert.deepEqual(band.info.outlook, { attention: "rising", sentiment: "steady", conviction: "medium" });
+  assert.ok(band.info.excerpt.length <= 280 && band.info.excerpt.endsWith("…"));
+  // Three pieces at most, those with a link first, confirmed before unconfirmed within each group.
+  assert.deepEqual(band.info.evidence.map((item) => [item.text, item.confirmed, item.url]), [
+    ["Filed with a link.", true, "https://example.com/a"],
+    ["A rumour.", false, "https://example.com/b"],
+    ["No link.", true, null]
+  ]);
+  assert.deepEqual(band.info.evidenceCount, { confirmed: 2, unconfirmed: 2 });
+  assert.deepEqual(band.info.sources.map((source) => source.name), ["Outlet", "@plain"]);
+  assert.equal(band.info.sourceCount, 2);
+
+  // A first run has nothing to be compared with, and a snapshot without detail still gives a card.
+  const bare = streamModel(prepareRadar([topic(2, "New", [run(0, 55, 0)])], { now: NOW }), { now: NOW }).bands[0].info;
+  assert.equal(bare.change, null);
+  assert.equal(bare.outlook, null);
+  assert.deepEqual([bare.evidence, bare.sources, bare.excerpt], [[], [], null]);
+});
+
 test("the stream keeps the eight largest topics, folds the rest into one band and marks dated events once per day", () => {
   const many = Array.from({ length: 11 }, (_, index) =>
     topic(index + 1, `Topic ${index + 1}`, [run(1, 10 + index * 5, 0, { detail: { events: [{ date: "2026-12-08", label: `Event ${index + 1}` }, { date: "2027-03-01", label: "Far away" }] } })])
@@ -89,6 +123,8 @@ test("the stream keeps the eight largest topics, folds the rest into one band an
   const other = stream.bands.find((band) => band.id === "other");
   assert.equal(other.title, "3 other topics");
   assert.equal(other.values.at(-1), 10 + 15 + 20);
+  // The folded topics are listed for the band's card, the one with most attention today first.
+  assert.deepEqual(other.members.map((member) => [member.id, member.attention]), [[3, 20], [2, 15], [1, 10]]);
   assert.deepEqual(stream.bands.filter((band) => band.id !== "other").map((band) => band.id).sort((a, b) => a - b), [4, 5, 6, 7, 8, 9, 10, 11]);
   // One marker for the day, taken from the topic with the most attention; the far-off date is outside the chart.
   assert.deepEqual(stream.events.map((event) => event.label), ["Event 11"]);

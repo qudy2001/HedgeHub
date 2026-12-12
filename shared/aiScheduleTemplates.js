@@ -834,7 +834,7 @@ const RADAR_TEMPLATE = {
   group: "radar",
   title: "Social & News: deep analysis snapshots",
   summary:
-    "The detailed read behind the Social & News page. Researches each social or news topic in depth and files a structured snapshot: attention, sentiment, evidence, key voices, links to other topics and the outlook.",
+    "The detailed read behind the Social & News page. Researches each social or news topic in depth and files a structured snapshot: attention, sentiment, evidence, key sources, links to other topics and the outlook.",
   needsWeb: true,
   queueable: false,
   schedule: () => at("07:15", WEEKDAYS, "after the daily social and news runs, before the US open"),

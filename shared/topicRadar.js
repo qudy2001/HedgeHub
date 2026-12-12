@@ -76,6 +76,51 @@ export function runAt(runs, t) {
 // One value per day per topic: the attention index of the run current at the end of that day, or 0 once the topic
 // has gone RADAR_STALE_DAYS without a run. The window shrinks to the days that hold data (never under a week), so a
 // feature that is a few days old is not drawn as a sliver at the edge of an empty month.
+//
+// Each band also carries what its hover card shows: the net sentiment of the same run per day, and `info`, a short
+// extract of the topic's newest snapshot (readings, outlook, the start of the analysis, up to three pieces of
+// evidence and three key sources, those with a link first). The "other" band lists the topics folded into it.
+const STREAM_CARD_ITEMS = 3;
+const STREAM_EXCERPT = 280;
+const clip = (text, max) => {
+  const clean = String(text ?? "").replace(/\s+/g, " ").trim();
+  return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
+};
+const linkedFirst = (items) => [...items.filter((item) => item.url), ...items.filter((item) => !item.url)];
+function streamCard(topic) {
+  const run = topic.latest;
+  const detail = run.detail ?? {};
+  const confirmed = (detail.confirmed ?? []).map((item) => ({ ...item, confirmed: true }));
+  const unconfirmed = (detail.unconfirmed ?? []).map((item) => ({ ...item, confirmed: false }));
+  const voices = detail.voices ?? [];
+  const before = runAt(topic.runs, run.t - RADAR_MOMENTUM_DAYS * DAY);
+  return {
+    sourceType: topic.sourceType,
+    platform: run.platform,
+    recordedAt: run.recordedAt,
+    runs: topic.runs.length,
+    attention: run.attention,
+    attentionBasis: run.attentionBasis,
+    netSentiment: run.netSentiment,
+    manipulationRisk: run.manipulationRisk,
+    stage: run.stage,
+    version: run.version,
+    versionTitle: run.versionTitle ?? null,
+    change: before ? run.attention - before.attention : null,
+    outlook: run.attentionOutlook
+      ? { attention: run.attentionOutlook, sentiment: run.sentimentOutlook, conviction: run.outlookConviction }
+      : null,
+    excerpt: run.analysis ? clip(run.analysis, STREAM_EXCERPT) : null,
+    evidence: linkedFirst([...confirmed, ...unconfirmed])
+      .slice(0, STREAM_CARD_ITEMS)
+      .map((item) => ({ text: clip(item.text, 160), source: item.source ?? null, date: item.date ?? null, url: item.url ?? null, confirmed: item.confirmed })),
+    evidenceCount: { confirmed: confirmed.length, unconfirmed: unconfirmed.length },
+    sources: linkedFirst(voices)
+      .slice(0, STREAM_CARD_ITEMS)
+      .map((voice) => ({ name: voice.name, kind: voice.kind ?? null, url: voice.url ?? null })),
+    sourceCount: voices.length
+  };
+}
 export function streamModel(prepared, { now = Date.now(), days = RADAR_WINDOWS[0], maxBands = 8 } = {}) {
   if (!prepared.length) return { days: [], bands: [], events: [] };
   const today = dayStart(now);
@@ -85,12 +130,21 @@ export function streamModel(prepared, { now = Date.now(), days = RADAR_WINDOWS[0
   for (let day = first; day <= today; day += DAY) dayList.push(day);
 
   const valued = prepared.map((topic) => {
-    const values = dayList.map((day) => {
+    const current = dayList.map((day) => {
       const end = Math.min(day + DAY - 1, now);
       const run = runAt(topic.runs, end);
-      return run && end - run.t <= RADAR_STALE_DAYS * DAY ? run.attention : 0;
+      return run && end - run.t <= RADAR_STALE_DAYS * DAY ? run : null;
     });
-    return { id: topic.id, title: topic.title, tone: sentimentTone(topic.latest.netSentiment), values, peak: Math.max(...values) };
+    const values = current.map((run) => (run ? run.attention : 0));
+    return {
+      id: topic.id,
+      title: topic.title,
+      tone: sentimentTone(topic.latest.netSentiment),
+      values,
+      sentiment: current.map((run) => (run ? run.netSentiment : null)),
+      peak: Math.max(...values),
+      info: streamCard(topic)
+    };
   });
   const ranked = valued.filter((band) => band.peak > 0).sort((a, b) => b.peak - a.peak || a.id - b.id);
   const shown = ranked.slice(0, maxBands);
@@ -101,7 +155,10 @@ export function streamModel(prepared, { now = Date.now(), days = RADAR_WINDOWS[0
       title: `${rest.length} other topic${rest.length === 1 ? "" : "s"}`,
       tone: "other",
       values: dayList.map((_, index) => rest.reduce((sum, band) => sum + band.values[index], 0)),
-      peak: 0
+      peak: 0,
+      members: rest
+        .map((band) => ({ id: band.id, title: band.title, tone: band.tone, attention: band.values.at(-1), peak: band.peak }))
+        .sort((a, b) => b.attention - a.attention || b.peak - a.peak || a.id - b.id)
     });
   }
   // Largest band in the middle, the rest alternating outwards, which keeps the stream's outline calm.

@@ -16,7 +16,8 @@ import {
   quadrantModel,
   streamModel,
   timelineModel,
-  topicMentionsTicker
+  topicMentionsTicker,
+  sentimentTone
 } from "../../shared/topicRadar.js";
 import { sampleTopicRadar } from "../../shared/topicRadarSample.js";
 import { SnapshotSlot, useSnapshotChart } from "./snapshots/capture.js";
@@ -52,19 +53,16 @@ const at = (point) => `${point[0].toFixed(1)},${point[1].toFixed(1)}`;
 function useTip() {
   const wrap = useRef(null);
   const [tip, setTip] = useState(null);
-  const show = (event, content, key) => {
+  const place = (event) => {
     const box = wrap.current.getBoundingClientRect();
     const x = event.clientX - box.left;
     const y = event.clientY - box.top;
-    setTip({
-      key,
-      content,
-      style: {
-        ...(x + 340 > box.width ? { right: Math.max(4, box.width - x + 14) } : { left: x + 16 }),
-        ...(y > box.height * 0.55 ? { bottom: box.height - y + 14 } : { top: y + 16 })
-      }
-    });
+    return {
+      ...(x + 340 > box.width ? { right: Math.max(4, box.width - x + 14) } : { left: x + 16 }),
+      ...(y > box.height * 0.55 ? { bottom: box.height - y + 14 } : { top: y + 16 })
+    };
   };
+  const show = (event, content, key, style) => setTip({ key, content, style: style ?? place(event) });
   return { wrap, tip, show, hide: () => setTip(null) };
 }
 const Tip = ({ tip }) => (tip ? <div className="tr-tip" style={tip.style}>{tip.content}</div> : null);
@@ -76,7 +74,134 @@ const Fact = ({ label, children }) => (
 );
 
 // ---- A. attention stream -------------------------------------------------------------------------------------
+// The most a card may take while it follows the pointer, and once pinned (when it can be scrolled); the styles cap
+// it at the same heights.
+const STREAM_CARD_HEIGHT = 460;
+const STREAM_PINNED_HEIGHT = 560;
+const OUTLOOK_WORD = { rising: "rising", steady: "steady", fading: "fading", improving: "turning more bullish", worsening: "turning more bearish" };
+const Link = ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+
+// The card of one band. `i` is the day under the pointer. Hovering shows it; clicking the band pins it, and only a
+// pinned card can be reached with the pointer, so its links and buttons work there. A stream replayed from a page
+// snapshot taken before the card existed has no `info`, and the card falls back to the band's two numbers.
+function StreamCard({ band, model, i, pinned, onClose, onSelect }) {
+  const info = band.info;
+  const last = model.days.length - 1;
+  const earlier = i < last;
+  const when = earlier ? `on ${dayLabel(model.days[i])}` : "today";
+  const head = (
+    <div className="tr-tip-title">
+      <span>{shortTitle(band.title, 64)}</span>
+      {pinned ? <button type="button" className="tr-tip-close" onClick={onClose} aria-label="Close this card">×</button> : null}
+    </div>
+  );
+  if (band.id === "other") {
+    const members = band.members ?? [];
+    const shown = members.slice(0, 10);
+    return (
+      <>
+        {head}
+        <div className="tr-tip-item muted">Topics below the bands drawn, by attention today.{pinned && shown.length ? " Select one to open its detail." : ""}</div>
+        {shown.map((member) => (
+          <div key={member.id} className="tr-tip-row">
+            {pinned ? (
+              <button type="button" className="tr-link" onClick={() => onSelect(member.id)}>{shortTitle(member.title, 40)}</button>
+            ) : (
+              <span>{shortTitle(member.title, 40)}</span>
+            )}
+            <b className={`tr-ink-${member.tone}`}>{member.attention}</b>
+          </div>
+        ))}
+        {members.length > shown.length ? <div className="tr-tip-item muted">and {members.length - shown.length} more</div> : null}
+        {!pinned && shown.length ? <div className="tr-tip-foot">Click to pin this list and select a topic.</div> : null}
+      </>
+    );
+  }
+  if (!info) {
+    return (
+      <>
+        {head}
+        <div className="tr-tip-item">Attention {band.values.at(-1)} today, peak {Math.max(...band.values)}.</div>
+      </>
+    );
+  }
+  const estimated = info.attentionBasis === "estimated" ? " (est.)" : "";
+  const sentiment = band.sentiment?.[i];
+  const counts = [
+    info.evidenceCount.confirmed ? `${info.evidenceCount.confirmed} confirmed` : null,
+    info.evidenceCount.unconfirmed ? `${info.evidenceCount.unconfirmed} unconfirmed` : null
+  ].filter(Boolean);
+  return (
+    <>
+      {head}
+      <div className="tr-tip-item muted">
+        {SOURCE[info.sourceType]} · {PLATFORM[info.platform]} · as of {stamp(info.recordedAt)} · {info.runs} run{info.runs === 1 ? "" : "s"}
+      </div>
+      {pinned ? null : <div className="tr-tip-item muted">Click the band to pin this card and open its links.</div>}
+      <div className="tr-tip-facts">
+        <Fact label={`Attention ${when}${earlier ? "" : estimated}`}>{band.values[i] ? band.values[i] : "No reading"}</Fact>
+        <Fact label={`Net sentiment ${when}`}>{sentiment == null ? "No reading" : <span className={`tr-ink-${sentimentTone(sentiment)}`}>{signed(sentiment)}</span>}</Fact>
+        {earlier ? <Fact label={`Latest attention${estimated}`}>{info.attention}</Fact> : null}
+        {earlier ? <Fact label="Latest net sentiment"><span className={`tr-ink-${band.tone}`}>{signed(info.netSentiment)}</span></Fact> : null}
+        <Fact label={`${RADAR_MOMENTUM_DAYS}-day change`}>{info.change == null ? "n/a" : signed(info.change)}</Fact>
+        <Fact label="Peak in this view">{band.peak}</Fact>
+        <Fact label="Stage">{title(info.stage)} · v{info.version}</Fact>
+        <Fact label="Manipulation risk"><span className={info.manipulationRisk === "high" ? "tr-ink-risk" : ""}>{title(info.manipulationRisk)}</span></Fact>
+      </div>
+      {info.outlook ? (
+        <div className="tr-tip-item">
+          {PLATFORM[info.platform]} outlook, next 5 trading days: attention {OUTLOOK_WORD[info.outlook.attention]}, sentiment {OUTLOOK_WORD[info.outlook.sentiment]}; conviction {info.outlook.conviction}.
+        </div>
+      ) : null}
+      {info.excerpt ? <p className="tr-tip-excerpt">{info.excerpt}</p> : null}
+      {info.evidence.length ? (
+        <>
+          <div className="tr-tip-head">Evidence{counts.length ? ` · ${counts.join(", ")}` : ""}</div>
+          {info.evidence.map((item, n) => (
+            <div key={n} className="tr-tip-item">
+              {item.text}
+              <span className="tr-tip-meta">
+                {[item.confirmed ? null : "Unconfirmed", item.source, item.date].filter(Boolean).join(" · ")}
+                {item.url ? <> · <Link href={item.url}>source ↗</Link></> : null}
+              </span>
+            </div>
+          ))}
+        </>
+      ) : null}
+      {info.sources.length ? (
+        <>
+          <div className="tr-tip-head">Key sources{info.sourceCount > info.sources.length ? ` · ${info.sources.length} of ${info.sourceCount}` : ""}</div>
+          <div className="tr-tip-item">
+            {info.sources.map((source, n) => (
+              <span key={source.name}>
+                {n ? " · " : ""}
+                {source.url ? <Link href={source.url}>{source.name} ↗</Link> : source.name}
+              </span>
+            ))}
+          </div>
+        </>
+      ) : null}
+      {pinned ? (
+        <div className="tr-tip-foot">
+          <button type="button" className="tr-link" onClick={() => document.querySelector(".tr-drawer")?.scrollIntoView({ behavior: "smooth", block: "nearest" })}>
+            Full detail ↓
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function StreamChart({ model, selectedId, onSelect }) {
+  const { wrap, tip, show, hide } = useTip();
+  // The pinned card: which band, the day that was under the pointer and where the card sits.
+  const [pin, setPin] = useState(null);
+  useEffect(() => {
+    if (!pin) return undefined;
+    const onKey = (event) => event.key === "Escape" && setPin(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pin]);
   const count = model.days.length;
   const X0 = 20;
   const X1 = 1080;
@@ -107,8 +232,39 @@ export function StreamChart({ model, selectedId, onSelect }) {
   });
   const tick = Math.max(1, Math.round(count / 6));
   const first = model.days[0];
+  const dayAt = (event) => {
+    const box = event.currentTarget.ownerSVGElement.getBoundingClientRect();
+    const sx = ((event.clientX - box.left) / box.width) * 1100;
+    return Math.min(count - 1, Math.max(0, Math.round(((sx - X0) / (X1 - X0)) * (count - 1))));
+  };
+  // The card is taller than the usual tooltip, so it is placed beside the pointer and kept inside both the chart's
+  // top edge and the window, instead of flipping above the pointer.
+  const placeCard = (event, height = STREAM_CARD_HEIGHT) => {
+    const box = wrap.current.getBoundingClientRect();
+    const x = event.clientX - box.left;
+    const y = event.clientY - box.top;
+    const top = Math.max(0, 72 - box.top, Math.min(y - 60, window.innerHeight - 12 - box.top - height));
+    return { ...(x + 372 > box.width ? { right: Math.max(4, box.width - x + 14) } : { left: x + 16 }), top };
+  };
+  const pinned = pin ? model.bands.find((band) => band.id === pin.id) : null;
+  const card = (band, i, isPinned) => (
+    <StreamCard
+      band={band}
+      model={model}
+      i={Math.min(i, count - 1)}
+      pinned={isPinned}
+      onClose={() => setPin(null)}
+      onSelect={(id) => {
+        setPin(null);
+        onSelect(id);
+      }}
+    />
+  );
   return (
+    <div className="tr-stream" ref={wrap}>
+      {pinned ? <div className="tr-tip pinned" style={pin.style}>{card(pinned, pin.i, true)}</div> : <Tip tip={tip} />}
     <svg viewBox="0 0 1100 330" role="img" aria-label="Attention by topic over time">
+      <rect x="0" y="0" width="1100" height="330" fill="transparent" onClick={() => setPin(null)} />
       {model.days.map((day, i) =>
         i % tick === 0 ? (
           <g key={day}>
@@ -122,11 +278,20 @@ export function StreamChart({ model, selectedId, onSelect }) {
           key={band.id}
           d={d}
           className={`tr-band tr-fill-${band.id === "other" ? "other" : band.tone} ${band.id === selectedId ? "selected" : ""}`}
-          onClick={() => band.id !== "other" && onSelect(band.id)}
-          style={{ cursor: band.id === "other" ? "default" : "pointer" }}
-        >
-          <title>{`${band.title} · attention ${band.values.at(-1)} today, peak ${Math.max(...band.values)}`}</title>
-        </path>
+          aria-label={`${band.title}: attention ${band.values.at(-1)} today, peak ${Math.max(...band.values)}`}
+          onMouseMove={(event) => {
+            if (pinned) return;
+            const i = dayAt(event);
+            show(event, card(band, i, false), `${band.id}:${i}`, placeCard(event));
+          }}
+          onMouseLeave={hide}
+          onClick={(event) => {
+            hide();
+            setPin({ id: band.id, i: dayAt(event), style: placeCard(event, STREAM_PINNED_HEIGHT) });
+            if (band.id !== "other") onSelect(band.id);
+          }}
+          style={{ cursor: "pointer" }}
+        />
       ))}
       {shapes.map(({ band, labelX, labelY, thick }) =>
         thick > 18 ? (
@@ -147,6 +312,7 @@ export function StreamChart({ model, selectedId, onSelect }) {
         );
       })}
     </svg>
+    </div>
   );
 }
 
@@ -902,7 +1068,7 @@ function TopicDetail({ topic, quadrant }) {
       <Evidence heading="Confirmed" items={detail.confirmed} empty="Nothing filed as confirmed." />
       <Evidence heading="Unconfirmed" items={detail.unconfirmed} empty="Nothing filed as unconfirmed." />
       <div className="tr-block">
-        <h4>Key voices</h4>
+        <h4>Key sources</h4>
         {detail.voices?.length ? (
           detail.voices.map((voice) => (
             <p key={voice.name}>
@@ -1104,10 +1270,13 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
             <div><span>High manipulation risk</span><b className={risky ? "tr-ink-risk" : ""}>{risky}</b></div>
           </div>
 
-          <section className="panel tr-panel">
+          <section className="panel tr-panel tr-panel-stream">
             <div className="tr-head">
               <h2>Attention stream</h2>
-              <p>Band width is each topic's attention index; colour is the direction of its latest sentiment. Dashed lines mark dated events.</p>
+              <p>
+                Band width is each topic's attention index; colour is the direction of its latest sentiment. Dashed lines mark dated events. Point at a
+                band for that day's readings, the latest analysis and its sources; click to pin the card and open the links.
+              </p>
             </div>
             <SnapshotSlot name="tr-stream" props={{ model: stream, selectedId: selected?.id }}>
               <StreamChart model={stream} selectedId={selected?.id} onSelect={setPicked} />
