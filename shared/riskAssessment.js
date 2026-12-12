@@ -212,3 +212,41 @@ export function calendarFromRisk(view, { asOf = Date.now(), expiry, exposure = 0
     .map(({ date, kind, title, direction, size, conviction, platform, value, reason }) => ({ date, kind, title, direction, size, conviction, platform, value: Math.round(value * 100) / 100, reason }));
   return { points: points || 0, status: "scored", source: "ai", sum: Math.round(sum * 1000) / 1000, net: Math.round(net * 1000) / 1000, exposure, events, assessmentIds: view.used.map((u) => u.id) };
 }
+
+// ---- The admin's list and its rotation ----------------------------------------------------------------------------
+export const ROTATION = { batch: 5, maxBatch: 20, cooldownHours: 12, listMax: 200 };
+
+// Tickers typed by the admin ("tsla, nvda brk.b"): cleaned, deduplicated, in order. Throws on one that is not a ticker.
+export function cleanTickers(value) {
+  const parts = (Array.isArray(value) ? value : String(value ?? "").split(/[\s,;]+/)).map((s) => clean(s)).filter(Boolean);
+  return [...new Set(parts.map((part, i) => ticker(part, `ticker ${i + 1}`)))];
+}
+
+// Which stocks of the list one platform should assess next. Each platform works through the list on its own: stocks
+// it never assessed come first (in the order they were added), then the one it assessed longest ago. A stock it
+// assessed in the last `cooldownHours` is not due, so a short list is not assessed again within the same day.
+// stocks: [{ symbol, addedAt }]; assessments: stored rows of those stocks (any age).
+export function rotationOrder(stocks = [], assessments = [], { platform = "other", batch = ROTATION.batch, cooldownHours = ROTATION.cooldownHours, now = Date.now() } = {}) {
+  const last = new Map();
+  for (const a of assessments) {
+    if (a.platform !== platform) continue;
+    const at = new Date(a.recordedAt).getTime();
+    if (!(last.get(a.symbol) >= at)) last.set(a.symbol, at);
+  }
+  const size = Math.min(ROTATION.maxBatch, Math.max(1, Math.trunc(Number(batch)) || ROTATION.batch));
+  const ordered = [...stocks]
+    .map((s, index) => ({ symbol: s.symbol, index, lastAssessedAt: last.has(s.symbol) ? new Date(last.get(s.symbol)).toISOString() : null }))
+    .sort((a, b) => {
+      if (a.lastAssessedAt == null || b.lastAssessedAt == null) return (a.lastAssessedAt == null ? 0 : 1) - (b.lastAssessedAt == null ? 0 : 1) || a.index - b.index;
+      return a.lastAssessedAt.localeCompare(b.lastAssessedAt) || a.index - b.index;
+    });
+  const cutoff = now - cooldownHours * 3600_000;
+  const eligible = ordered.filter((s) => s.lastAssessedAt == null || new Date(s.lastAssessedAt).getTime() <= cutoff);
+  return {
+    platform,
+    due: eligible.slice(0, size).map(({ symbol, lastAssessedAt }) => ({ symbol, lastAssessedAt })),
+    waiting: Math.max(0, eligible.length - size),
+    coolingDown: ordered.length - eligible.length,
+    listSize: stocks.length,
+  };
+}

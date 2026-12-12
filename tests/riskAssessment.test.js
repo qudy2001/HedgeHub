@@ -165,3 +165,20 @@ test("the outcome ledger records the AI tolerance line and the calendar slot", (
   assert.equal(bare.aiRisk, null);
   assert.deepEqual(bare.calendar, { points: 0, status: "awaiting-ai", net: null, ids: [], events: 0 });
 });
+
+test("rotation: each platform takes never-assessed stocks first, then the oldest, skipping the last 12 hours", async () => {
+  const { rotationOrder, cleanTickers } = await import("../shared/riskAssessment.js");
+  const stocks = ["A", "B", "C", "D", "E"].map((symbol) => ({ symbol }));
+  const at = (symbol, platform, hours) => ({ symbol, platform, recordedAt: new Date(NOW - hours * 3600000).toISOString() });
+  const history = [at("A", "claude", 50), at("B", "claude", 2), at("C", "claude", 80), at("D", "grok", 1), at("A", "claude", 100)];
+  const claude = rotationOrder(stocks, history, { platform: "claude", batch: 3, now: NOW });
+  assert.deepEqual(claude.due.map((d) => d.symbol), ["D", "E", "C"]);
+  assert.equal(claude.due[2].lastAssessedAt, new Date(NOW - 80 * 3600000).toISOString());
+  assert.deepEqual([claude.waiting, claude.coolingDown, claude.listSize], [1, 1, 5]);
+  // Grok's own turn: only D is cooling down for it.
+  assert.deepEqual(rotationOrder(stocks, history, { platform: "grok", batch: 10, now: NOW }).due.map((d) => d.symbol), ["A", "B", "C", "E"]);
+  assert.equal(rotationOrder(stocks, [], { batch: 99, now: NOW }).due.length, 5);
+  assert.equal(rotationOrder([], history, { now: NOW }).due.length, 0);
+  assert.deepEqual(cleanTickers(" tsla, nvda;brk.b  TSLA"), ["TSLA", "NVDA", "BRK.B"]);
+  assert.throws(() => cleanTickers("TSLA, $$$"), /is not a ticker/);
+});

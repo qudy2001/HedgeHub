@@ -118,7 +118,11 @@ Score = Protection (0–35) + Cost (0–25) + Upside (0–20) + Liquidity (0–2
 
 ### AI 风险评估
 
-AI 通过 MCP 工具 `submit_risk_assessment` 为每只股票提交一份评估（Admin → Analysis tasks 里的 "Stock risk assessment" 模板，每个交易日开盘前运行）。它只给等级，不给分数：
+AI 通过 MCP 工具 `submit_risk_assessment` 为每只股票提交一份评估（Admin → Analysis tasks 里的 "Stock risk assessment" 模板，每个交易日开盘前运行）。它只给等级，不给分数。
+
+评估哪些股票，由管理员在同一页的 **Risk assessment list** 里设定（输入代码；面板还会列出所有用户正在 monitor、但还不在列表里的股票，附关注人数，可以逐个加入，也可以一次全部加入）。模板每次运行时调用 `list_risk_assessments`，取本平台接下来轮到的几只（"Stocks per run"，默认 5 只）：这个平台从未评估过的股票按加入顺序排在最前，其次是它评估得最久远的那只；12 小时内评估过的跳过。每个平台各自轮换，两个平台用同一份列表互不等待。每次取几只，以 3 天全额期内能把整份列表轮一遍为准。列表上还显示每只股票最新的评估和当前计入的容忍度分数。
+
+一份评估包含：
 
 - **尾部风险（tailRisk）** 1 到 5：未来 45 天内跌幅超出这只股票正常波动范围的风险（1 平静，2 对这只股票来说正常，3 偏高，4 高，5 严重），附把握度和理由。到期前有财报、下行尾部偏重这两项已经有规则行，所以只有超出这些的风险，AI 才给 2 以上。
 - **事件（events）**，最多 8 个：日期、类型（earnings、macro、company、regulatory、other）、对股价的方向（bullish、bearish、two-sided）、与平常一天相比的幅度（small、medium、large）、把握度、理由，以及至少一个来源。

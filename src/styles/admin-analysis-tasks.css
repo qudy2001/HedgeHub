@@ -124,3 +124,70 @@
     font-size: 16px;
   }
 }
+
+/* Risk assessment list (RiskAssessmentList.jsx). */
+.risk-list__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.risk-list__form label {
+  flex: 1 1 220px;
+}
+.risk-list__table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+  font-size: 0.88rem;
+}
+.risk-list__table th,
+.risk-list__table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line, #e2e9ed);
+  vertical-align: top;
+}
+.risk-list__table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+.risk-list__reason {
+  max-width: 420px;
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .risk-list__table th:nth-child(5),
+  .risk-list__table td:nth-child(5) {
+    display: none;
+  }
+}
+.risk-list__suggest {
+  margin: 4px 0 10px;
+}
+.risk-list__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.risk-list__chip {
+  border: 1px solid var(--line, #d7e0e5);
+  border-radius: 999px;
+  background: transparent;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.risk-list__chip:hover:not(:disabled) {
+  border-color: var(--accent, #4a7bd0);
+}
+.risk-list__chip small {
+  margin-left: 4px;
+  font-weight: 400;
+  color: var(--muted);
+}

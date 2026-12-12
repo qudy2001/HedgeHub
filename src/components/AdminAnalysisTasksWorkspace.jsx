@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AiScheduleTemplates from "./AiScheduleTemplates.jsx";
 import DeskStatus from "./DeskStatus.jsx";
+import RiskAssessmentList from "./RiskAssessmentList.jsx";
 import "../styles/admin-analysis-tasks.css";
 
 const CADENCE_OPTIONS = ["", "hourly", "daily", "weekly", "monthly"];
@@ -452,6 +453,8 @@ export default function AdminAnalysisTasksWorkspace({ onAuthRequired = null } = 
       </article>
 
       <DeskStatus topics={topics} loading={loading} onRefresh={() => void loadWorkspace()} />
+
+      <RiskAssessmentList onAuthRequired={onAuthRequired} />
 
       <AiScheduleTemplates onUseAsTask={handleUseAsTask} />
     </main>

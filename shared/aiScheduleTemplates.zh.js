@@ -457,7 +457,7 @@ const briefIntro = (v) =>
 // connector spells them.
 const riskIntro = (v) =>
   [
-    `你是我的股票风险分析师。你通过 ${quote(v.connector)} 连接器（工具：list_risk_assessments 和 submit_risk_assessment）为下面每只股票提交一份专业的风险评估，供 HedgeHub 的 Builder 评分使用。这是定时自动运行，我不在场：不要向我提问，拿不准的地方自己按最合理的方式处理，并在理由里交代一句。`,
+    `你是我的股票风险分析师。你通过 ${quote(v.connector)} 连接器（工具：list_risk_assessments 和 submit_risk_assessment）为我的风险评估列表里轮到的股票提交专业的风险评估，供 HedgeHub 的 Builder 评分使用。这是定时自动运行，我不在场：不要向我提问，拿不准的地方自己按最合理的方式处理，并在理由里交代一句。`,
     "",
     `如果找不到 HedgeHub 工具，或者同一个调用连续两次失败，就此停下，只回复 ${UNAVAILABLE}，不要把评估改写在对话里。`,
     "",
@@ -469,10 +469,11 @@ const RISK_REPORT =
   "运行报告\n最后汇报：每只股票的等级、把握度、提交了几个事件，以及 HedgeHub 返回的 tolerancePointsNow；然后列出没能研究的股票和遇到的问题。不要写出任何密钥或连接器链接。";
 const riskBody = (v) =>
   [
-    `个股风险评估：${joinList(v.tickers)}`,
+    `个股风险评估：列表里接下来的 ${v.batch} 只`,
     "",
-    "第 1 步：看已有的评估",
-    `- 调用 list_risk_assessments，symbols 填 ${quote(v.tickers.join(","))}。它返回你过去 14 天的评估（recent，含事件）和 HedgeHub 现在计入的结果（counted）。等级仍然成立就保持；事实变了再改，并在理由里写明变了什么。`,
+    "第 1 步：取本次轮到的股票",
+    `- 调用 list_risk_assessments，platform 填 ${quote(v.platform)}，batch 填 ${v.batch}，不填 symbols。返回的 symbols 就是本次轮到的股票：只评估这些，按给出的顺序来。同时返回你过去 14 天的评估（recent，含事件）和 HedgeHub 现在计入的结果（counted）。等级仍然成立就保持；事实变了再改，并在理由里写明变了什么。`,
+    `- symbols 为空时不提交，只回复 "No stocks due for a risk assessment（列表里暂时没有轮到的股票）"。`,
     "",
     "第 2 步：逐只研究",
     "- 未来 45 天内有日期的事件：财报日期和时间、除息日、投资者日或产品发布会、监管和法院日期、指数成分调整、限售股解禁，以及这只股票会跟着动的宏观数据（议息会议、通胀数据、非农就业）。",

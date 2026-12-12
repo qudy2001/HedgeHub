@@ -412,16 +412,24 @@ server.registerTool(
   {
     title: "List the stocks to assess and earlier risk assessments",
     description:
-      "Before filing risk assessments: returns the user's watchlist (or the symbols named), the assessments of the last " +
-      "14 days for them (newest first, with their events), and for each stock the tail-tolerance points HedgeHub " +
-      "currently counts from them and when the oldest counted one expires.",
+      "Before filing risk assessments. Without symbols: the next stocks due for your platform on the admin's risk " +
+      "assessment list (symbols, plus rotation: due, waiting, coolingDown, listSize); each platform works through the " +
+      "list in turn, stocks it never assessed first, then the one it assessed longest ago. With symbols: those stocks. " +
+      "Either way it also returns the assessments of the last 14 days for them (newest first, with their events) and, " +
+      "per stock, the tail-tolerance points HedgeHub counts now and when the oldest counted one expires.",
     annotations: { readOnlyHint: true },
     inputSchema: {
-      symbols: z.string().max(400).optional().describe('Comma-separated tickers, for example "TSLA,NVDA". Leave out for the watchlist')
+      platform: z.enum(["grok", "chatgpt", "claude", "gemini", "other"]).optional().describe('Which AI is asking, so the rotation is its own. Default "other".'),
+      batch: z.number().int().min(1).max(20).optional().describe("How many due stocks to return from the list. Default 5"),
+      symbols: z.string().max(400).optional().describe('Comma-separated tickers, for example "TSLA,NVDA", to read those instead of the list')
     }
   },
-  async ({ symbols }) => {
-    const query = symbols ? `?symbols=${encodeURIComponent(symbols)}` : "";
+  async ({ symbols, platform, batch }) => {
+    const params = new URLSearchParams();
+    if (symbols) params.set("symbols", symbols);
+    if (platform) params.set("platform", platform);
+    if (batch) params.set("batch", String(batch));
+    const query = params.size ? `?${params}` : "";
     const payload = await callHedgeHub("GET", `/api/gpt/risk-assessments${query}`);
     return { content: [{ type: "text", text: JSON.stringify(payload.results, null, 2) }] };
   }

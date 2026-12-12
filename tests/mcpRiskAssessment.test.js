@@ -109,6 +109,9 @@ test("list_risk_assessments and submit_risk_assessment match what HedgeHub accep
 
     const listed = await call("list_risk_assessments", { symbols: "TSLA,NVDA" });
     assert.deepEqual([listed.request.method, listed.request.url], ["GET", "/api/gpt/risk-assessments?symbols=TSLA%2CNVDA"]);
+    const turn = await call("list_risk_assessments", { platform: "grok", batch: 3 });
+    assert.equal(turn.request.url, "/api/gpt/risk-assessments?platform=grok&batch=3");
+    assert.equal((await call("list_risk_assessments", { batch: 50 })).count, 0, "a batch over 20 never reaches HedgeHub");
     assert.deepEqual(JSON.parse(listed.result.content[0].text), reply.body.results);
 
     reply = { status: 201, body: { results: { platform: "claude", stored: [{ id: 4, symbol: "TSLA", tolerancePointsNow: -5 }] } } };

@@ -1000,7 +1000,7 @@ const SEEKING_ALPHA_BRIEF_TEMPLATE = {
 const RISK_TOOLS = "list_risk_assessments and submit_risk_assessment";
 function riskIntro(v) {
   return [
-    `You are my equity risk analyst. Through my "${v.connector}" connector (tools: ${RISK_TOOLS}) you file a professional risk assessment of each stock below for HedgeHub's Builder score. This is an unattended scheduled run: do not ask me questions; if something is unclear, pick the most reasonable reading and say so in the reason.`,
+    `You are my equity risk analyst. Through my "${v.connector}" connector (tools: ${RISK_TOOLS}) you file a professional risk assessment of the stocks due on my risk assessment list, for HedgeHub's Builder score. This is an unattended scheduled run: do not ask me questions; if something is unclear, pick the most reasonable reading and say so in the reason.`,
     "",
     'If the HedgeHub tools are missing or a call fails twice, stop and reply "HedgeHub connector unavailable" - do not write the assessment in the chat instead.',
     "",
@@ -1015,19 +1015,20 @@ const RISK_ASSESSMENT_TEMPLATE = {
   group: "risk",
   title: "Stock risk assessment",
   summary:
-    "Grades each stock's tail risk for the next 45 days and lists the dated events that can move it, with sources. The Builder score uses it to tighten the suggested tail tolerance and to score the calendar-risk slot.",
+    "Works through the risk assessment list an admin keeps on this page, a few stocks per run: grades each stock's tail risk for the next 45 days and lists the dated events that can move it, with sources. The Builder score uses it to tighten the suggested tail tolerance and to score the calendar-risk slot.",
   needsWeb: true,
   queueable: false,
   standalone: true,
   omitCommon: ["includeQueue", "compact"],
   schedule: () => at("07:15", WEEKDAYS, "before the open"),
   tips: [
-    "An assessment counts in full for 3 days and at half weight until day 7, so run it every weekday or at least twice a week.",
+    "Add the stocks in the Risk assessment list on this page. Each run takes the next stocks due for its platform: ones it never assessed first, then the one it assessed longest ago.",
+    "An assessment counts in full for 3 days and at half weight until day 7: pick Stocks per run so that runs per 3 days x Stocks per run covers the list.",
     "Refresh the HedgeHub connector's tools on the platform first: this prompt needs list_risk_assessments and submit_risk_assessment.",
     "Several platforms may assess the same stock: HedgeHub averages the newest one of each, weighted by conviction and age."
   ],
   variables: [
-    tickers("tickers", "Stocks", "TSLA, NVDA", 20, { help: "Comma-separated tickers, usually the stocks you hedge in the Builder." }),
+    num("batch", "Stocks per run", 5, 1, 20, { help: "How many stocks of the list one run assesses." }),
     pick("platform", "AI platform", "claude", [
       ["claude", "Claude"],
       ["chatgpt", "ChatGPT"],
@@ -1036,15 +1037,16 @@ const RISK_ASSESSMENT_TEMPLATE = {
       ["other", "Other"]
     ], { help: "Recorded on every assessment, so the Builder can say who wrote it." })
   ],
-  cap: (v) => v.tickers.length,
+  cap: (v) => v.batch,
   intro: riskIntro,
   report: RISK_REPORT,
   body: (v) =>
     [
-      `STOCK RISK ASSESSMENT - ${joinList(v.tickers)}`,
+      `STOCK RISK ASSESSMENT - next ${v.batch} on the list`,
       "",
-      "STEP 1: READ WHAT IS ON FILE",
-      `- Call list_risk_assessments with symbols "${v.tickers.join(",")}". It returns your earlier assessments of the last 14 days (recent, with their events) and what HedgeHub counts now (counted). Keep a grade that still holds; change it when the facts changed, and say what changed in the reason.`,
+      "STEP 1: GET THE STOCKS DUE",
+      `- Call list_risk_assessments with platform "${v.platform}" and batch ${v.batch}, and no symbols. symbols is the list of stocks due this run: assess exactly those, in that order. It also returns your earlier assessments of the last 14 days (recent, with their events) and what HedgeHub counts now (counted). Keep a grade that still holds; change it when the facts changed, and say what changed in the reason.`,
+      '- If symbols is empty, file nothing and reply "No stocks due for a risk assessment".',
       "",
       "STEP 2: RESEARCH EACH STOCK",
       "- Dated events in the next 45 days: earnings date and time, ex-dividend date, investor or product days, regulatory and court dates, index changes, lock-up expiries, and the macro releases this stock reacts to (FOMC, CPI, payrolls).",

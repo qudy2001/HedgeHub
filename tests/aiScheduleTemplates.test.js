@@ -545,19 +545,21 @@ test("Stock risk assessment: files graded assessments with only values HedgeHub 
   const risk = await import("../shared/riskAssessment.js");
   const english = getTemplate("stock-risk-assessment");
   assert.equal(english.group, "risk");
-  assert.deepEqual(templateVariables(english).map((variable) => variable.key), ["tickers", "platform", "connector", "extra"]);
+  assert.deepEqual(templateVariables(english).map((variable) => variable.key), ["batch", "platform", "connector", "extra"]);
   const accepted = new Set([...risk.RISK_PLATFORMS, ...risk.RISK_LANGUAGES, ...risk.RISK_CONVICTIONS, ...risk.EVENT_KINDS, ...risk.EVENT_DIRECTIONS, ...risk.EVENT_SIZES]);
   for (const language of ["en", "zh"]) {
     for (const platform of risk.RISK_PLATFORMS) {
       const at = `${language}/${platform}`;
       const template = getTemplate("stock-risk-assessment", language);
-      const { ok, text } = renderTemplate(template, { ...defaultTemplateValues(template), tickers: "TSLA, NVDA", platform });
+      const { ok, text } = renderTemplate(template, { ...defaultTemplateValues(template), batch: 3, platform });
       assert.equal(ok, true, at);
       assert.doesNotMatch(text, /list_market_topics|upsert_market_topic|submit_topic_analysis|TOPIC RULES|bullishScore/, at);
       assert.match(text, /list_risk_assessments/, at);
       assert.match(text, /submit_risk_assessment/, at);
       assert.match(text, /HedgeHub connector unavailable/, at);
-      assert.match(text, /"TSLA,NVDA"/, at);
+      assert.match(text, /batch 填 3|batch 3/, at);
+      assert.match(text, /No stocks due for a risk assessment/, at);
+      assert.doesNotMatch(text, /TSLA/, at);
       for (const field of ["tailRisk", "conviction", "reason", "events", "date", "kind", "title", "direction", "size", "sources", "tolerancePointsNow"]) assert.ok(text.includes(field), `${at}: ${field}`);
       for (const [, word] of text.matchAll(/"([a-z-]+)"/g)) assert.ok(accepted.has(word), `${at}: "${word}" is not an accepted value`);
       for (const value of [...risk.RISK_CONVICTIONS, ...risk.EVENT_KINDS, ...risk.EVENT_DIRECTIONS, ...risk.EVENT_SIZES]) assert.ok(text.includes(`"${value}"`), `${at}: ${value}`);

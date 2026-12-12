@@ -149,7 +149,7 @@ import { linkSnapshotTopics, sanitizeTopicSnapshotInput, withAttentionChange } f
 import { duplicatesOf, loadMergeState, mergeBlockedReason, mergedInto, recordMergeDecisions } from "./topicMerges.js";
 import { INBOUND_EMAIL_MAX_BYTES, readInboundEmail } from "./inboundEmail.js";
 import { BriefInputError, emailsForBrief, fileBrief } from "./seekingAlphaBrief.js";
-import { RiskInputError, assessmentsForAi, fileRiskAssessments } from "./riskAssessment.js";
+import { RiskInputError, addToRiskList, assessmentsForAi, fileRiskAssessments, removeFromRiskList, riskListForAdmin } from "./riskAssessment.js";
 import { fetchOptionChain, fetchQuotes } from "./providers/marketData.js";
 import {
   blackScholesCall,
@@ -6333,11 +6333,33 @@ app.post("/api/gpt/seeking-alpha/brief", requireApiKey, (request, response) => {
 
 // ---- AI risk assessments (server/riskAssessment.js) for the Builder score ------------------------------------
 app.get("/api/gpt/risk-assessments", requireApiKey, (request, response) => {
-  answerBriefRequest(request, response, 200, () => assessmentsForAi({ symbols: request.query.symbols, userId: request.user.id }));
+  answerBriefRequest(request, response, 200, () =>
+    assessmentsForAi({ symbols: request.query.symbols, platform: request.query.platform || "other", batch: request.query.batch })
+  );
 });
 
 app.post("/api/gpt/risk-assessments", requireApiKey, (request, response) => {
   answerBriefRequest(request, response, 201, () => fileRiskAssessments(request.body));
+});
+
+// The admin's list the "Stock risk assessment" scheduled task works through in turn.
+function answerRiskList(response, status, run) {
+  try {
+    response.status(status).json(run());
+  } catch (error) {
+    response.status(error instanceof RiskInputError ? 400 : 500).json({ error: error.message });
+  }
+}
+app.get("/api/admin/risk-assessment-stocks", requireAdmin, (_request, response) => {
+  answerRiskList(response, 200, () => riskListForAdmin());
+});
+app.post("/api/admin/risk-assessment-stocks", requireAdmin, (request, response) => {
+  answerRiskList(response, 201, () => ({
+    added: addToRiskList({ symbols: request.body?.symbols, fromMonitored: request.body?.fromMonitored === true, username: request.user.username })
+  }));
+});
+app.delete("/api/admin/risk-assessment-stocks/:symbol", requireAdmin, (request, response) => {
+  answerRiskList(response, 200, () => ({ removed: removeFromRiskList(request.params.symbol) }));
 });
 
 app.get("/api/admin/analysis-task-definitions", requireAdmin, (_request, response) => {

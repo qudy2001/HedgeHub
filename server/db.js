@@ -92,6 +92,10 @@ export const createSeekingAlphaBrief = (...args) => backend.createSeekingAlphaBr
 export const listSeekingAlphaBriefs = (...args) => backend.listSeekingAlphaBriefs(...args);
 export const createStockRiskAssessments = (...args) => backend.createStockRiskAssessments(...args);
 export const listStockRiskAssessments = (...args) => backend.listStockRiskAssessments(...args);
+export const listRiskAssessmentStocks = (...args) => backend.listRiskAssessmentStocks(...args);
+export const addRiskAssessmentStocks = (...args) => backend.addRiskAssessmentStocks(...args);
+export const removeRiskAssessmentStock = (...args) => backend.removeRiskAssessmentStock(...args);
+export const listMonitoredSymbolCounts = (...args) => backend.listMonitoredSymbolCounts(...args);
 export const listInboundEmailTags = (...args) => backend.listInboundEmailTags(...args);
 export const createSeekingAlphaRatingImport = (...args) => backend.createSeekingAlphaRatingImport(...args);
 export const listSeekingAlphaRatings = (...args) => backend.listSeekingAlphaRatings(...args);

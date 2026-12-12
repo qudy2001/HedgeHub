@@ -2679,6 +2679,34 @@ export function listStockRiskAssessments({ symbols = null, days = 14, limit = 20
   `);
 }
 
+// The admin's risk-assessment list (db/init/019), oldest first.
+export function listRiskAssessmentStocks() {
+  return queryJson(`SELECT symbol, added_at AS "addedAt", added_by AS "addedBy" FROM risk_assessment_stocks ORDER BY added_at, symbol`);
+}
+
+// Adds tickers (already checked) to the list; ones already there are kept as they are. Returns the rows added.
+export function addRiskAssessmentStocks(symbols = [], addedBy = null) {
+  if (!symbols.length) return [];
+  // A microsecond apart, so stocks added together keep the order they were typed in.
+  const values = symbols.map((symbol, i) => `(${quoteLiteral(symbol)}, ${quoteLiteral(addedBy)}, NOW() + INTERVAL '${i} microseconds')`).join(", ");
+  return mutateJson(
+    `INSERT INTO risk_assessment_stocks (symbol, added_by, added_at) VALUES ${values} ON CONFLICT (symbol) DO NOTHING RETURNING symbol, added_at AS "addedAt", added_by AS "addedBy"`,
+    true
+  );
+}
+
+// Every ticker any user monitors, with how many users monitor it, most watched first.
+export function listMonitoredSymbolCounts() {
+  return queryJson(
+    `SELECT symbol, COUNT(DISTINCT user_id)::int AS users FROM monitored_stocks GROUP BY symbol ORDER BY users DESC, symbol`
+  );
+}
+
+// Removes one ticker from the list. Its stored assessments stay. Returns true when it was there.
+export function removeRiskAssessmentStock(symbol) {
+  return mutateJson(`DELETE FROM risk_assessment_stocks WHERE symbol = ${quoteLiteral(symbol)} RETURNING symbol`, true).length > 0;
+}
+
 // One email with its HTML and plain-text bodies.
 export function getInboundEmail(id) {
   return queryJson(

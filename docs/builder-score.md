@@ -118,7 +118,11 @@ The suggestion is never below 10%. The AI line only tightens: grades 1 and 2 add
 
 ### AI risk assessment
 
-An AI files one assessment per stock through the MCP tool `submit_risk_assessment` (the "Stock risk assessment" template in Admin → Analysis tasks, every weekday before the open). It gives a grade, never points:
+An AI files one assessment per stock through the MCP tool `submit_risk_assessment` (the "Stock risk assessment" template in Admin → Analysis tasks, every weekday before the open). It gives a grade, never points.
+
+Which stocks are assessed is set by an admin in the **Risk assessment list** on the same page (type tickers; the panel also lists every ticker users monitor that is not on the list yet, with how many users monitor it, to add one by one or all at once). Each run of the template asks `list_risk_assessments` for the next stocks due for its platform ("Stocks per run", 5 by default): stocks that platform never assessed come first, in the order they were added, then the one it assessed longest ago; a stock it assessed in the last 12 hours is skipped. Each platform keeps its own turn, so two platforms on the same list do not wait for each other. Pick the batch so that every stock comes round within the 3 full-weight days. The list also shows each stock's newest assessment and the tolerance points counted now.
+
+An assessment holds:
 
 - **Tail risk** 1 to 5: the risk of a fall beyond the stock's usual range in the next 45 days (1 calm, 2 normal for the stock, 3 elevated, 4 high, 5 severe), with a conviction and a reason. Earnings before expiry and a heavy downside tail already have rule lines, so the AI grades above 2 only for risk beyond those.
 - **Events** (up to 8): date, kind (earnings, macro, company, regulatory, other), direction for the stock (bullish, bearish, two-sided), size against a normal day (small, medium, large), conviction, reason and at least one source.

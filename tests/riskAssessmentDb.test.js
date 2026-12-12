@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 
 // Integration test against a throwaway Postgres database (see tests/analysisTaskClaim.test.js for the setup).
 // Skipped unless HEDGEHUB_TEST_DATABASE_URL is set and psql is installed.
@@ -48,5 +49,58 @@ test("AI risk assessments are stored one row per stock, read back newest first a
     assert.match(psql("SELECT count(*) FROM stock_risk_assessments WHERE symbol LIKE 'ZZTEST%'").stdout, /^3/);
   } finally {
     psql("DELETE FROM stock_risk_assessments WHERE symbol LIKE 'ZZTEST%'");
+  }
+});
+
+test("the admin list feeds the AI read in turn, per platform", { skip: skip || (process.env.DB_TYPE !== "postgres" && "needs DB_TYPE=postgres for server/db.js") }, async () => {
+  process.env.DATABASE_URL = testUrl;
+  const db = await import("../server/db-postgres.js");
+  const { assessmentsForAi, addToRiskList, removeFromRiskList, riskListForAdmin, fileRiskAssessments, RiskInputError } = await import("../server/riskAssessment.js");
+  const psql = (sql) => spawnSync("psql", ["-X", "-v", "ON_ERROR_STOP=1", "-At", testUrl, "-c", sql], { encoding: "utf8" });
+  try {
+    psql("DELETE FROM risk_assessment_stocks");
+    assert.deepEqual(addToRiskList({ symbols: "zzrota, ZZROTB zzrotc", username: "admin" }), ["ZZROTA", "ZZROTB", "ZZROTC"]);
+    assert.deepEqual(addToRiskList({ symbols: "ZZROTA" }), [], "already on the list");
+    assert.throws(() => addToRiskList({ symbols: "" }), RiskInputError);
+    assert.throws(() => addToRiskList({ symbols: "ok, !!" }), RiskInputError);
+
+    const first = assessmentsForAi({ platform: "claude", batch: 2 });
+    assert.deepEqual(first.symbols, ["ZZROTA", "ZZROTB"]);
+    assert.deepEqual([first.rotation.waiting, first.rotation.listSize], [1, 3]);
+    fileRiskAssessments({ platform: "claude", assessments: [{ symbol: "ZZROTA", tailRisk: 3, conviction: "high", reason: "x" }, { symbol: "ZZROTB", tailRisk: 1, conviction: "low", reason: "y" }] });
+    // Claude moves on to C; A and B wait out their cool-down. Grok starts from the top.
+    assert.deepEqual(assessmentsForAi({ platform: "claude", batch: 2 }).symbols, ["ZZROTC"]);
+    assert.deepEqual(assessmentsForAi({ platform: "grok", batch: 2 }).symbols, ["ZZROTA", "ZZROTB"]);
+    assert.deepEqual(assessmentsForAi({ symbols: "ZZROTB" }).symbols, ["ZZROTB"]);
+    assert.throws(() => assessmentsForAi({ platform: "bard" }), RiskInputError);
+
+    const admin = riskListForAdmin();
+    assert.deepEqual(admin.stocks.map((s) => s.symbol), ["ZZROTA", "ZZROTB", "ZZROTC"]);
+    assert.equal(admin.stocks[0].latest.tailRisk, 3);
+    assert.equal(admin.stocks[0].tolerancePoints, -3);
+    assert.equal(admin.stocks[2].latest, null);
+    assert.deepEqual(admin.nextByPlatform.claude, ["ZZROTC"]);
+
+    // Tickers users monitor that are not on the list are suggested, most watched first, and can be added in one go.
+    const users = ["zzrot-user-1", "zzrot-user-2"].map((name) => db.createUser({ id: crypto.randomUUID(), username: name, passwordHash: "x" }));
+    db.insertMonitoredStock(users[0].id, "ZZROTD");
+    db.insertMonitoredStock(users[1].id, "ZZROTD");
+    db.insertMonitoredStock(users[0].id, "ZZROTA");
+    const suggested = riskListForAdmin().monitored.filter((m) => m.symbol.startsWith("ZZROT"));
+    assert.deepEqual(suggested, [
+      { symbol: "ZZROTD", users: 2, onList: false },
+      { symbol: "ZZROTA", users: 1, onList: true },
+    ]);
+    assert.ok(addToRiskList({ fromMonitored: true }).includes("ZZROTD"));
+    assert.deepEqual(addToRiskList({ fromMonitored: true }), [], "nothing left to add");
+    assert.equal(removeFromRiskList("zzrotd"), true);
+
+    assert.equal(removeFromRiskList("zzrotc"), true);
+    assert.equal(removeFromRiskList("ZZROTC"), false);
+    assert.equal(db.listRiskAssessmentStocks().length, 2);
+  } finally {
+    psql("DELETE FROM risk_assessment_stocks WHERE symbol LIKE 'ZZROT%'");
+    psql("DELETE FROM stock_risk_assessments WHERE symbol LIKE 'ZZROT%'");
+    psql("DELETE FROM users WHERE username LIKE 'zzrot-user-%'");
   }
 });
