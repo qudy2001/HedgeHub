@@ -5,6 +5,7 @@ import Sparkline from "../Sparkline.jsx";
 import OptionDistribution from "../OptionDistribution.jsx";
 import SeekingAlphaCharts from "../SeekingAlphaCharts.jsx";
 import { NetworkChart, QuadrantChart, StreamChart, TimelineChart } from "../TopicRadar.jsx";
+import { FocusNetwork, LinkFlow, SentimentLadder, SplitScatter, TickerMatrix } from "../TopicRadarViews.jsx";
 import { cleanSnapshotHtml } from "./capture.js";
 
 // Draws a saved snapshot again: the frozen HTML as saved, and each live chart (capture.js) mounted into its slot
@@ -19,6 +20,11 @@ const REPLAY = {
   "tr-quadrant": (props) => <QuadrantChart {...props} onSelect={noop} />,
   "tr-network": (props) => <NetworkChart {...props} onSelect={noop} />,
   "tr-timeline": (props) => <TimelineChart {...props} onSelect={noop} />,
+  "tr-ladder": (props) => <SentimentLadder {...props} onSelect={noop} />,
+  "tr-scatter": (props) => <SplitScatter {...props} onSelect={noop} />,
+  "tr-matrix": (props) => <TickerMatrix {...props} />,
+  "tr-flow": (props) => <LinkFlow {...props} />,
+  "tr-focus": (props) => <FocusNetwork {...props} />,
 };
 
 class ChartBoundary extends Component {

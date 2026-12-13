@@ -2,7 +2,7 @@
 
 **English** · [中文](../../zh/topology/07-topic-radar/README.md) · [Back to README](../../../README.md) · Previous: [Quant engine](../06-quant-engine/README.md) · Next: [Seeking Alpha](../08-seeking-alpha/README.md)
 
-A deep-analysis lane for social-media and news topics. An AI platform researches each topic, files one structured snapshot per topic per run through the MCP server, and HedgeHub draws the accumulated snapshots as four views: attention over time, sentiment against momentum, links between topics and tickers, and each topic's version history.
+A deep-analysis lane for social-media and news topics. An AI platform researches each topic, files one structured snapshot per topic per run through the MCP server, and HedgeHub draws the accumulated snapshots: attention over time, sentiment and momentum, links between topics and tickers, and each topic's version history.
 
 On the topology it sits in the centre column between the Daily desk and TradingAgents, and it reaches into three other sections: the MCP server ([AI research](../02-ai-research/README.md)), one PostgreSQL table ([Runtime and storage](../03-runtime-storage/README.md)) and one page in Main ([Outputs](../05-outputs/README.md)).
 
@@ -20,8 +20,10 @@ On the topology it sits in the centre column between the Daily desk and TradingA
 - [What one snapshot holds](#what-one-snapshot-holds)
 - [The page](#the-page)
   - [Attention stream](#attention-stream)
-  - [Sentiment and momentum](#sentiment-and-momentum)
-  - [Relation network](#relation-network)
+  - [Sentiment ladder](#sentiment-ladder)
+  - [Movers](#movers)
+  - [Sentiment and momentum map](#sentiment-and-momentum-map)
+  - [Links: matrix, strongest links and focused network](#links-matrix-strongest-links-and-focused-network)
   - [Possible duplicates](#possible-duplicates)
   - [Lifecycle timeline](#lifecycle-timeline)
 - [Rules](#rules)
@@ -112,7 +114,7 @@ Open **Main → Analysis → Social & News** (`/builder/radar`; it is also avail
 
 <img src="../../images/product/main-topic-radar.png" alt="Social & News page in demo mode: sidebar link, source and window controls, summary row and the attention stream" width="100%">
 
-Two controls apply to all four views:
+Two controls apply to every view:
 
 - **Source**: All, Social media or News. A topic can be analysed through both lenses, and the two attention scales are not the same thing, so a topic is always read through one lens at a time. With All, that is the lens of its newest snapshot.
 - **Window**: 30 or 90 days.
@@ -120,6 +122,19 @@ Two controls apply to all four views:
 The summary row counts the topics analysed, the runs in the window, the latest run and its platform, the topics gaining ten points of attention or more in a week, and the topics flagged with high manipulation risk.
 
 Before the first analysis run there is nothing to draw. The page then explains how to start and offers **Preview with sample data**.
+
+Below the attention stream come six views, in this order. Each is a section that folds open and shut by its heading, and the browser remembers which are open. The three meant for a quick look start open; the three meant for digging deeper start folded.
+
+| # | View | Starts | Question it answers |
+|---|---|---|---|
+| 1 | Sentiment ladder | open | Which way is the mood on each topic? |
+| 2 | Movers | open | What changed most, and what is the full story of one topic? |
+| 3 | Sentiment and momentum map | folded | Where does each topic sit on attention momentum and sentiment, and where may it go? |
+| 4 | Ticker × topic links | open | Which topics link to which tickers, and does the news lean for or against a ticker? |
+| 5 | Strongest links | folded | What are the 20 strongest topic-to-ticker links? |
+| 6 | Focused network | folded | What is one topic or ticker linked to? |
+
+Until 13 December 2026 the page drew sentiment and momentum as one bubble chart and the links as one force-directed network. With 40 or more topics both became too crowded to read, so they were split into the views above. Page snapshots saved before then still replay the old charts.
 
 ### Attention stream
 
@@ -129,24 +144,34 @@ Each band is one topic. Its width on a day is the attention index of the run tha
 
 Pointing at a band opens a card for that topic, shown pinned in the picture above. It gives the attention index and net sentiment on the day under the pointer next to the latest readings, the 7-day change, the peak in the window, the stage and version, the manipulation risk, the AI's outlook for the next five trading days, the opening lines of the newest analysis, and up to three pieces of evidence and three key sources from the newest snapshot, those filed with a link first. Clicking the band selects the topic and pins the card, so its links can be opened in a new tab; Esc, the close button or a click on empty chart space releases it. The folded band's card lists the topics inside it, and once pinned each of them can be selected. The evidence and sources are the ones the AI chose to cite, not posts ranked by reach: snapshots carry no engagement counts.
 
-### Sentiment and momentum
+### Sentiment ladder
 
-<img src="../../images/product/topic-radar-quadrant.png" alt="Sentiment and momentum quadrant with one topic's 30-day path, model range, AI direction call and blended projection" width="100%">
+<img src="../../images/product/topic-radar-ladder.png" alt="Sentiment ladder: one bar per topic from most bullish to most bearish, with the 7-day change on the right" width="100%">
 
-Each bubble is a topic's latest run.
+One row per topic, sorted from the most bullish to the most bearish latest net sentiment. Bar length is net sentiment and colour its direction (bullish at +15 or above, bearish at −15 or below). A faint bar means the topic holds little attention. The right-hand column is the 7-day change in attention. The dot after the name is the source (purple social, orange news), ⚠ marks high manipulation risk and ≈ a possible duplicate. Clicking a row selects the topic. Topics whose latest run is more than eight days old are left off this and the next two views.
 
-- **Horizontal**: attention momentum, the attention index now minus the index seven days earlier.
-- **Vertical**: net sentiment.
-- **Size**: the attention index.
-- **Dashed amber ring**: high manipulation risk.
+### Movers
 
-Topics whose latest run is more than eight days old are left off this view.
+<img src="../../images/product/topic-radar-movers.png" alt="Movers table sorted by biggest movers, with the selected topic's trajectory chart and detail on the right" width="100%">
 
-By default each bubble shows only its **model range**, the shaded cone. Pointing at a bubble adds its 30-day path (one node per run), the AI's direction call and the blended projection. A projection has up to three parts:
+A table of the topics, sorted by default by biggest movers: the size of the 7-day attention change times the attention index. Clicking a column header sorts by it and a second click reverses it. The table shows the top 15 with a button for the rest.
+
+| Column | Meaning |
+|---|---|
+| Topic | Name, source dot, category, ⚠ and ≈ marks |
+| Attention | The attention index, with a bar |
+| 7-day change | Attention now minus seven days earlier |
+| Sentiment | Latest net sentiment |
+| 30-day attention | Sparkline of the attention index of each run in the last 30 days |
+| AI call (5 days) | The AI's sentiment direction for the next five trading days; pointing at it shows the attention direction, conviction and reason |
+
+Clicking a row fills the right-hand side. At the top is a chart of the topic's last 30 runs: attention with the trend model's range for the next five runs (80% outside, 50% inside), and net sentiment with the AI's direction call as an arrow. Below it is the full detail: the latest readings, stage and version, the AI's outlook and the projected position, the analysis text, confirmed and unconfirmed evidence with source links, key sources, dated events and the version list. Selecting a topic in any other view selects it here too.
+
+A projection has up to three parts:
 
 | Part | What it is | Needs |
 |---|---|---|
-| Trend model | Damped-trend exponential smoothing of the topic's own attention and sentiment, five runs ahead. The cone is the spread of the model's own one-step errors: 80% outside, 50% inside | Three runs |
+| Trend model | Damped-trend exponential smoothing of the topic's own attention and sentiment, five runs ahead. The range is the spread of the model's own one-step errors: 80% outside, 50% inside | Three runs |
 | AI call | The direction the AI gave for the next five trading days. The AI is asked for direction only, so the size of the move is the topic's own typical five-run move | An outlook in the latest snapshot |
 | Blend | The two combined | Either one |
 
@@ -160,32 +185,63 @@ The blend moves from the model's end point toward the AI's by a weight set by th
 
 $$\mathrm{blend} = \mathrm{model} + w \cdot (\mathrm{AI} - \mathrm{model}) \qquad w = 0.3,\ 0.5,\ 0.7 \ \text{for low, medium, high conviction}$$
 
-When the AI's target sits inside the model's 80% range on both axes the label reads "consistent"; otherwise "diverges". The three weights are starting values chosen by judgement and have not been calibrated against outcomes.
+When the AI's target sits inside the model's 80% range on both axes the detail reads "the two agree"; otherwise "the two diverge". The three weights are starting values chosen by judgement and have not been calibrated against outcomes.
 
-### Relation network
+### Sentiment and momentum map
 
-<img src="../../images/product/topic-radar-network.png" alt="Relation network with a link's dialog open and the selected topic's detail on the right" width="100%">
+<img src="../../images/product/topic-radar-scatter.png" alt="Sentiment and momentum map: a Social panel and a News panel, numbered bubbles, one topic's path, range, AI call and blended projection" width="100%">
 
-Nodes are hollow rings coloured by kind, and links are curves.
+The two-axis view, with one panel per source.
 
-| Node | Meaning |
-|---|---|
-| Red diamond | The selected topic |
-| Purple ring | Social-media topic |
-| Orange ring | News topic |
-| Green ring | Ticker |
-| Grey dashed ring | A theme named in a link that HedgeHub holds no topic for yet |
-| Grey solid ring | A HedgeHub topic that has no snapshot in this view |
+- **Horizontal**: attention momentum, the 7-day change. The axis is symmetric, so losing and gaining attention are drawn equally wide.
+- **Vertical**: net sentiment.
+- **Numbered bubbles**: the six largest topics of each panel by attention, sized by it and named in the key underneath. There are no labels on the chart itself.
+- **Grey dots**: the other topics.
+- **Dashed amber ring**: high manipulation risk.
 
-A link's colour runs from −1 (opposes) to +1 (supports) and its weight shows strength; the value is the direction times the strength the AI gave, divided by 100. Two palettes are offered: blue to pink, or red to green. Pointing at a link opens a dialog with the reason, direction, strength, which topic's run reported it, when it was first observed, the date of the reading and the sources filed with it. When two topics each report a link to the other, the stronger report is drawn and the other is noted in the dialog.
+Nothing else is drawn until you point at a topic. Then it shows its 30-day path (one node per run), the trend model's range at its end point (shaded: 80% outside, 50% inside), the AI's direction call (blue arrow) and the blended projection (dotted line), with a small card of its readings. All of it is projected, not observed.
 
-The slider replays the network day by day across the window. Positions are computed once for the whole replay, so a node keeps its place while links appear and strengthen.
+### Links: matrix, strongest links and focused network
 
-Selecting a topic, here or in any other view, fills the panel on the right: the latest readings, stage and version, the AI's outlook and the projected position, the analysis text, confirmed and unconfirmed evidence with source links, key sources, dated events and the version list.
+The three link views read the same links: the ones filed with each topic's snapshot as of one date. A bar above them holds the controls they share:
+
+- **Link colours**: blue to pink, or red to green. A link's colour runs from −1 (opposes) to +1 (supports); the value is the direction times the strength the AI gave, divided by 100.
+- **Replay** and the date slider: step through the window day by day. When two topics each report a link to the other, the stronger report is used and the other is noted in the link's detail.
+
+Every link's detail shows the reason, direction, strength, which topic's run reported it, when it was first observed, the date of the reading and the sources filed with it.
+
+#### Ticker × topic links
+
+<img src="../../images/product/topic-radar-matrix.png" alt="Ticker by topic matrix with one cell selected and its rationale and sources on the right" width="100%">
+
+Rows are tickers, those with the most links first. Columns are topics, grouped Social, News and other topics (named in a link but not analysed in this view; a theme HedgeHub holds no topic for yet is in italics), larger attention first. A filled cell is a link, coloured by its value; empty cells are pale. **Net** adds up each ticker's links: to the right the topics filed about it lean supporting, to the left opposing. Clicking a cell shows the link's detail on the right. Clicking a ticker or topic name opens it in the focused network. The list of [possible duplicates](#possible-duplicates) sits under the matrix.
+
+Only topic-to-ticker links are cells. Links between two topics appear in the focused network.
+
+#### Strongest links
+
+<img src="../../images/product/topic-radar-flow.png" alt="Strongest links: topics on the left, tickers on the right, joined by bands whose width is link strength" width="100%">
+
+The 20 strongest topic-to-ticker links as bands: topics on the left (coloured by source), tickers on the right, band width for strength and colour for direction. Tickers are ordered by the average place of their topics, which keeps most bands from crossing. Pointing at a topic or ticker shows only its bands; clicking it opens it in the focused network.
+
+#### Focused network
+
+<img src="../../images/product/topic-radar-focus.png" alt="Focused network around TSLA: the topics linked to it on the left, and one link's detail on the right" width="100%">
+
+One topic or ticker in the centre with only its own neighbourhood, at most eight a side.
+
+| Centre | Left | Right |
+|---|---|---|
+| A topic | Topics it links to directly, then topics that share one of its tickers | Tickers it links to |
+| A ticker | Topics that link to it | Tickers it links to directly, then tickers named by the same topics |
+
+Solid lines are links the AI filed, coloured and weighted as above, with their value; clicking one shows its detail on the right. Dashed grey lines are indirect: they only share a ticker or a topic with the centre, which the label under the node names. Rings are coloured by kind: purple social topic, orange news topic, green ticker, grey dashed a theme HedgeHub holds no topic for yet, grey solid a topic with no snapshot in this view.
+
+The view follows the selected topic until you click a node in it, a name in the matrix or a node in the strongest links; those also open the section and scroll to it. Clicking a node moves the focus there, and **Back** returns to the previous one.
 
 ### Possible duplicates
 
-<img src="../../images/product/topic-radar-duplicates.png" alt="Possible duplicates under the relation network: one pair with its score and what the two topics share, and the decisions taken so far" width="100%">
+<img src="../../images/product/topic-radar-duplicates.png" alt="Possible duplicates under the ticker by topic matrix: one pair with its score and what the two topics share, and the decisions taken so far" width="100%">
 
 Two AI platforms often open the same story under two titles, and each topic then collects half of the history. HedgeHub compares the topics analysed in the last 30 days pair by pair and flags the pairs that look like one story. The score only flags a pair: whether two topics are merged is decided by the AI, or by an admin on the page.
 
@@ -202,14 +258,14 @@ The reference name matters. In a hand-written test, the same story under two unr
 | Who decides | How | When |
 |---|---|---|
 | The AI, which leads | `list_topic_analysis` lists the possible duplicates of the topic it is about to analyse. In that topic's next snapshot it names a duplicate in `predecessors` as `merged`, or in `keepSeparate` with a reason | On every run |
-| An admin | The list under the network offers "Merge into" either topic, which asks for confirmation, and "Keep separate" | At any time; expected to be rare |
+| An admin | The list under the ticker × topic matrix offers "Merge into" either topic, which asks for confirmation, and "Keep separate" | At any time; expected to be rare |
 
 - **Merged** is final. The topic that was folded in takes no further snapshots: the server refuses them and names the topic to file under. On the timeline its lane ends with "Merged into" and a ribbon joins the two lanes.
 - **Kept separate** stops the pair being offered again. It can still be merged later.
 - Every decision is listed under "Decisions so far" with who took it and the score at that moment, which is the record the threshold will be tuned from.
 - A decision never changes a topic's weight, scores or summary. The folded topic stays in the topic list, where the Daily desk's own rules still apply to it.
 
-On the network a dotted line labelled "Merge?" joins the two topics of a pair while the slider is at the latest date.
+Both topics of a pair carry a ≈ mark in the sentiment ladder, the movers table and the matrix column headers.
 
 ### Lifecycle timeline
 
@@ -231,7 +287,7 @@ One lane per topic, oldest first, up to ten lanes. A lane is cut into the versio
 1. Start the MCP server (an optional Compose profile) and connect it to the AI platform: see the [deployment guide](../../deployment.md#optional-integrations) and `mcp-server/README.md`.
 2. `MCP_ACCESS_TOKEN` may hold several tokens separated by commas, so each AI platform can have its own. After an upgrade, refresh the connector on the AI platform so it lists all eight tools with their current fields (`referenceName` and `keepSeparate` were added to `submit_topic_analysis`).
 3. In **Admin → Analysis tasks**, open the **Social & News** group, choose the focus, platform and language, and copy the prompt into the AI platform. Run it once by hand, read the report, then schedule it.
-4. Open **Main → Analysis → Social & News**. The stream and the network fill in after the first run; the model range appears once a topic has three runs.
+4. Open **Main → Analysis → Social & News**. The stream, the ladder, the movers and the link views fill in after the first run; the model range appears once a topic has three runs.
 
 The feature needs the PostgreSQL backend. On SQLite the page says so and stays empty.
 
@@ -244,8 +300,8 @@ The feature needs the PostgreSQL backend. On SQLite the page says so and stays e
 | MCP tools | `mcp-server/src/server.js` |
 | API routes | `server/index.js` (`/api/gpt/market-topics/analysis`), `server/builder/service.js` (`/api/builder/topic-radar`, `/api/builder/topic-radar/merge-decision`) |
 | Prompt | `shared/aiScheduleTemplates.js`, `shared/aiScheduleTemplates.zh.js` |
-| Chart arithmetic | `shared/topicRadar.js` |
+| Chart arithmetic | `shared/topicRadar.js` (including `linkTable` and `focusModel` for the link views) |
 | Possible duplicates | `shared/topicSimilarity.js` (score), `server/topicMerges.js` (decisions) |
-| Page | `src/builder/TopicRadar.jsx`, `src/builder/topicRadar.css` |
+| Page | `src/builder/TopicRadar.jsx` (page, stream, timeline, topic detail), `src/builder/TopicRadarViews.jsx` (the six views), `src/builder/topicRadar.css` |
 | Sample data | `shared/topicRadarSample.js` |
-| Tests | `tests/topicSnapshots.test.js`, `tests/topicRadar.test.js`, `tests/topicRadarApi.test.js`, `tests/marketTopicSnapshotsDb.test.js`, `tests/mcpTopicAnalysis.test.js`, `tests/topicSimilarity.test.js`, `tests/topicMergesDb.test.js` |
+| Tests | `tests/topicSnapshots.test.js`, `tests/topicRadar.test.js`, `tests/topicRadarApi.test.js`, `tests/topicRadarLinks.test.js`, `tests/marketTopicSnapshotsDb.test.js`, `tests/mcpTopicAnalysis.test.js`, `tests/topicSimilarity.test.js`, `tests/topicMergesDb.test.js` |

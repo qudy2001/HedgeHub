@@ -568,3 +568,165 @@ svg .tr-ink-ai { fill: var(--tr-ai); }
 .tr-dupe-row em { font-style: normal; color: var(--s-muted); }
 .tr-dupe-tag { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; border: 1px solid var(--s-line); }
 .tr-dupe-tag.merged { color: var(--tr-ribbon); border-color: var(--tr-ribbon); }
+
+/* ---- folding sections and the six views (TopicRadarViews.jsx) ---------------------------------------------- */
+.tr-page {
+  --tr-src-social: var(--tr-ring-social);
+  --tr-src-news: var(--tr-ring-news);
+  --tr-src-ticker: var(--tr-ring-ticker);
+}
+.tr-fold > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  user-select: none;
+}
+.tr-fold > summary::-webkit-details-marker { display: none; }
+.tr-fold > summary::before {
+  content: "▸";
+  color: var(--s-muted);
+  font-size: 12px;
+  display: inline-block;
+  width: 10px;
+  transition: transform 0.15s;
+}
+.tr-fold[open] > summary::before { transform: rotate(90deg); }
+.tr-fold > summary h2 { font-size: 15px; font-weight: 600; }
+.tr-fold-hint { color: var(--s-muted); font-size: 11.5px; }
+.tr-fold:not([open]) > summary .tr-fold-hint::after { content: " · click to open"; }
+.tr-fold-note {
+  color: var(--s-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+  margin: 4px 0 10px 20px;
+  max-width: 980px;
+}
+.tr-page .tr-linkbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 16px;
+  margin-bottom: 12px;
+  font-size: 11px;
+}
+.tr-linkbar > b { font-size: 13px; }
+.tr-wide { display: block; width: 100%; min-width: 780px; height: auto; }
+.tr-small { font-size: 11px; margin-top: 4px; }
+.studio .tr-link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  min-height: 0;
+  color: var(--s-green);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.tr-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+i.tr-src-social, .tr-flow-node.tr-src-social { background: var(--tr-src-social); }
+i.tr-src-news { background: var(--tr-src-news); }
+svg .tr-src-social { fill: var(--tr-src-social); }
+svg .tr-src-news { fill: var(--tr-src-news); }
+svg .tr-src-ticker { fill: var(--tr-src-ticker); }
+svg .tr-src-unanalysed, svg .tr-src-unresearched { fill: var(--tr-ring-off); }
+svg .tr-ink-src-social { fill: var(--tr-src-social); }
+svg .tr-ink-src-news { fill: var(--tr-src-news); }
+svg .tr-ink-src-unanalysed, svg .tr-ink-src-unresearched { fill: var(--s-muted); }
+.tr-mark-risk { color: var(--tr-risk); margin-left: 5px; }
+.tr-mark-dup { color: var(--tr-ribbon); margin-left: 5px; font-weight: 700; }
+.tr-row { cursor: pointer; }
+.tr-row-bg { fill: transparent; }
+.tr-row:hover .tr-row-bg { fill: var(--s-tint); }
+.tr-row-bg.on { fill: var(--s-tint); stroke: var(--s-line); }
+.tr-page svg .tr-row-label { fill: var(--s-text); font-size: 11.5px; }
+.tr-page svg .tr-row-label.on,
+.tr-page svg .tr-row-label.strong { font-weight: 700; }
+.tr-page svg .tr-group { font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; }
+.tr-frame.tr-dash, .tr-now { stroke: var(--s-line); stroke-dasharray: 3 4; }
+
+/* movers */
+.tr-movers { min-width: 0; overflow-x: auto; }
+.tr-movers-bar { display: flex; gap: 12px; align-items: baseline; font-size: 11px; margin-bottom: 4px; }
+.tr-movers table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tr-movers th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--s-muted);
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--s-line);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.tr-movers th.plain { cursor: default; }
+.tr-movers th.on { color: var(--s-text); }
+.tr-movers th.on.desc::after { content: " ▾"; }
+.tr-movers th.on.asc::after { content: " ▴"; }
+.tr-movers td { padding: 5px 8px; border-bottom: 1px solid var(--s-line); white-space: nowrap; vertical-align: middle; }
+.tr-movers tbody tr { cursor: pointer; }
+.tr-movers tbody tr:hover { background: var(--s-tint); }
+.tr-movers tbody tr.on { background: var(--s-tint); box-shadow: inset 3px 0 0 var(--s-green); }
+.tr-movers td.num { font-variant-numeric: tabular-nums; }
+.tr-movers-topic span { font-weight: 500; }
+.tr-cat { font-style: normal; font-size: 10px; color: var(--s-muted); border: 1px solid var(--s-line); border-radius: 8px; padding: 0 6px; margin-left: 6px; }
+.tr-att-bar { display: inline-block; height: 6px; border-radius: 3px; background: var(--tr-neutral); opacity: 0.6; margin-right: 6px; vertical-align: 1px; }
+.tr-move { vertical-align: -1px; margin-right: 4px; }
+.tr-move line { stroke: var(--s-line); }
+.tr-move rect.up { fill: var(--s-text); }
+.tr-move rect.down { fill: var(--tr-neutral); }
+.tr-pill { display: inline-block; min-width: 42px; text-align: center; border-radius: 10px; padding: 0 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tr-pill-bullish { color: var(--tr-bull); background: color-mix(in srgb, var(--tr-bull) 15%, transparent); }
+.tr-pill-bearish { color: var(--tr-bear); background: color-mix(in srgb, var(--tr-bear) 15%, transparent); }
+.tr-pill-neutral { color: var(--s-text); background: color-mix(in srgb, var(--tr-neutral) 18%, transparent); }
+.tr-spark polyline { fill: none; stroke: var(--tr-neutral); stroke-width: 1.4; }
+.tr-spark circle { fill: var(--s-text); }
+.tr-ai-cell b { font-weight: 600; }
+
+/* trajectory */
+.tr-trajectory { border: 1px solid var(--s-line); border-radius: 10px; padding: 8px 10px 6px; margin-bottom: 10px; }
+.tr-trajectory svg { display: block; width: 100%; height: auto; }
+.tr-cone { fill: var(--tr-neutral); stroke: none; }
+.tr-cone.outer { opacity: 0.18; }
+.tr-cone.inner { opacity: 0.3; }
+.tr-hist { fill: none; stroke: var(--s-text); stroke-width: 1.8; stroke-linejoin: round; }
+.tr-hist.thin { stroke-width: 1.3; opacity: 0.8; }
+.tr-proj { fill: none; stroke: var(--s-text); stroke-width: 1.4; stroke-dasharray: 3 3; }
+.tr-seg { stroke-width: 1.8; stroke-linecap: round; }
+.tr-trail-dot { fill: var(--s-text); }
+
+/* split scatter */
+.tr-scatter-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+.tr-scatter { border: 1px solid var(--s-line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.tr-scatter h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--s-muted); margin-bottom: 4px; }
+.tr-scatter svg { display: block; width: 100%; height: auto; }
+.tr-dot-small { fill: var(--tr-ring-off); cursor: pointer; }
+.tr-dot-small:hover, .tr-dot-small.on { fill: var(--s-text); }
+.tr-scatter-card { fill: var(--s-panel); stroke: var(--s-line); }
+.tr-scatter-key { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; font-size: 11.5px; }
+.tr-scatter-key li { cursor: pointer; border-radius: 4px; padding: 1px 4px; }
+.tr-scatter-key li:hover, .tr-scatter-key li.on { background: var(--s-tint); }
+
+/* matrix */
+.tr-matrix { overflow-x: auto; min-width: 0; }
+.tr-matrix svg { display: block; }
+.tr-mx-empty { fill: var(--tr-net-bg); }
+.tr-mx-cell { cursor: pointer; }
+.tr-mx-cell:hover, .tr-mx-cell.on { stroke: var(--s-text); stroke-width: 2; }
+.tr-mx-cross { fill: var(--s-tint); }
+.tr-page svg .tr-mx-col { fill: var(--s-muted); font-size: 10.5px; cursor: pointer; }
+.tr-page svg .tr-mx-col.off { font-style: italic; }
+.tr-page svg .tr-mx-row { fill: var(--s-text); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.tr-page svg .tr-mx-col:hover, .tr-page svg .tr-mx-col.on, .tr-page svg .tr-mx-row:hover, .tr-page svg .tr-mx-row.on { fill: var(--s-green); }
+.tr-link-detail .tr-tip-title { display: flex; justify-content: space-between; gap: 8px; }
+
+/* flow + focus */
+.tr-flow-node { cursor: pointer; }
+.tr-focus-bar { display: flex; gap: 12px; align-items: baseline; font-size: 11px; margin-bottom: 4px; }
+.tr-focus-edge { stroke-linecap: round; }
+.tr-focus-indirect { stroke: var(--tr-ring-off); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.tr-ring.tr-focus-node { stroke-width: 3; }
+.tr-ring.tr-focus-center { stroke-width: 4; }
+.tr-page svg .tr-node-label.inside { fill: var(--s-text); }
+.tr-focus-svg { display: block; width: 100%; min-width: 640px; height: auto; }

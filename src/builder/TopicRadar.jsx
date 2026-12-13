@@ -1,7 +1,9 @@
 // Topic Radar (shown to users as "Social & News"; the code, the address /builder/radar and the template id keep the
 // first name): the page behind the "Social & News" link in Main. It draws the analysis snapshots an AI files through
 // the connector (submit_topic_analysis) as four views - attention stream, sentiment and momentum quadrant, relation
-// network and lifecycle timeline - plus the detail of the selected topic. All arithmetic lives in
+// network and lifecycle timeline - plus the detail of the selected topic. Since 2026-12-13 the quadrant and the network
+// are no longer on the page (they stay exported for saved page snapshots): the six views in TopicRadarViews.jsx read
+// the same data, three open by default and three folded away for digging deeper. All arithmetic lives in
 // shared/topicRadar.js; this file only draws. Nothing on the page feeds position scoring.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -21,6 +23,7 @@ import {
 } from "../../shared/topicRadar.js";
 import { sampleTopicRadar } from "../../shared/topicRadarSample.js";
 import { SnapshotSlot, useSnapshotChart } from "./snapshots/capture.js";
+import { FocusNetwork, LinkFlow, MoversTable, PALETTES, SentimentLadder, SplitScatter, TickerMatrix, TopicTrajectory } from "./TopicRadarViews.jsx";
 import "./topicRadar.css";
 
 const DAY = 86_400_000;
@@ -553,10 +556,6 @@ export function QuadrantChart({ model, selectedId, onSelect }) {
 }
 
 // ---- C. relation network ---------------------------------------------------------------------------------------
-const PALETTES = {
-  blue: { label: "Blue / pink", neg: [58, 160, 216], pos: [240, 69, 126] },
-  redgreen: { label: "Red / green", neg: [232, 106, 116], pos: [52, 178, 136] }
-};
 const NET_W = 760;
 const NET_H = 440;
 
@@ -1111,6 +1110,42 @@ const Toggle = ({ label, value, options, onChange }) => (
   </span>
 );
 
+// The page's sections fold open and shut; which are open is remembered in the browser. The ladder, the movers and
+// the matrix are for a quick look and start open; the map, the flow and the focused network are for digging deeper.
+const FOLDS_KEY = "hh-social-news-open";
+const FOLDS_DEFAULT = { ladder: true, movers: true, scatter: false, matrix: true, flow: false, focus: false };
+function useFolds() {
+  const [open, setOpen] = useState(() => {
+    try {
+      return { ...FOLDS_DEFAULT, ...JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "{}") };
+    } catch {
+      return FOLDS_DEFAULT;
+    }
+  });
+  const set = useCallback((id, value) => {
+    setOpen((current) => {
+      if (current[id] === value) return current;
+      const next = { ...current, [id]: value };
+      try {
+        localStorage.setItem(FOLDS_KEY, JSON.stringify(next));
+      } catch {
+        // private mode: the choice lasts for this visit only
+      }
+      return next;
+    });
+  }, []);
+  return [open, set];
+}
+const Fold = ({ id, title: heading, hint, open, onToggle, foldRef, children }) => (
+  <details className="panel tr-panel tr-fold" open={open} ref={foldRef} onToggle={(event) => onToggle(id, event.currentTarget.open)}>
+    <summary>
+      <h2>{heading}</h2>
+      {hint ? <span className="tr-fold-hint">{hint}</span> : null}
+    </summary>
+    {open ? children : null}
+  </details>
+);
+
 export default function TopicRadar({ demo = false, theme = "light", isAdmin = false, symbol = "" }) {
   const [live, setLive] = useState(null);
   const [error, setError] = useState("");
@@ -1121,6 +1156,10 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
   const [palette, setPalette] = useState("blue");
   const [step, setStep] = useState(null);
   const [reloads, setReloads] = useState(0);
+  const [folds, setFold] = useFolds();
+  const [focus, setFocus] = useState(null);
+  const [focusTrail, setFocusTrail] = useState([]);
+  const focusRef = useRef(null);
   const timer = useRef(null);
 
   useEffect(() => {
@@ -1157,6 +1196,32 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
   const steps = useMemo(() => networkSteps(prepared), [prepared]);
   const shownStep = step == null || step >= steps.length ? steps.length - 1 : step;
   const selected = prepared.find((topic) => topic.id === picked) ?? [...prepared].sort((a, b) => b.latest.attention - a.latest.attention)[0] ?? null;
+  // The links as they stood on the date the replay slider shows: one frame for the matrix, the flow and the focus.
+  const frame = useMemo(() => networkAt(prepared, data?.topicIndex ?? [], steps[shownStep] ?? now), [prepared, data, steps, shownStep, now]);
+  const duplicateIds = useMemo(() => [...new Set((data?.similar ?? []).flatMap((pair) => [pair.a.id, pair.b.id]))], [data]);
+  const categoryOf = useMemo(() => new Map(prepared.map((topic) => [topic.id, topic.category]).filter(([, category]) => category)), [prepared]);
+  const focusId = focus && frame.nodes.some((node) => node.id === focus)
+    ? focus
+    : selected && frame.nodes.some((node) => node.id === `t:${selected.id}`)
+      ? `t:${selected.id}`
+      : frame.nodes.find((node) => node.kind === "ticker")?.id ?? null;
+  const moveFocus = (id) => {
+    if (id === focusId) return;
+    setFocusTrail((trail) => (focusId ? [...trail.slice(-19), focusId] : trail));
+    setFocus(id);
+  };
+  // From the matrix or the flow: open the focused network on that node and bring it into view.
+  const openFocus = (id) => {
+    moveFocus(id);
+    setFold("focus", true);
+    requestAnimationFrame(() => focusRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+  const focusBack = focusTrail.length
+    ? () => {
+        setFocus(focusTrail.at(-1));
+        setFocusTrail((trail) => trail.slice(0, -1));
+      }
+    : null;
 
   // An admin's decision on a pair of possible duplicates; the page is reloaded so every chart reflects it.
   const decide = async (topicId, otherTopicId, decision) => {
@@ -1289,76 +1354,96 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
             </div>
           </section>
 
-          <section className="panel tr-panel">
-            <div className="tr-head">
-              <h2>Sentiment and momentum</h2>
-              <p>
-                Each bubble is a topic's latest run; its size is the attention index. The shaded cone is the trend model's range for the next {RADAR_HORIZON_RUNS} runs.
-                Point at a bubble for its 30-day path, the AI's direction call and the blended projection.
-              </p>
-            </div>
+          <Fold id="ladder" title="Sentiment ladder" hint="every topic, most bullish to most bearish" open={folds.ladder} onToggle={setFold}>
+            <p className="tr-fold-note">
+              Bar length is the latest net sentiment; a faint bar means little attention. The right-hand column is the {RADAR_MOMENTUM_DAYS}-day change in
+              attention. Click a topic to select it.
+            </p>
             {quadrant.topics.length ? (
-              <SnapshotSlot name="tr-quadrant" props={{ model: quadrant, selectedId: selected?.id }}>
-                <QuadrantChart model={quadrant} selectedId={selected?.id} onSelect={setPicked} />
+              <SnapshotSlot name="tr-ladder" props={{ model: quadrant, selectedId: selected?.id, duplicateIds }}>
+                <SentimentLadder model={quadrant} selectedId={selected?.id} onSelect={setPicked} duplicateIds={duplicateIds} />
               </SnapshotSlot>
             ) : (
               <p className="tr-none">No topic in this view has been analysed in the last eight days.</p>
             )}
             <div className="tr-legend">
-              <span><i className="tr-key tr-key-risk" />High manipulation risk</span>
-              <span><i className="tr-swatch tr-bg-cone" />Model range: 80% outer, 50% inner (needs three runs)</span>
-              <span><i className="tr-swatch tr-bg-ai" />AI direction call</span>
-              <span>Dotted path = blended projection · Projected, not observed</span>
+              <span><i className="tr-swatch tr-bg-bullish" />Bullish</span>
+              <span><i className="tr-swatch tr-bg-bearish" />Bearish</span>
+              <span><i className="tr-swatch tr-bg-neutral" />Neutral</span>
+              <span><i className="tr-dot tr-src-social" />Social</span>
+              <span><i className="tr-dot tr-src-news" />News</span>
+              <span>⚠ high manipulation risk · ≈ possible duplicate</span>
             </div>
-          </section>
+          </Fold>
 
-          <section className="panel tr-panel">
-            <div className="tr-head">
-              <h2>Relation network</h2>
-              <p>
-                Links the AI reported between topics and tickers. Colour runs from opposing to supporting, weight shows strength; point at a link for its
-                rationale and sources. A dotted line marks two topics that may be the same story. Select a topic to read its detail.
-              </p>
-            </div>
-            <div className="tr-split">
-              <div>
-                <div className="tr-controls tight">
-                  <Toggle label="Link colours" value={palette} onChange={setPalette} options={Object.entries(PALETTES).map(([key, item]) => [key, item.label])} />
-                  <span className="tr-spacer" />
-                  {steps.length > 1 ? (
-                    <span className="tr-replay">
-                      <button type="button" onClick={play}>Replay</button>
-                      <input
-                        type="range"
-                        min="0"
-                        max={steps.length - 1}
-                        value={shownStep}
-                        aria-label="Network date"
-                        onChange={(event) => {
-                          clearInterval(timer.current);
-                          setStep(Number(event.target.value));
-                        }}
-                      />
-                      <b>{dayLabel(steps[shownStep])}</b>
-                    </span>
-                  ) : (
-                    <span className="tr-replay"><b>{steps.length ? dayLabel(steps[0]) : ""}</b></span>
-                  )}
-                </div>
-                <NetworkChart
-                  prepared={prepared}
-                  topicIndex={data.topicIndex}
-                  steps={steps}
-                  step={shownStep}
-                  selectedId={selected?.id}
-                  onSelect={setPicked}
-                  palette={palette}
-                  dark={theme === "dark"}
-                  similar={shownStep === steps.length - 1 ? data.similar ?? [] : []}
-                />
+          <Fold id="movers" title="Movers" hint="biggest changes, with the selected topic's detail" open={folds.movers} onToggle={setFold}>
+            <p className="tr-fold-note">
+              Click a column to sort. Click a topic for its last 30 runs, the trend model's range for the next {RADAR_HORIZON_RUNS} runs (80% outer, 50%
+              inner; needs three runs), the AI's direction call and the full analysis.
+            </p>
+            {quadrant.topics.length ? (
+              <div className="tr-split">
+                <MoversTable model={quadrant} selectedId={selected?.id} onSelect={setPicked} duplicateIds={duplicateIds} categoryOf={categoryOf} />
+                {selected ? (
+                  <div>
+                    <TopicTrajectory key={selected.id} topic={selected} point={quadrant.topics.find((item) => item.id === selected.id)} />
+                    <TopicDetail topic={selected} quadrant={quadrant} />
+                  </div>
+                ) : null}
               </div>
-              {selected ? <TopicDetail topic={selected} quadrant={quadrant} /> : null}
-            </div>
+            ) : (
+              <p className="tr-none">No topic in this view has been analysed in the last eight days.</p>
+            )}
+          </Fold>
+
+          <Fold id="scatter" title="Sentiment and momentum map" hint="Social and News side by side" open={folds.scatter} onToggle={setFold}>
+            <p className="tr-fold-note">
+              Each panel numbers its six largest topics (named in the key underneath); the rest are grey dots. Point at any topic for its 30-day path, the
+              trend model's range (shaded), the AI's direction call (arrow) and the blended projection (dotted). Projected, not observed.
+            </p>
+            {quadrant.topics.length ? (
+              <SnapshotSlot name="tr-scatter" props={{ model: quadrant, selectedId: selected?.id }}>
+                <SplitScatter model={quadrant} selectedId={selected?.id} onSelect={setPicked} />
+              </SnapshotSlot>
+            ) : (
+              <p className="tr-none">No topic in this view has been analysed in the last eight days.</p>
+            )}
+          </Fold>
+
+          <div className="panel tr-linkbar">
+            <b>Links</b>
+            <span className="muted">The three link views below show the links filed as of the date on the slider.</span>
+            <span className="tr-spacer" />
+            <Toggle label="Link colours" value={palette} onChange={setPalette} options={Object.entries(PALETTES).map(([key, item]) => [key, item.label])} />
+            {steps.length > 1 ? (
+              <span className="tr-replay">
+                <button type="button" onClick={play}>Replay</button>
+                <input
+                  type="range"
+                  min="0"
+                  max={steps.length - 1}
+                  value={shownStep}
+                  aria-label="Links date"
+                  onChange={(event) => {
+                    clearInterval(timer.current);
+                    setStep(Number(event.target.value));
+                  }}
+                />
+                <b>{dayLabel(steps[shownStep])}</b>
+              </span>
+            ) : (
+              <span className="tr-replay"><b>{steps.length ? dayLabel(steps[0]) : ""}</b></span>
+            )}
+          </div>
+
+          <Fold id="matrix" title="Ticker × topic links" hint="every link at once" open={folds.matrix} onToggle={setFold}>
+            <p className="tr-fold-note">
+              Rows are tickers (most links first); columns are topics, grouped Social, News and other themes. Colour runs from opposing to supporting and
+              deepens with strength. Net sums each ticker's links. Click a cell for the rationale and sources; click a ticker or topic name to focus on it.
+            </p>
+            <SnapshotSlot name="tr-matrix" props={{ frame, palette, dark: theme === "dark", duplicateIds }}>
+              <TickerMatrix frame={frame} palette={palette} dark={theme === "dark"} duplicateIds={duplicateIds} onFocus={openFocus} onSelectTopic={setPicked} />
+            </SnapshotSlot>
             <Duplicates
               similar={data.similar ?? []}
               decisions={data.mergeDecisions ?? []}
@@ -1368,7 +1453,37 @@ export default function TopicRadar({ demo = false, theme = "light", isAdmin = fa
               onDecide={decide}
               onSelect={setPicked}
             />
-          </section>
+          </Fold>
+
+          <Fold id="flow" title="Strongest links" hint="top 20, topic to ticker" open={folds.flow} onToggle={setFold}>
+            <p className="tr-fold-note">
+              Line width is link strength and colour its direction. Point at a topic or ticker to show only its links; click it to focus on it.
+            </p>
+            <SnapshotSlot name="tr-flow" props={{ frame, palette, dark: theme === "dark" }}>
+              <LinkFlow frame={frame} palette={palette} dark={theme === "dark"} onFocus={openFocus} />
+            </SnapshotSlot>
+          </Fold>
+
+          <Fold id="focus" title="Focused network" hint="one topic or ticker and its neighbours" open={folds.focus} onToggle={setFold} foldRef={focusRef}>
+            <p className="tr-fold-note">
+              The chosen topic or ticker in the centre with only its own links. It follows the selected topic until you click a node here, a matrix name
+              or a flow node.
+            </p>
+            {focusId ? (
+              <SnapshotSlot name="tr-focus" props={{ frame, focusId, palette, dark: theme === "dark" }}>
+                <FocusNetwork key={focusId} frame={frame} focusId={focusId} palette={palette} dark={theme === "dark"} onFocus={moveFocus} onBack={focusBack} onSelectTopic={setPicked} />
+              </SnapshotSlot>
+            ) : (
+              <p className="tr-none">No links were filed with the snapshots on this date.</p>
+            )}
+            <div className="tr-legend">
+              <span><i className="tr-key tr-key-social" />Social topic</span>
+              <span><i className="tr-key tr-key-news" />News topic</span>
+              <span><i className="tr-key tr-key-ticker" />Ticker</span>
+              <span><i className="tr-key tr-key-unresearched" />Not yet researched</span>
+              <span>Dashed grey line = indirect (shares a ticker or topic)</span>
+            </div>
+          </Fold>
 
           <section className="panel tr-panel">
             <div className="tr-head">

@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Social &amp; News: visualisation options (mockup)</title>
+<style>
+  :root{
+    --bg:#0f1719; --card:#152024; --line:#24343a; --text:#e6eef0; --muted:#8fa3a8; --faint:#5d7075;
+    --bull:#3ecf8e; --bear:#ff6f86; --warn:#f0a73a; --social:#9b8cff; --news:#ff9a3c; --ticker:#9be15d;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+  header{position:sticky;top:0;z-index:5;background:rgba(15,23,25,.95);border-bottom:1px solid var(--line);padding:12px 24px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0 12px 0 0}
+  header a{color:var(--muted);text-decoration:none;font-size:13px}
+  header a:hover{color:var(--text)}
+  .spacer{flex:1}
+  main{max-width:1280px;margin:0 auto;padding:20px 24px 80px}
+  .intro{color:var(--muted);max-width:900px}
+  h2.group{margin:36px 0 6px;font-size:20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:16px 0}
+  .card h3{margin:0 0 2px;font-size:16px}
+  .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid var(--line);color:var(--muted);margin-left:8px;vertical-align:2px}
+  .tag.rec{border-color:var(--bull);color:var(--bull)}
+  .note{color:var(--muted);font-size:13px;margin:4px 0 14px;max-width:1000px}
+  .note b{color:var(--text);font-weight:600}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+  .seg button{background:none;border:0;color:var(--muted);padding:4px 11px;font:inherit;font-size:12.5px;cursor:pointer}
+  .seg button.on{background:#1f3b33;color:var(--bull)}
+  .row{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+  .grow{flex:1;min-width:0}
+  .panel{background:#111b1e;border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+  .panel h4{margin:0 0 6px;font-size:13px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  svg text{fill:var(--muted);font-size:11px}
+  .muted{color:var(--muted)} .faint{color:var(--faint)}
+  /* table */
+  table.movers{width:100%;border-collapse:collapse;font-size:13px}
+  table.movers th{text-align:left;color:var(--muted);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none}
+  table.movers th:hover{color:var(--text)}
+  table.movers th.sorted::after{content:" ▾"}
+  table.movers td{white-space:nowrap;padding:6px 8px;border-bottom:1px solid #1c2a2f;vertical-align:middle}
+  table.movers tr{cursor:pointer}
+  table.movers tbody tr:hover{background:#18272c}
+  table.movers tr.sel{background:#1b3029}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:1px}
+  .chip{font-size:10.5px;color:var(--faint);border:1px solid var(--line);border-radius:8px;padding:0 6px;margin-left:6px}
+  .pill{display:inline-block;min-width:44px;text-align:center;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600}
+  .warn{color:var(--warn);margin-left:5px;font-size:12px}
+  .dup{color:var(--muted);margin-left:5px;font-size:12px}
+  .ai{font-weight:700}
+  .num{font-variant-numeric:tabular-nums}
+  /* matrix */
+  .mx-wrap{overflow:auto}
+  .mx-cell{cursor:pointer}
+  .mx-cell:hover{stroke:#fff;stroke-width:1.5}
+  .detail p{margin:6px 0}
+  .src{color:var(--faint);font-size:12px}
+  select{background:#111b1e;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit;font-size:13px}
+  .crumbs{font-size:12px;color:var(--muted);margin-left:10px}
+  .crumbs span{cursor:pointer;text-decoration:underline dotted}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px;align-items:center}
+  .grad{display:inline-block;width:90px;height:6px;border-radius:3px;vertical-align:middle;margin-right:6px}
+  .hit{cursor:pointer}
+  .sckey{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;font-size:12px;margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Social &amp; News · visual options</h1>
+  <a href="#c1">1 · Sentiment &amp; momentum</a>
+  <a href="#c2">2 · Relation network</a>
+  <span class="spacer"></span>
+  <span class="muted" style="font-size:12px">Link colours</span>
+  <span class="seg" id="palette"><button data-p="bp" class="on">Blue / pink</button><button data-p="rg">Red / green</button></span>
+</header>
+<main>
+<p class="intro">A clickable mockup of every option. The data is a <b>made-up sample</b> based on the 13 Dec screenshot (topic names, attention, momentum and sentiment roughly match; links, rationales and sources are invented). Each option uses the same data, so you can compare them directly.</p>
+
+<h2 class="group" id="c1">1 · Sentiment &amp; momentum: replacing the bubble chart</h2>
+
+<!-- 1A -->
+<section class="card">
+  <h3>1A · Movers table with sparklines <span class="tag rec">recommended</span></h3>
+  <p class="note"><b>Good for:</b> a quick look. Sorted by biggest movers (|7-day change| × attention) by default; click any header to re-sort. <b>Click a row</b> to open that topic's trajectory and projection on the right. <b>Trade-off:</b> no single picture of "where the market mood sits".</p>
+  <div style="margin-bottom:10px"><span class="seg" id="mvTabs"><button data-k="all" class="on">All</button><button data-k="social">Social</button><button data-k="news">News</button></span></div>
+  <div class="row">
+    <div class="grow" style="min-width:620px"><table class="movers" id="mvTable"></table></div>
+    <div class="panel" style="width:400px" id="mvDetail"></div>
+  </div>
+</section>
+
+<!-- 1B -->
+<section class="card">
+  <h3>1B · Cleaned-up scatter, split into Social and News</h3>
+  <p class="note"><b>Good for:</b> keeping the quadrant idea. Only the top 6 topics by attention in each panel get a numbered bubble, with names in a key underneath (no labels on the chart); the rest are small grey dots. The x-axis is symmetric, so "losing" and "gaining" attention are equally wide. <b>Hover any dot</b> to see its path and cone; nothing else is drawn until then. <b>Trade-off:</b> you still have to read positions; the smaller topics show only on hover.</p>
+  <div class="row">
+    <div class="grow panel"><h4>Social</h4><svg id="scSocial" width="100%" viewBox="0 0 580 400"></svg><div class="sckey" id="scSocialKey"></div></div>
+    <div class="grow panel"><h4>News</h4><svg id="scNews" width="100%" viewBox="0 0 580 400"></svg><div class="sckey" id="scNewsKey"></div></div>
+  </div>
+  <div class="legend"><span><span class="dot" style="background:var(--bull)"></span>Bullish</span><span><span class="dot" style="background:var(--bear)"></span>Bearish</span><span>Bubble size = attention</span><span>Dashed = projected, not observed</span><span style="color:var(--warn)">⚠ High manipulation risk</span></div>
+</section>
+
+<!-- 1C -->
+<section class="card">
+  <h3>1C · Sentiment ladder</h3>
+  <p class="note"><b>Good for:</b> "what is the mood on each topic?" in one read. Topics are sorted from most bullish to most bearish; bar length is net sentiment and bar strength is attention (faint = little attention). The arrow and number on the right are the 7-day momentum. <b>Trade-off:</b> momentum is only a number, not a position.</p>
+  <div class="seg" id="ldTabs" style="margin-bottom:8px"><button data-k="all" class="on">All</button><button data-k="social">Social</button><button data-k="news">News</button></div>
+  <svg id="ladder" width="100%" viewBox="0 0 1200 600"></svg>
+</section>
+
+<h2 class="group" id="c2">2 · Relation network: replacing the hairball</h2>
+
+<!-- 2A -->
+<section class="card">
+  <h3>2A · Ticker × topic matrix <span class="tag rec">recommended overview</span></h3>
+  <p class="note"><b>Good for:</b> scanning every link at once without overlaps. Rows are tickers (most-linked first), columns are topics grouped Social | News. Colour runs from opposing to supporting, with stronger colour for a stronger link. The <b>Net</b> column sums each ticker's links: are the news for it or against it? <b>Click a cell</b> for the rationale and sources. ≈ on a column header marks a possible duplicate. <b>Trade-off:</b> column labels are angled; topic-to-topic links are not shown.</p>
+  <div class="row">
+    <div class="grow mx-wrap"><svg id="matrix"></svg></div>
+    <div class="panel detail" style="width:340px" id="mxDetail"><h4>Link detail</h4><p class="muted">Click a coloured cell.</p></div>
+  </div>
+  <div class="legend" id="mxLegend"></div>
+</section>
+
+<!-- 2B -->
+<section class="card">
+  <h3>2B · Focused network (one topic or ticker at a time) <span class="tag rec">recommended for digging deeper</span></h3>
+  <p class="note"><b>Good for:</b> following a story. The selected item sits in the centre with only its direct links: for a topic, its tickers on the right and related topics (sharing tickers) on the left; for a ticker, the topics about it on the left and tickers mentioned alongside it on the right. <b>Click any node to move the focus to it.</b> In the real page, clicking a matrix row or column would open this. <b>Trade-off:</b> one neighbourhood at a time.</p>
+  <div style="margin-bottom:8px">Focus: <select id="egoSel"></select><span class="crumbs" id="egoCrumbs"></span></div>
+  <svg id="ego" width="100%" viewBox="0 0 1200 520"></svg>
+  <div class="legend" id="egoLegend"></div>
+</section>
+
+<!-- 2C -->
+<section class="card">
+  <h3>2C · Topic → ticker flow (top 20 links)</h3>
+  <p class="note"><b>Good for:</b> the strongest links at a glance, with topics on the left and tickers on the right. Line width is link strength and colour is direction. <b>Hover</b> a topic or ticker to isolate its links. <b>Trade-off:</b> past about 20 links it gets crowded again, so it only shows the top ones.</p>
+  <svg id="flow" width="100%" viewBox="0 0 1200 620"></svg>
+</section>
+</main>
+
+<script>
+/* ---------- sample data ---------- */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const R = mulberry32(11);
+// name, kind, category, attention, 7d momentum, sentiment, manipulation, AI call (+1 up / -1 down / 0 flat), main tickers
+const RAW = [
+ ["MU: Bernstein downgrade sparks memory-peak debate","social","Ticker",40,  2, 22,false, 1,["MU","SNDK"]],
+ ["Fed policy and rate expectations","news","Macro",70, -1,-45,false,-1,["SPY","QQQ"]],
+ ["NVDA: CEO change and probe","news","Ticker",60,-15,-55,false,-1,["NVDA","AMD"]],
+ ["FOMC rate decision","news","Macro",45,-23,-50,false,-1,["SPY","QQQ"]],
+ ["US market risk regime","news","Macro",60,-15,-40,false,-1,["SPY","QQQ","IGV"]],
+ ["AI data center financing squeeze","news","Theme",62,  5,-40,false,-1,["ORCL","NVDA","CRWV"]],
+ ["Inflation (CPI/PCE)","news","Macro",18, -5,-45,false,-1,["SPY"]],
+ ["S&P 500 and Nasdaq valuation","news","Macro",72,-10,-35,false, 0,["SPY","QQQ"]],
+ ["TSLA: overall outlook","social","Ticker",55,-18,-20,false, 0,["TSLA"]],
+ ["Retail sentiment on TSLA","social","Ticker",34,-30,-10,false, 0,["TSLA"]],
+ ["Roaring Kitty returns, GME","social","Ticker",30,-32,-15,true, -1,["GME"]],
+ ["US CPI release","news","Macro",10,-35,-20,false,-1,["SPY"]],
+ ["Anthropic IPO lifts AI mood","social","Theme",28,-10, 12,false, 1,["NVDA","AMD","IGV"]],
+ ["SNDK AI storage surge","social","Ticker",22, -8,  3,false, 1,["SNDK","MU"]],
+ ["US 10Y Treasury yield","news","Macro",25, -5, -2,false, 0,["SPY","QQQ"]],
+ ["ORCL earnings: retail bets","social","Ticker",62,  0, -5,false, 0,["ORCL"]],
+ ["MSTR below NAV, MSCI removal","news","Ticker",70,  0,-45,false,-1,["MSTR","COIN"]],
+ ["HIMS price-target cut","news","Ticker",42, -5,-25,false,-1,["HIMS"]],
+ ["ADBE guidance miss sell-off","news","Ticker",35,  3,-28,false,-1,["ADBE","IGV"]],
+ ["PLTR: overall outlook","social","Ticker",45,  0,-15,false, 0,["PLTR"]],
+ ["Quantum crypto warning hits security stocks","social","Theme",20,-28, -5,false, 0,["COIN"]],
+ ["US government funding deadline","news","Macro",15,-30,  5,false, 0,["SPY"]],
+ ["NKE Dec 17 pre-earnings mood","social","Ticker",18,  2,  4,false, 0,["NKE","LULU"]],
+ ["Drone import tariffs","news","Theme",20,-12, -8,true,  0,["AVAV","KTOS"]],
+ ["AMD $337M share registration","news","Ticker",25, -6,-12,false,-1,["AMD"]],
+ ["Biggest retail sell since 2017","social","Macro",40,-12,-22,true, -1,["SPY","QQQ"]],
+ ["TEM up big on Dec 10","social","Ticker",20,  4, 10,false, 1,["TEM"]],
+ ["US PPI","news","Macro",14, -4,-18,false, 0,["SPY"]],
+];
+const DUP = [[8,9],[11,6],[1,3]]; // possible duplicate pairs
+const topics = RAW.map((r,i)=>{
+  const [name,kind,cat,att,mom,sent,manip,ai,tk]=r;
+  // 30-day attention history, ends at att, 7 days ago ~ att-mom
+  const ah=[], sh=[], mh=[];
+  let start = Math.max(4, att - mom*2.2 + (R()-.5)*15);
+  for(let d=0;d<30;d++){const f=d/29; ah.push(Math.max(1, start+(att-start)*Math.pow(f,1.3)+(R()-.5)*7*(1-f*.6)));}
+  ah[29]=att;
+  let s=sent+(R()-.5)*40;
+  for(let d=0;d<30;d++){s += (sent - s)*0.12 + (R()-.5)*6; sh.push(Math.max(-90,Math.min(90,s)));} sh[29]=sent;
+  let m=mom+(R()-.5)*30;
+  for(let d=0;d<8;d++){m+=(mom-m)*0.3+(R()-.5)*5; mh.push([m, sh[22+d] ?? sent]);} mh[7]=[mom,sent];
+  return {i,name,kind,cat,att,mom,sent,manip,ai,tk,ah,sh,mh,dup:DUP.some(p=>p.includes(i))};
+});
+// links topic -> ticker, value -1..1
+const links=[];
+const SRC=["Reuters","Bloomberg","CNBC","WSJ","X / @unusual_whales","Seeking Alpha","Barron's","FT"];
+topics.forEach(t=>{
+  t.tk.forEach((k,j)=>{
+    let v = (t.sent/70) * (j===0?1:0.7) + (R()-.3)*1.0;
+    v=Math.max(-1,Math.min(1,v)); if(Math.abs(v)<0.12) v = v<0?-0.15:0.15;
+    links.push({t:t.i,k,v:+v.toFixed(2)});
+  });
+});
+// a few cross links
+[[2,"MU",-0.35],[5,"MU",-0.3],[12,"PLTR",0.4],[1,"COIN",-0.3],[3,"NVDA",-0.25],[7,"NVDA",-0.4],[16,"SPY",-0.2],[0,"NVDA",0.2],[25,"TSLA",-0.35],[4,"COIN",-0.4],[13,"NVDA",0.25],[18,"PLTR",-0.2]]
+ .forEach(([t,k,v])=>links.push({t,k,v}));
+links.forEach((l,n)=>{
+  const t=topics[l.t];
+  l.why = (l.v>0?"Supports ":"Weighs on ")+l.k+": "+(l.v>0
+     ? "coverage frames "+t.name.split(":")[0]+" as a tailwind; analysts and posters cite upside to estimates."
+     : "coverage ties "+t.name.split(":")[0]+" to lower multiples or demand risk; posters cite downside to estimates.")+" (Sample text.)";
+  l.src=[SRC[n%SRC.length],SRC[(n+3)%SRC.length]];
+});
+const tickers=[...new Set(links.map(l=>l.k))];
+
+/* ---------- helpers ---------- */
+const NS="http://www.w3.org/2000/svg";
+function el(tag,attrs={},parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e}
+function txt(parent,x,y,s,attrs={}){const e=el("text",{x,y,...attrs},parent);e.textContent=s;return e}
+const kindCol=k=>k==="social"?"var(--social)":k==="news"?"var(--news)":"var(--ticker)";
+const sentCol=s=>s>=0?"#3ecf8e":"#ff6f86";
+let palette="bp";
+function mix(a,b,f){const pa=a.match(/\w\w/g).map(h=>parseInt(h,16)),pb=b.match(/\w\w/g).map(h=>parseInt(h,16));return"rgb("+pa.map((x,i)=>Math.round(x+(pb[i]-x)*f)).join(",")+")"}
+function relCol(v){const neg=palette==="bp"?"4aa3ff":"ff5c5c",pos=palette==="bp"?"ff6fa8":"3ecf8e",mid="2a3a40";
+  const f=Math.min(1,Math.abs(v)/0.8);return v<0?mix(mid,neg,.25+.75*f):mix(mid,pos,.25+.75*f)}
+const short=(s,n=34)=>s.length>n?s.slice(0,n-1)+"…":s;
+const sgn=v=>(v>0?"+":"")+v;
+function segTabs(id,cb){const box=document.getElementById(id);box.querySelectorAll("button").forEach(b=>b.onclick=()=>{box.querySelectorAll("button").forEach(x=>x.classList.remove("on"));b.classList.add("on");cb(b.dataset.k||b.dataset.p)})}
+
+/* ---------- 1A movers ---------- */
+let mvKind="all", mvSort="score", mvSel=2;
+const score=t=>Math.abs(t.mom)*t.att;
+const COLS=[["name","Topic"],["att","Attention"],["mom","7-day change"],["sent","Sentiment"],["spark","30-day attention"],["ai","AI call"]];
+function spark(a,w=110,h=24){const mn=Math.min(...a),mx=Math.max(...a);const pts=a.map((v,i)=>[i/(a.length-1)*w,h-2-(v-mn)/(mx-mn||1)*(h-4)]);
+  return `<svg width="${w}" height="${h}"><polyline fill="none" stroke="#9fb4b9" stroke-width="1.4" points="${pts.map(p=>p.join(",")).join(" ")}"/><circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="2.5" fill="#e6eef0"/></svg>`}
+function renderMovers(){
+  let rows=topics.filter(t=>mvKind==="all"||t.kind===mvKind);
+  const key={score:score,name:t=>t.name,att:t=>-t.att,mom:t=>-Math.abs(t.mom),sent:t=>t.sent,ai:t=>t.ai,spark:score}[mvSort];
+  rows.sort((a,b)=>{const x=key(a),y=key(b);return typeof x==="string"?x.localeCompare(y):(mvSort==="score"||mvSort==="spark"?y-x:x-y)});
+  const tb=document.getElementById("mvTable");
+  tb.innerHTML="<thead><tr>"+COLS.map(([k,l])=>`<th data-k="${k}" class="${(mvSort===k)||(mvSort==="score"&&k==="mom")?"sorted":""}">${l}</th>`).join("")+"</tr></thead><tbody>"+
+  rows.slice(0,14).map(t=>{
+    const mw=Math.min(40,Math.abs(t.mom)*1.2);
+    return `<tr data-i="${t.i}" class="${t.i===mvSel?"sel":""}">
+    <td><span class="dot" style="background:${kindCol(t.kind)}"></span>${short(t.name,44)}<span class="chip">${t.cat}</span>${t.manip?'<span class="warn" title="High manipulation risk">⚠</span>':""}${t.dup?'<span class="dup" title="Possible duplicate">≈</span>':""}</td>
+    <td class="num"><span style="display:inline-block;width:${t.att*0.6}px;height:6px;background:#4b6a72;border-radius:3px;margin-right:6px"></span>${t.att}</td>
+    <td class="num"><svg width="90" height="12"><line x1="45" x2="45" y1="0" y2="12" stroke="#3a4d53"/><rect x="${t.mom<0?45-mw:45}" y="2" width="${mw}" height="8" rx="2" fill="${t.mom<0?"#7c8d92":"#e6eef0"}"/></svg> ${t.mom>0?"▲":t.mom<0?"▼":"·"} ${sgn(t.mom)}</td>
+    <td><span class="pill" style="background:${sentCol(t.sent)}22;color:${sentCol(t.sent)}">${sgn(t.sent)}</span></td>
+    <td>${spark(t.ah)}</td>
+    <td class="ai" style="color:${t.ai>0?"var(--bull)":t.ai<0?"var(--bear)":"var(--muted)"}">${t.ai>0?"↑ up":t.ai<0?"↓ down":"→ flat"}</td></tr>`}).join("")+
+  `</tbody>`;
+  tb.querySelectorAll("th").forEach(th=>th.onclick=()=>{mvSort=th.dataset.k==="spark"?"score":th.dataset.k;renderMovers()});
+  tb.querySelectorAll("tbody tr").forEach(tr=>tr.onclick=()=>{mvSel=+tr.dataset.i;renderMovers()});
+  renderMvDetail();
+}
+function renderMvDetail(){
+  const t=topics[mvSel],d=document.getElementById("mvDetail");
+  d.innerHTML=`<h4>${t.kind} · ${t.cat}</h4><div style="font-weight:600;margin-bottom:4px">${t.name}</div>
+   <div class="muted" style="font-size:12px">Attention ${t.att} · 7-day ${sgn(t.mom)} · sentiment ${sgn(t.sent)} · AI call ${t.ai>0?"up":t.ai<0?"down":"flat"}</div>`;
+  const s=el("svg",{viewBox:"0 0 380 300",width:"100%"},d);
+  // attention chart with cone
+  const W=380,x0=34,x1=W-8,mk=(y0,y1,lo,hi)=>v=>y1-(v-lo)/(hi-lo)*(y1-y0);
+  const n=30,proj=5,xs=i=>x0+i/(n+proj-1)*(x1-x0);
+  const last=t.att,slope=(t.ah[29]-t.ah[22])/7;
+  const cone=[...Array(proj+1)].map((_,j)=>{const c=last+slope*j*0.6+t.ai*j*1.2,w=j*3.2;return[c,c-w,c+w,c-w*2,c+w*2]});
+  const all=[...t.ah,...cone.flat()];const lo=Math.max(0,Math.min(...all)-4),hi=Math.max(...all)+4;
+  const y=mk(26,150,lo,hi);
+  txt(s,x0,16,"Attention: 30 days observed + next 5 runs");
+  [lo,hi].forEach(v=>txt(s,4,y(v)+4,Math.round(v)));
+  const cx=j=>xs(29+j);
+  el("path",{d:"M"+cone.map((c,j)=>cx(j)+","+y(c[4])).join("L")+"L"+cone.map((c,j)=>cx(j)+","+y(c[3])).reverse().join("L")+"Z",fill:"#ffffff12"},s);
+  el("path",{d:"M"+cone.map((c,j)=>cx(j)+","+y(c[2])).join("L")+"L"+cone.map((c,j)=>cx(j)+","+y(c[1])).reverse().join("L")+"Z",fill:"#ffffff22"},s);
+  el("polyline",{points:t.ah.map((v,i)=>xs(i)+","+y(v)).join(" "),fill:"none",stroke:"#e6eef0","stroke-width":1.8},s);
+  el("polyline",{points:cone.map((c,j)=>cx(j)+","+y(c[0])).join(" "),fill:"none",stroke:"#e6eef0","stroke-dasharray":"3 3"},s);
+  el("line",{x1:cx(0),x2:cx(0),y1:26,y2:150,stroke:"#3a4d53","stroke-dasharray":"2 3"},s);
+  txt(s,cx(0)+4,36,"today",{style:"font-size:10px"});
+  // sentiment chart
+  const y2=mk(186,290,-80,80);
+  txt(s,x0,176,"Net sentiment, 30 days");
+  el("line",{x1:x0,x2:x1,y1:y2(0),y2:y2(0),stroke:"#3a4d53"},s);txt(s,10,y2(0)+4,"0");
+  t.sh.forEach((v,i)=>{if(i===0)return;el("line",{x1:xs(i-1),x2:xs(i),y1:y2(t.sh[i-1]),y2:y2(v),stroke:sentCol((v+t.sh[i-1])/2),"stroke-width":1.8},s)});
+  const aix=cx(0),aiy=y2(t.sent);
+  el("line",{x1:aix,y1:aiy,x2:aix+40,y2:aiy-t.ai*28,stroke:"#4aa3ff","stroke-width":2,"marker-end":"url(#arr)"},s);
+  const defs=el("defs",{},s);const m=el("marker",{id:"arr",viewBox:"0 0 10 10",refX:8,refY:5,markerWidth:6,markerHeight:6,orient:"auto"},defs);el("path",{d:"M0,0L10,5L0,10Z",fill:"#4aa3ff"},m);
+  txt(s,aix+44,aiy-t.ai*28+4,"AI call",{style:"fill:#4aa3ff;font-size:10px"});
+  const p=document.createElement("p");p.className="muted";p.style.fontSize="12px";
+  p.innerHTML="Below this would sit the existing topic detail (summary, confirmed / unconfirmed, sources).";d.appendChild(p);
+}
+segTabs("mvTabs",k=>{mvKind=k;renderMovers()});
+renderMovers();
+
+/* ---------- 1B clean scatter ---------- */
+function scatter(id,kind){
+  const s=document.getElementById(id);s.innerHTML="";
+  const W=580,H=400,L=44,Rr=W-12,T=14,B=H-38;
+  const X=v=>L+(v+40)/80*(Rr-L), Y=v=>B-(v+70)/140*(B-T);
+  el("rect",{x:X(0),y:T,width:Rr-X(0),height:Y(0)-T,fill:"#3ecf8e08"},s);
+  el("rect",{x:X(0),y:Y(0),width:Rr-X(0),height:B-Y(0),fill:"#ff6f8608"},s);
+  el("line",{x1:L,x2:Rr,y1:Y(0),y2:Y(0),stroke:"#2e4046"},s);el("line",{x1:X(0),x2:X(0),y1:T,y2:B,stroke:"#2e4046"},s);
+  [-40,-20,0,20,40].forEach(v=>txt(s,X(v),B+14,sgn(v),{"text-anchor":"middle"}));
+  [-50,0,50].forEach(v=>txt(s,L-6,Y(v)+4,sgn(v),{"text-anchor":"end"}));
+  txt(s,(L+Rr)/2,H-6,"Attention momentum (7-day change)",{"text-anchor":"middle"});
+  txt(s,L+6,T+12,"← losing attention",{style:"font-size:10.5px"});txt(s,Rr-6,T+12,"gaining attention →",{"text-anchor":"end",style:"font-size:10.5px"});
+  const ts=topics.filter(t=>t.kind===kind).sort((a,b)=>b.att-a.att);
+  const top=ts.slice(0,6),rest=ts.slice(6);
+  const hover=el("g",{},s);
+  const show=t=>{hover.innerHTML="";
+    const pts=t.mh.map(([m,v])=>[X(m),Y(v)]);
+    const end=pts.at(-1),dx=t.mom*0.4+t.ai*2,dy=t.ai*12;
+    const tip=[X(t.mom+dx*3),Y(t.sent+dy*3)];
+    el("path",{d:`M${end}L${X(t.mom+dx*3-7)},${Y(t.sent+dy*3+22)}L${X(t.mom+dx*3+7)},${Y(t.sent+dy*3-22)}Z`,fill:"#ffffff14"},hover);
+    el("polyline",{points:pts.map(p=>p.join(",")).join(" "),fill:"none",stroke:"#e6eef0","stroke-width":1.4,opacity:.8},hover);
+    pts.forEach(p=>el("circle",{cx:p[0],cy:p[1],r:2,fill:"#e6eef0"},hover));
+    el("line",{x1:end[0],y1:end[1],x2:tip[0],y2:tip[1],stroke:"#e6eef0","stroke-dasharray":"3 3"},hover);
+    const lx=Math.min(end[0]+10,Rr-230);
+    el("rect",{x:lx,y:end[1]-46,width:230,height:38,rx:5,fill:"#0d1517",stroke:"#2e4046"},hover);
+    txt(hover,lx+8,end[1]-31,short(t.name,36),{style:"fill:#e6eef0;font-size:11.5px"});
+    txt(hover,lx+8,end[1]-15,`att ${t.att} · 7d ${sgn(t.mom)} · sent ${sgn(t.sent)}${t.manip?" · ⚠":""}`,{style:"font-size:10.5px"});
+  };
+  rest.forEach(t=>{const c=el("circle",{cx:X(t.mom),cy:Y(t.sent),r:4,fill:"#5d7075",class:"hit"},s);c.onmouseenter=()=>show(t);c.onmouseleave=()=>hover.innerHTML=""});
+  const labels=[];
+  top.forEach(t=>{
+    const r=5+Math.sqrt(t.att)*1.7;
+    const c=el("circle",{cx:X(t.mom),cy:Y(t.sent),r,fill:sentCol(t.sent),"fill-opacity":.75,stroke:t.manip?"var(--warn)":"none","stroke-dasharray":"3 2","stroke-width":2,class:"hit"},s);
+    c.onmouseenter=()=>show(t);c.onmouseleave=()=>hover.innerHTML="";
+    const n=top.indexOf(t)+1;
+    txt(s,X(t.mom),Y(t.sent)+4,n,{"text-anchor":"middle",style:"fill:#0f1719;font-size:11px;font-weight:700;pointer-events:none"});
+  });
+  const key=document.getElementById(id+"Key");
+  key.innerHTML=top.map((t,n)=>`<div><b style="color:${sentCol(t.sent)}">${n+1}</b> ${short(t.name,40)}${t.manip?' <span class="warn">⚠</span>':""} <span class="faint">· ${t.att}</span></div>`).join("");
+  s.appendChild(hover);
+}
+scatter("scSocial","social");scatter("scNews","news");
+
+/* ---------- 1C ladder ---------- */
+function ladder(kind="all"){
+  const s=document.getElementById("ladder");s.innerHTML="";
+  const ts=topics.filter(t=>kind==="all"||t.kind===kind).sort((a,b)=>b.sent-a.sent);
+  const rh=20,T=26,H=T+ts.length*rh+10;s.setAttribute("viewBox",`0 0 1200 ${H}`);
+  const C=700,sc=5.2;
+  txt(s,C,14,"0",{"text-anchor":"middle"});txt(s,C-sc*60,14,"← bearish",{"text-anchor":"middle"});txt(s,C+sc*60,14,"bullish →",{"text-anchor":"middle"});
+  txt(s,1120,14,"7-day",{"text-anchor":"middle"});
+  el("line",{x1:C,x2:C,y1:T-4,y2:H-6,stroke:"#3a4d53"},s);
+  ts.forEach((t,i)=>{const y=T+i*rh;
+    const g=el("g",{class:"hit"},s);el("title",{},g).textContent=`${t.name}\nattention ${t.att}, sentiment ${sgn(t.sent)}`;
+    txt(g,C-sc*90-10,y+13,"",{});
+    const lab=txt(g,330,y+13,short(t.name,50)+(t.manip?" ⚠":"")+(t.dup?" ≈":""),{"text-anchor":"end",style:"fill:#e6eef0;font-size:12px"});
+    el("circle",{cx:342,cy:y+9,r:4,fill:kindCol(t.kind)},g);
+    const w=Math.abs(t.sent)*sc;
+    el("rect",{x:t.sent<0?C-w:C,y:y+3,width:Math.max(w,2),height:rh-7,rx:3,fill:sentCol(t.sent),"fill-opacity":0.2+0.8*t.att/72},g);
+    txt(g,t.sent<0?C-w-6:C+w+6,y+13,sgn(t.sent),{"text-anchor":t.sent<0?"end":"start"});
+    txt(g,1120,y+13,(t.mom>0?"▲ ":t.mom<0?"▼ ":"· ")+sgn(t.mom),{"text-anchor":"middle",style:`fill:${t.mom>0?"#e6eef0":"#8fa3a8"};font-size:12px`});
+  });
+}
+segTabs("ldTabs",k=>ladder(k));ladder();
+
+/* ---------- 2A matrix ---------- */
+let mxSel=null;
+function matrix(){
+  const s=document.getElementById("matrix");s.innerHTML="";
+  const cnt=k=>links.filter(l=>l.k===k).length;
+  const rows=[...tickers].sort((a,b)=>cnt(b)-cnt(a)||a.localeCompare(b));
+  const cols=topics.filter(t=>links.some(l=>l.t===t.i)).sort((a,b)=>(a.kind>b.kind?-1:a.kind<b.kind?1:b.att-a.att));
+  const cs=22,L=70,T=190,gap=12;
+  const splitAt=cols.findIndex(t=>t.kind==="news");
+  const cx=j=>L+j*cs+(j>=splitAt?gap:0);
+  const W=cx(cols.length)+110,H=T+rows.length*cs+20;
+  s.setAttribute("width",W);s.setAttribute("height",H);
+  txt(s,cx(0),14,"SOCIAL",{style:"fill:var(--social);font-size:11px;font-weight:600"});
+  txt(s,cx(splitAt),14,"NEWS",{style:"fill:var(--news);font-size:11px;font-weight:600"});
+  cols.forEach((t,j)=>{const x=cx(j)+cs/2+3;txt(s,x,T-6,short(t.name,30)+(t.dup?" ≈":""),{transform:`rotate(-55 ${x} ${T-6})`,style:`font-size:10.5px;fill:${mxSel&&mxSel.t===t.i?"#fff":"#8fa3a8"}`})});
+  rows.forEach((k,i)=>{const y=T+i*cs;
+    txt(s,L-8,y+15,k,{"text-anchor":"end",style:`font-size:11.5px;font-weight:600;fill:${mxSel&&mxSel.k===k?"#fff":"#cfdde0"}`});
+    el("line",{x1:L,x2:cx(cols.length),y1:y+cs,y2:y+cs,stroke:"#1c2a2f"},s);
+    cols.forEach((t,j)=>{const l=links.find(z=>z.t===t.i&&z.k===k);
+      if(!l){el("rect",{x:cx(j)+1,y:y+1,width:cs-2,height:cs-2,fill:"#141f22"},s);return}
+      const r=el("rect",{x:cx(j)+1,y:y+1,width:cs-2,height:cs-2,rx:3,fill:relCol(l.v),class:"mx-cell"},s);
+      if(mxSel===l){r.setAttribute("stroke","#fff");r.setAttribute("stroke-width",2)}
+      el("title",{},r).textContent=`${k} × ${t.name}: ${sgn(l.v)}`;
+      r.onclick=()=>{mxSel=l;matrix();mxDetail()};
+    });
+    const net=links.filter(z=>z.k===k).reduce((a,z)=>a+z.v,0);
+    const nx=cx(cols.length)+50,w=Math.min(45,Math.abs(net)*30);
+    el("rect",{x:net<0?nx-w:nx,y:y+6,width:w,height:10,rx:2,fill:relCol(net<0?-.9:.9)},s);
+    txt(s,net<0?nx-w-4:nx+w+4,y+15,net.toFixed(1),{"text-anchor":net<0?"end":"start",style:"font-size:10.5px"});
+  });
+  txt(s,cx(cols.length)+50,T-8,"Net",{"text-anchor":"middle",style:"font-weight:600"});
+  el("line",{x1:cx(cols.length)+50,x2:cx(cols.length)+50,y1:T,y2:T+rows.length*cs,stroke:"#3a4d53"},s);
+}
+function mxDetail(){const l=mxSel,t=topics[l.t],d=document.getElementById("mxDetail");
+  d.innerHTML=`<h4>Link detail</h4><div style="font-weight:600">${l.k} ← ${t.name}</div>
+  <p><span class="pill" style="background:${relCol(l.v)};color:#0f1719">${sgn(l.v)}</span> <span class="muted">${l.v>0?"supports":"opposes"} · strength ${Math.abs(l.v).toFixed(2)}</span></p>
+  <p>${l.why}</p><p class="src">${l.src[0]} · 2026-12-13 · source ↗<br>${l.src[1]} · 2026-12-12 · source ↗</p>
+  <p class="muted" style="font-size:12px">Other links on ${l.k}: ${links.filter(z=>z.k===l.k&&z!==l).map(z=>short(topics[z.t].name,22)+" ("+sgn(z.v)+")").join(", ")||"none"}</p>`}
+function mxLegend(){document.getElementById("mxLegend").innerHTML=`<span><span class="grad" style="background:linear-gradient(90deg,${relCol(-1)},${relCol(0)},${relCol(1)})"></span>−1 opposes · +1 supports</span><span>≈ possible duplicate</span><span>Net = sum of a ticker's links</span>`}
+matrix();mxLegend();
+
+/* ---------- 2B ego network ---------- */
+let egoFocus={type:"topic",id:2}, egoHist=[];
+const sel=document.getElementById("egoSel");
+sel.innerHTML="<optgroup label='Topics'>"+topics.map(t=>`<option value="topic:${t.i}">${short(t.name,50)}</option>`).join("")+"</optgroup><optgroup label='Tickers'>"+tickers.map(k=>`<option value="ticker:${k}">${k}</option>`).join("")+"</optgroup>";
+sel.onchange=()=>{const[a,b]=sel.value.split(":");egoHist=[];setFocus({type:a,id:a==="topic"?+b:b},false)};
+function setFocus(f,push=true){if(push)egoHist.push(egoFocus);egoFocus=f;ego()}
+function ego(){
+  const s=document.getElementById("ego");s.innerHTML="";
+  sel.value=egoFocus.type+":"+egoFocus.id;
+  const f=egoFocus,cx=600,cy=260;
+  let left=[],right=[],centerLabel,centerCol;
+  if(f.type==="topic"){const t=topics[f.id];centerLabel=t.name;centerCol=kindCol(t.kind);
+    right=links.filter(l=>l.t===f.id).map(l=>({type:"ticker",id:l.k,label:l.k,v:l.v,col:"var(--ticker)"}));
+    const ks=new Set(right.map(r=>r.id));const sh={};
+    links.forEach(l=>{if(l.t!==f.id&&ks.has(l.k))sh[l.t]=(sh[l.t]||0)+Math.abs(l.v)});
+    left=Object.entries(sh).sort((a,b)=>b[1]-a[1]).slice(0,7).map(([i,w])=>({type:"topic",id:+i,label:topics[i].name,v:null,w,col:kindCol(topics[i].kind),shared:links.filter(l=>l.t==i&&ks.has(l.k)).map(l=>l.k)}));
+  }else{centerLabel=f.id;centerCol="var(--ticker)";
+    left=links.filter(l=>l.k===f.id).sort((a,b)=>a.v-b.v).map(l=>({type:"topic",id:l.t,label:topics[l.t].name,v:l.v,col:kindCol(topics[l.t].kind)}));
+    const ts=new Set(left.map(x=>x.id));const co={};
+    links.forEach(l=>{if(ts.has(l.t)&&l.k!==f.id)co[l.k]=(co[l.k]||0)+1});
+    right=Object.entries(co).sort((a,b)=>b[1]-a[1]).slice(0,7).map(([k,n])=>({type:"ticker",id:k,label:k,v:null,w:n,col:"var(--ticker)",shared:n}));
+  }
+  const place=(arr,x)=>arr.forEach((n,i)=>{n.x=x;n.y=arr.length===1?cy:60+i*(400/(Math.max(arr.length-1,1)))});
+  place(left,250);place(right,950);
+  txt(s,250,26,f.type==="topic"?"Related topics (share tickers)":"Topics about "+f.id,{"text-anchor":"middle",style:"font-weight:600"});
+  txt(s,950,26,f.type==="topic"?"Tickers it moves":"Tickers mentioned alongside",{"text-anchor":"middle",style:"font-weight:600"});
+  [...left,...right].forEach(n=>{
+    const linked=n.v!==null;
+    const col=linked?relCol(n.v):"#4b5f65",w=linked?1.5+Math.abs(n.v)*7:1.5+Math.min(n.w,3)*1.2;
+    const midx=(cx+n.x)/2;
+    el("path",{d:`M${cx},${cy}C${midx},${cy} ${midx},${n.y} ${n.x},${n.y}`,fill:"none",stroke:col,"stroke-width":w,"stroke-dasharray":linked?"":"4 4",opacity:.9},s);
+    if(linked)txt(s,midx+(n.x<cx?-20:20),(cy+n.y)/2-4,sgn(n.v),{"text-anchor":"middle",style:"font-size:10.5px"});
+  });
+  [...left,...right].forEach(n=>{
+    const g=el("g",{class:"hit"},s);g.onclick=()=>setFocus({type:n.type,id:n.id});
+    const isL=n.x<cx;
+    el("circle",{cx:n.x,cy:n.y,r:n.type==="ticker"?16:9,fill:"#111b1e",stroke:n.col,"stroke-width":2.5},g);
+    if(n.type==="ticker")txt(g,n.x,n.y+4,n.label,{"text-anchor":"middle",style:"fill:#e6eef0;font-size:10.5px;font-weight:600"});
+    else txt(g,isL?n.x-16:n.x+16,n.y+4,short(n.label,40)+(topics[n.id].manip?" ⚠":""),{"text-anchor":isL?"end":"start",style:"fill:#e6eef0;font-size:12px"});
+    if(n.shared&&f.type==="topic")txt(g,isL?n.x-16:n.x+16,n.y+18,"shares "+n.shared.join(", "),{"text-anchor":isL?"end":"start",style:"font-size:10px"});
+    if(n.shared&&f.type==="ticker")txt(g,n.x+22,n.y+4,n.shared+" shared topic"+(n.shared>1?"s":""),{style:"font-size:10px"});
+  });
+  const g=el("g",{},s);
+  el("circle",{cx,cy,r:f.type==="ticker"?32:24,fill:"#1b3029",stroke:centerCol,"stroke-width":3},g);
+  if(f.type==="ticker")txt(g,cx,cy+5,f.id,{"text-anchor":"middle",style:"fill:#fff;font-size:14px;font-weight:700"});
+  else{const t=topics[f.id];txt(g,cx,cy+46,short(t.name,48),{"text-anchor":"middle",style:"fill:#fff;font-size:13px;font-weight:600"});
+    txt(g,cx,cy+62,`att ${t.att} · 7d ${sgn(t.mom)} · sentiment ${sgn(t.sent)}`,{"text-anchor":"middle"});}
+  document.getElementById("egoCrumbs").innerHTML=egoHist.length?`<span id="egoBack">← back</span> · ${egoHist.length} step${egoHist.length>1?"s":""} in`:"Click any node to move the focus";
+  const b=document.getElementById("egoBack");if(b)b.onclick=()=>{egoFocus=egoHist.pop();ego()};
+  document.getElementById("egoLegend").innerHTML=`<span><span class="grad" style="background:linear-gradient(90deg,${relCol(-1)},${relCol(0)},${relCol(1)})"></span>direct link: −1 opposes · +1 supports, width = strength</span><span>dashed grey = indirect (shares tickers or topics)</span><span><span class="dot" style="background:var(--social)"></span>Social</span><span><span class="dot" style="background:var(--news)"></span>News</span><span><span class="dot" style="background:var(--ticker)"></span>Ticker</span>`;
+}
+ego();
+
+/* ---------- 2C flow ---------- */
+function flow(){
+  const s=document.getElementById("flow");s.innerHTML="";
+  const top=[...links].sort((a,b)=>Math.abs(b.v)-Math.abs(a.v)).slice(0,20);
+  const ts=[...new Set(top.map(l=>l.t))],ks=[...new Set(top.map(l=>l.k))];
+  const sum=(arr,f)=>arr.reduce((a,x)=>a+f(x),0);
+  const H=580,T=24,pad=8;
+  function stack(ids,key){const tot=sum(top,l=>Math.abs(l.v)),avail=H-pad*(ids.length-1);let y=T;const m={};
+    ids.forEach(id=>{const v=sum(top.filter(l=>l[key]===id),l=>Math.abs(l.v));const h=Math.max(10,v/tot*avail*0.92);m[id]={y,h,off:0};y+=h+pad});return m}
+  ts.sort((a,b)=>topics[a].kind.localeCompare(topics[b].kind)||topics[b].att-topics[a].att);
+  ks.sort((a,b)=>sum(top.filter(l=>l.k===b),l=>Math.abs(l.v))-sum(top.filter(l=>l.k===a),l=>Math.abs(l.v)));
+  const LT=stack(ts,"t"),RK=stack(ks,"k");const xL=440,xR=820,nw=12;
+  const scale=l=>Math.abs(l.v)/sum(top,z=>Math.abs(z.v))*(H-pad*(Math.max(ts.length,ks.length)-1))*0.92;
+  const paths=[];
+  top.sort((a,b)=>RK[a.k].y-RK[b.k].y).forEach(l=>{const w=scale(l);const a=LT[l.t],b=RK[l.k];
+    const y1=a.y+a.off+w/2,y2=b.y+b.off+w/2;a.off+=w;b.off+=w;
+    const p=el("path",{d:`M${xL+nw},${y1}C${(xL+xR)/2},${y1} ${(xL+xR)/2},${y2} ${xR},${y2}`,fill:"none",stroke:relCol(l.v),"stroke-width":Math.max(1.5,w),opacity:.75},s);
+    el("title",{},p).textContent=`${topics[l.t].name} → ${l.k}: ${sgn(l.v)}`;paths.push({p,l})});
+  const hi=f=>paths.forEach(({p,l})=>p.setAttribute("opacity",f?(f(l)?.95:.08):.75));
+  ts.forEach(i=>{const n=LT[i],t=topics[i];const g=el("g",{class:"hit"},s);
+    el("rect",{x:xL,y:n.y,width:nw,height:n.h,rx:2,fill:kindCol(t.kind)},g);
+    txt(g,xL-8,n.y+n.h/2+4,short(t.name,52)+(t.manip?" ⚠":""),{"text-anchor":"end",style:"fill:#e6eef0;font-size:12px"});
+    g.onmouseenter=()=>hi(l=>l.t===i);g.onmouseleave=()=>hi(null)});
+  ks.forEach(k=>{const n=RK[k];const g=el("g",{class:"hit"},s);
+    el("rect",{x:xR,y:n.y,width:nw,height:n.h,rx:2,fill:"var(--ticker)"},g);
+    txt(g,xR+nw+8,n.y+n.h/2+4,k,{style:"fill:#e6eef0;font-size:12.5px;font-weight:600"});
+    g.onmouseenter=()=>hi(l=>l.k===k);g.onmouseleave=()=>hi(null)});
+  txt(s,xL,14,"Topics",{"text-anchor":"end",style:"font-weight:600"});txt(s,xR+nw,14,"Tickers",{style:"font-weight:600"});
+}
+flow();
+
+/* palette toggle redraws link views */
+segTabs("palette",p=>{palette=p;matrix();mxLegend();if(mxSel)mxDetail();ego();flow()});
+</script>
+</body>
+</html>

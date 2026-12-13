@@ -642,3 +642,81 @@ export function radarPayload(topics, snapshots) {
       };
     });
 }
+
+// ---- C2. link table and focused network ------------------------------------------------------------------------
+// The links of one network frame (networkAt) read as a table: every topic-to-ticker link as a cell, the tickers as
+// rows (most links first, then the largest net reading) and the topics as columns (social, then news, then themes
+// with no analysis of their own; larger attention first). `net` sums a ticker's link values: above zero the topics
+// filed about it lean supporting, below zero opposing. Ticker-to-ticker and topic-to-topic links are not cells.
+const COLUMN_ORDER = { social: 0, news: 1, unanalysed: 2, unresearched: 3 };
+export function linkTable(frame) {
+  const byId = new Map((frame?.nodes ?? []).map((node) => [node.id, node]));
+  const cells = [];
+  for (const edge of frame?.edges ?? []) {
+    const a = byId.get(edge.source);
+    const b = byId.get(edge.target);
+    if (!a || !b || (a.kind === "ticker") === (b.kind === "ticker")) continue;
+    const [ticker, topic] = a.kind === "ticker" ? [a, b] : [b, a];
+    cells.push({ key: edge.id, tickerId: ticker.id, topicId: topic.id, value: edge.value, edge });
+  }
+  const tickers = new Map();
+  const topics = new Map();
+  for (const cell of cells) {
+    const ticker = tickers.get(cell.tickerId) ?? { id: cell.tickerId, label: byId.get(cell.tickerId).label, count: 0, net: 0 };
+    ticker.count += 1;
+    ticker.net += cell.value;
+    tickers.set(cell.tickerId, ticker);
+    const node = byId.get(cell.topicId);
+    const topic = topics.get(cell.topicId) ?? { id: node.id, label: node.label, kind: node.kind, topicId: node.topicId ?? null, attention: node.attention ?? 0, count: 0 };
+    topic.count += 1;
+    topics.set(cell.topicId, topic);
+  }
+  return {
+    tickers: [...tickers.values()]
+      .map((ticker) => ({ ...ticker, net: Math.round(ticker.net * 100) / 100 }))
+      .sort((a, b) => b.count - a.count || Math.abs(b.net) - Math.abs(a.net) || a.label.localeCompare(b.label)),
+    topics: [...topics.values()].sort((a, b) => (COLUMN_ORDER[a.kind] ?? 9) - (COLUMN_ORDER[b.kind] ?? 9) || b.attention - a.attention || a.label.localeCompare(b.label)),
+    cells
+  };
+}
+
+// One node of a network frame and its neighbourhood, for the focused view. Around a topic: the tickers it links to
+// (right) and the topics it links to directly, topped up with topics that share one of those tickers (left). Around
+// a ticker: the topics that link to it (left) and the tickers those topics also name (right). Direct neighbours
+// carry their edge; indirect ones carry `shared`, the labels they have in common with the centre. At most `max` a side.
+export function focusModel(frame, focusId, { max = 8 } = {}) {
+  const byId = new Map((frame?.nodes ?? []).map((node) => [node.id, node]));
+  const center = byId.get(focusId);
+  if (!center) return null;
+  const edges = frame.edges ?? [];
+  const other = (edge, id) => (edge.source === id ? edge.target : edge.source);
+  const touching = (id) => edges.filter((edge) => edge.source === id || edge.target === id);
+  const isTicker = (id) => byId.get(id)?.kind === "ticker";
+  const direct = touching(focusId).map((edge) => ({ node: byId.get(other(edge, focusId)), edge, shared: [] })).filter((item) => item.node);
+  const strongest = (a, b) => Math.abs(b.edge.value) - Math.abs(a.edge.value);
+  const indirect = (fromIds, wantTicker) => {
+    const found = new Map();
+    for (const fromId of fromIds) {
+      for (const edge of touching(fromId)) {
+        const id = other(edge, fromId);
+        if (id === focusId || isTicker(id) !== wantTicker || direct.some((item) => item.node.id === id)) continue;
+        const item = found.get(id) ?? { node: byId.get(id), edge: null, shared: [] };
+        item.shared.push(byId.get(fromId).label);
+        found.set(id, item);
+      }
+    }
+    return [...found.values()].sort((a, b) => b.shared.length - a.shared.length || (b.node.attention ?? 0) - (a.node.attention ?? 0) || a.node.label.localeCompare(b.node.label));
+  };
+  let left;
+  let right;
+  if (center.kind === "ticker") {
+    left = direct.filter((item) => item.node.kind !== "ticker").sort(strongest);
+    const tickers = direct.filter((item) => item.node.kind === "ticker").sort(strongest);
+    right = [...tickers, ...indirect(left.map((item) => item.node.id), true)];
+  } else {
+    right = direct.filter((item) => item.node.kind === "ticker").sort(strongest);
+    const topics = direct.filter((item) => item.node.kind !== "ticker").sort(strongest);
+    left = [...topics, ...indirect(right.map((item) => item.node.id), false)];
+  }
+  return { center, left: left.slice(0, max), right: right.slice(0, max), hiddenLeft: Math.max(0, left.length - max), hiddenRight: Math.max(0, right.length - max) };
+}
