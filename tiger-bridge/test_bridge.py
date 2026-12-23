@@ -72,6 +72,9 @@ class BridgeTests(unittest.TestCase):
             self.assertIn(StockField.VolumeRatio, core)
             bridge.route('/scanner', {'set': ['etf']})
             self.assertEqual([f.field for f in invoke.call_args.kwargs['filters']][-1], StockField.ManagementFee)
+            bridge.route('/scanner', {'set': ['options']})
+            self.assertEqual([f.field for f in invoke.call_args.kwargs['filters']][-2:], [StockField.totalOI, StockField.putCallOiRatio])
+            self.assertNotIn(StockField.VolumeRatio, [f.field for f in invoke.call_args.kwargs['filters']])
         with patch.object(bridge, 'invoke', return_value=None):
             with self.assertRaises(BlockingIOError):
                 bridge.route('/scanner', {})

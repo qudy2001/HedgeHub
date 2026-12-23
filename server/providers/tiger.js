@@ -77,8 +77,11 @@ export async function tigerRequest(path, params = {}, ttl = 0) {
       for (;;) {
         try {
           const result = await bridgeAttempt(path, key);
-          cache.set(key, { at: Date.now(), value: result });
-          if (cache.size > 500) cache.delete(cache.keys().next().value);
+          // A negative ttl means the answer is not kept at all (bulk pulls that read each key once).
+          if (ttl >= 0) {
+            cache.set(key, { at: Date.now(), value: result });
+            if (cache.size > 500) cache.delete(cache.keys().next().value);
+          }
           return result;
         } catch (error) {
           if (!error.isRateLimit || !mayWait) throw error;

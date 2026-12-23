@@ -2,7 +2,7 @@
 
 **English** · [中文](../../zh/topology/04-logic/README.md) · [Back to README](../../../README.md) · Previous: [Runtime and storage](../03-runtime-storage/README.md) · Next: [Outputs](../05-outputs/README.md)
 
-The third column of the topology: how raw data becomes ranked hedge candidates. Seven cards, each one a method.
+The third column of the topology: how raw data becomes ranked hedge candidates. Seven cards, each one a method, and the filters of the Market scan page, which are not on the map yet.
 
 <img src="../../images/en/topology/section-logic.png" alt="Logic" width="100%">
 
@@ -15,6 +15,7 @@ The third column of the topology: how raw data becomes ranked hedge candidates. 
 | [Hedge choices](#hedge-choices) | Main, Flex | Six built, two planned: [roadmap](ROADMAP.md) |
 | [Distributions](#distributions) | Main, Flex | Built |
 | [Pricing maths](#pricing-maths) | Everywhere | Built, with stated limits |
+| [Market scan filters](#market-scan-filters) | Main → Market scan | Built. The Tiger option fields have not been checked against live data yet |
 
 ## Builder scan and score
 
@@ -172,3 +173,61 @@ The upper lane is net capital flow for all order sizes; the lower lane is large 
 - **Backtests** decide on the previous close and fill at the next open, with fees and slippage, independent capital per symbol and synthetic options.
 
 Modelled prices are estimates and never stand in for market quotes. Early exercise and discrete dividends are not modelled; see the [roadmap](ROADMAP.md#known-limits).
+
+## Market scan filters
+
+<img src="../../images/product/market-scan-filters.png" alt="Market scan, Filters view: the Heavy volume, flat price set with its two conditions and the matching stocks" width="100%">
+
+The Market scan page has two views. **Patterns** lists the thirteen fixed patterns of the hourly scan. **Filters** runs conditions the user sets. A condition is a field, "at least" or "at most", and a threshold X; a filter set is a named list of conditions that match on every condition or on any of them. Each condition can be switched off without removing it.
+
+A filter says that trading or positioning is unusual. It does not say which way the price goes next.
+
+```
+Latest scan row + completed daily bars + the day's open interest + option chains (largest names) → one record per stock → conditions → matches
+```
+
+### Where each number comes from
+
+| Group | Source | Covers | Changes |
+|---|---|---|---|
+| Share volume and price, completed sessions | Daily bars in `data/market-scan.db`: the closing scan fixes each day's bar, older bars are filled from Yahoo, then Stooq | Every name with 33 bars | Once a day, after the close |
+| Today | The latest hourly scan row | Every name in the scan | Each hour of the session |
+| Open interest, all strikes | One more walk of Tiger's screener (`set=options`, about 12 calls) with the first scan of each day: `totalOI` and `putCallOiRatio` per stock | Every optionable name in the scan | Once a day |
+| Open interest by moneyness | Tiger option chains, one call per expiry, the nearest 24 expiries | Only the 120 names with the most open interest (`MARKET_SCAN_CHAIN_NAMES`, 0 turns it off) | Once a day; a pull takes one to two hours at 20 calls a minute |
+
+- **3-day volume against the 30-day average** is the average volume of the last 3 completed sessions divided by the average of the 30 sessions before them. Today's half-traded session is never in it. Tiger's screener has no such field (it has today's volume ratio and a flag for five times the yearly average), and Tiger's bar history covers 20 symbols on this account, so the number is computed here.
+- **Call and put open interest** are Tiger's total split by its put/call ratio. Once ten option chains have been read, they are used to check which way round that ratio is; the page says whether the check has been made.
+- **In and out of the money** counts each contract of a chain by its strike against the scan's price. A strike equal to the price counts as out of the money. Because only the largest names have a chain, the page shows the smallest total open interest inside that list: a threshold below it can miss stocks outside the list.
+- **Against its own average** divides today's count by the average of the earlier stored days (up to 20, at least 5). Nothing is stored before the first pull, so these conditions match nothing for the first five trading days; the page says so next to the condition.
+- A value that is not known fails its condition. Option data older than five calendar days is not shown as current.
+
+### Built-in sets
+
+Built-in sets cannot be changed or deleted. Changing a number on the page tries it at once; "Save as mine" keeps the changed version under the user's name (50 sets per user).
+
+| Set | Conditions | Does not say |
+|---|---|---|
+| Three-day volume surge | 3-day volume ≥ 2× the 30-day average | Who traded or why |
+| Heavy volume, flat price | The same surge, and the close within 2% of where it was before the 3 days. A 3-day high-to-low band ≤ 8% is there, switched off | Whether the buyer or the seller was in a hurry |
+| Call open interest building | Out-of-the-money call open interest ≥ 100,000 contracts and ≥ 1.25× its own average. All-strike call open interest ≥ 1.25× its average is there, switched off: it covers every optionable name | Whether the calls were bought or sold |
+| Put open interest building | The same for puts | Whether the puts were bought or sold; most are protection |
+| Options larger than the stock | Total open interest × 100 shares ≥ 10× the average daily share volume, and ≥ 20,000 contracts | Open interest is a stock of positions, volume a daily flow |
+| In the money against out of the money | Any of the four corners (calls or puts, in or out of the money) ≥ 200,000 contracts; switch corners off to ask for one | In-the-money open interest also grows when the price moves through old strikes |
+
+<img src="../../images/product/market-scan-filters-options.png" alt="Market scan, Filters view: Call open interest building, with the note on which stocks have a chain" width="100%">
+
+Where the defaults come from:
+
+- **2× and 2%** were measured on two years of daily bars for 493 large US stocks and ETFs (120,750 stock-days, to 21 December 2026). The 3-day ratio was 2× or more on 2.8% of stock-days (1.5×: 9.0%, 2.5×: 1.1%, 3×: 0.5%). The middle 3-day move among those surges was 6.7%; 17% of them stayed within 2%. That sample leans to large companies; the scan's 2,350 names include smaller ones.
+- **The option thresholds are not measured.** No option data could be read where this was built, so 100,000 and 200,000 contracts, 1.25× and 10× are starting points from typical sizes. Under each condition the page shows the middle, top-tenth and top-hundredth value in the market now and how many stocks pass it alone, so they can be set from real numbers on the first day.
+
+### Not checked against live data
+
+The screener's option fields (`totalOI`, `putCallOiRatio`) are named in Tiger's SDK 3.8.0, and the code is tested against that naming. No Tiger account was available when this was built, so three things are still to be confirmed on the first live scan: that the option walk returns rows for US stocks, that `totalOI` is in contracts, and how many chain calls a minute Tiger accepts. If the walk fails, the stock scan is kept and the walk is tried again with the next scan.
+
+### Code
+
+- `shared/scanFilters.js`: fields, `volumeStats`, `scanMetrics`, `runFilterSet`, the built-in sets.
+- `server/builder/scanFilters.js`: tables `option_daily`, `option_chains` and `filter_sets`, the two option pulls, the routes under `/api/builder/market-scan/filters`.
+- `src/builder/ScanFilters.jsx`: the view. `/builder?demo=1` shows it on sample data.
+- Tests: `tests/scanFilters.test.js`, `tests/scanFiltersServer.test.js`, `tiger-bridge/test_bridge.py`.

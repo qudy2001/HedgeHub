@@ -258,3 +258,290 @@
     margin-top: 2px;
   }
 }
+
+/* Patterns / Filters switch and the Filters view (ScanFilters.jsx). */
+.ms-view {
+  display: inline-flex;
+  margin-bottom: 12px;
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.studio .ms-view button {
+  border: 0;
+  border-radius: 0;
+  min-height: 32px;
+  padding: 4px 18px;
+  color: var(--s-muted);
+  background: transparent;
+}
+.studio .ms-view button.on {
+  background: var(--s-tint);
+  color: var(--s-text);
+  font-weight: 600;
+}
+.ms-f-layout {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.ms-f-sets {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  padding: 12px;
+}
+.ms-f-sets .ms-kind {
+  align-self: flex-start;
+  margin: 0 0 4px;
+}
+.ms-f-sets h3 {
+  margin: 8px 0 2px;
+  color: var(--s-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.ms-f-sets p {
+  margin: 0;
+  font-size: 12px;
+}
+.studio .ms-f-set {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+}
+.studio .ms-f-set.on {
+  background: var(--s-tint);
+  border-color: var(--s-green);
+  font-weight: 600;
+}
+.studio .ms-f-set {
+  height: auto;
+  white-space: normal;
+}
+.ms-f-set span {
+  min-width: 0;
+  white-space: normal;
+}
+.ms-f-set b {
+  flex: none;
+  min-width: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--s-line);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.studio .ms-f-new {
+  margin-top: 10px;
+  min-height: 30px;
+  font-size: 12px;
+}
+.ms-f-count-note {
+  margin-top: 8px !important;
+}
+.ms-f-main {
+  min-width: 0;
+}
+.ms-f-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.ms-f-title h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.ms-f-save,
+.ms-f-save form {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.studio .ms-f-save button,
+.studio .ms-f-add {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.studio .ms-f-save input {
+  min-height: 28px;
+  width: 240px;
+  padding: 3px 8px;
+  font-size: 13px;
+}
+.ms-f-reading {
+  margin: 0 0 6px;
+  padding: 8px 12px;
+  background: var(--s-tint);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.ms-f-hint {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+.ms-f-match {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 8px;
+  color: var(--s-muted);
+  font-size: 12px;
+}
+.ms-f-conditions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+.ms-f-condition {
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.ms-f-condition.off {
+  border-style: dashed;
+}
+.ms-f-condition.off .ms-f-row select,
+.ms-f-condition.off .ms-f-value,
+.ms-f-condition.off p {
+  opacity: 0.55;
+}
+.ms-f-condition p {
+  margin: 6px 0 0 30px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ms-f-condition p b {
+  color: var(--s-text);
+}
+.ms-f-condition p b.ms-f-warn {
+  color: var(--s-red);
+}
+.ms-f-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ms-f-on {
+  display: inline-flex;
+  width: 22px;
+  justify-content: center;
+}
+.studio .ms-f-row select {
+  min-height: 30px;
+  padding: 3px 8px;
+  font-size: 13px;
+}
+.studio .ms-f-row select:first-of-type {
+  flex: 1 1 280px;
+  min-width: 0;
+  max-width: 460px;
+}
+.ms-f-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.studio .ms-f-value input {
+  width: 110px;
+  min-height: 30px;
+  padding: 3px 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.studio .ms-f-value.bad input {
+  border-color: var(--s-red);
+}
+.ms-f-value em {
+  color: var(--s-muted);
+  font-size: 12px;
+  font-style: normal;
+}
+.studio .ms-f-remove {
+  margin-left: auto;
+  min-height: 26px;
+  width: 26px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--s-muted);
+  font-size: 16px;
+}
+.studio .ms-f-add {
+  align-self: flex-start;
+}
+.ms-f-coverage {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--s-line);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ms-f-coverage:empty {
+  display: none;
+}
+.ms-f-coverage p {
+  margin: 0;
+}
+.ms-f-coverage p + p {
+  margin-top: 4px;
+}
+.ms-f-coverage b {
+  color: var(--s-text);
+}
+.studio .ms-f-link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--s-text);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.ms-f-result-head {
+  margin: 14px 0 8px;
+  font-size: 13px;
+}
+.ms-f-result-head b {
+  font-size: 16px;
+}
+.ms-f-table td.ms-f-pass {
+  font-weight: 600;
+}
+.ms-f-table td.ms-f-miss {
+  color: var(--s-muted);
+  font-weight: 400;
+}
+@media (max-width: 1000px) {
+  .ms-f-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ms-f-save,
+  .ms-f-save form {
+    margin-left: 0;
+  }
+}

@@ -156,11 +156,11 @@ test("the backfill fetches public bars for symbols short of history and leaves t
   await assert.rejects(scanner.runBackfill(), /Run a scan first/);
   market.core = [item("AAA"), item("BBB"), item("SPY")];
   await scanner.scan(null);
-  store.saveBars(bars(30, 20).map((b) => ({ symbol: "BBB", day: b.date, ...b })), null, "yahoo");
+  store.saveBars(bars(36, 20).map((b) => ({ symbol: "BBB", day: b.date, ...b })), null, "yahoo");
   await scanner.runBackfill();
   for (let i = 0; i < 20 && scanner.backfillState().running; i += 1) await new Promise((r) => setTimeout(r, 5));
   const state = scanner.backfillState();
-  assert.deepEqual(asked, ["AAA", "SPY"]); // BBB already has enough
+  assert.deepEqual(asked, ["AAA", "SPY"]); // BBB already has the 35 bars the filters need
   assert.deepEqual([state.total, state.done, state.failed, state.saved], [2, 2, 1, 40]);
   assert.match(state.lastError, /SPY: Request failed with 404/);
   assert.equal(store.barsBefore("2026-12-15", "2026-10-01").get("AAA").some((b) => b.day === "2026-12-14"), false);

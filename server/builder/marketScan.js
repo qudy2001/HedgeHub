@@ -2,6 +2,8 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import { SCAN_GROUPS, SCAN_TAGS, SCAN_THRESHOLDS, activityScore, dueScanSlot, historyStats, marketClock, normalizeScanRow, scanSummary, scanTags } from "../../shared/marketScan.js";
+import { FILTER_BACKFILL_BARS } from "../../shared/scanFilters.js";
+import { FILTER_HISTORY_DAYS, createOptionCollector, registerScanFilterRoutes } from "./scanFilters.js";
 
 // Market-wide scan. Once an hour of the regular US session the whole market over the size floors (about 2,350
 // names) is read from Tiger's screener in 12 calls, each row is given its volume and price patterns and an activity
@@ -11,6 +13,9 @@ import { SCAN_GROUPS, SCAN_TAGS, SCAN_THRESHOLDS, activityScore, dueScanSlot, hi
 //
 // Splits: public bars are split-adjusted when fetched and the scan's are not, so a stock that splits shows one
 // false jump in its history until 25 new bars have passed or the backfill is run again with `refresh`.
+//
+// The filters of the same page (server/builder/scanFilters.js) read the same file: 35 daily bars per stock for
+// "the last 3 sessions against the 30 before them", and option open interest read once a day.
 
 const ROW_RETENTION_DAYS = 45;
 const HISTORY_DAYS = 70; // calendar days of bars loaded for the multi-day patterns
@@ -52,9 +57,13 @@ export function createMarketScanStore(
       error: r.error,
       summary: r.summary ? JSON.parse(r.summary) : null,
     };
+  let version = 0; // goes up with every write the filters read, so their joined records are rebuilt
   const insertRow = db.prepare("INSERT OR REPLACE INTO scan_rows(run_id,symbol,etf,score,tagged,volume,hour_volume,data) VALUES (?,?,?,?,?,?,?,?)");
   return {
     filename,
+    db,
+    version: () => version,
+    touch: () => void (version += 1),
     close: () => db.close(),
     startRun({ day, slot = null, slotKey = null, final = false }, at) {
       return db.prepare("INSERT INTO scan_runs(slot_key,day,slot,final,started_at,status) VALUES (?,?,?,?,?,'running')").run(slotKey, day, slot, final ? 1 : 0, at).lastInsertRowid;
@@ -68,6 +77,7 @@ export function createMarketScanStore(
         if (bars) this.saveBars(bars.rows, bars.day, "tiger-scan", { replace: true });
         db.prepare("UPDATE scan_runs SET status='ok', finished_at=?, row_count=?, total=?, summary=? WHERE id=?").run(at, rows.length, total, JSON.stringify(summary), id);
       })();
+      version += 1;
     },
     failRun(id, error, at) {
       db.prepare("UPDATE scan_runs SET status='failed', finished_at=?, error=? WHERE id=?").run(at, String(error).slice(0, 300), id);
@@ -124,6 +134,7 @@ export function createMarketScanStore(
           saved += put.run(r.symbol, r.day ?? day, r.open ?? null, r.high ?? null, r.low ?? null, close, r.volume ?? null, source).changes;
         }
       })();
+      version += 1;
       return saved;
     },
     // Completed bars per symbol, oldest first, for days before `beforeDay`.
@@ -143,7 +154,10 @@ export function createMarketScanStore(
       const counts = [...this.barCounts(beforeDay, sinceDay).values()];
       return { symbols: counts.filter((n) => n >= minBars).length, lastDay: db.prepare("SELECT MAX(day) d FROM daily_bars").get().d ?? null };
     },
-    deleteBars: (symbol) => db.prepare("DELETE FROM daily_bars WHERE symbol=?").run(symbol).changes,
+    deleteBars(symbol) {
+      version += 1;
+      return db.prepare("DELETE FROM daily_bars WHERE symbol=?").run(symbol).changes;
+    },
     etfs() {
       const rows = db.prepare("SELECT symbol, updated_at FROM scan_etfs").all();
       return { symbols: new Set(rows.map((r) => r.symbol)), updatedAt: rows.length ? Math.max(...rows.map((r) => r.updated_at)) : 0 };
@@ -166,11 +180,14 @@ const daysBefore = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) - n * 864
 
 // The scan itself. `fetchPage({ set, page })` returns one screener page ({ totalPage, totalCount, items }),
 // `marketStatus()` Tiger's name for the session's state, `fetchHistory({ symbol, lookbackPoints })` public daily bars.
+// `options` turns the option pulls on ({ fetchChain, chainNames }, see createOptionCollector): with it the first
+// scan of a day also reads the day's open interest, and the chains of the largest names follow in the background.
 export function createMarketScanner({
   store,
   fetchPage,
   marketStatus = async () => null,
   fetchHistory = null,
+  options = null,
   now = Date.now,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   pageDelayMs = 6800, // nine pages a minute at most: Tiger's limit is ten
@@ -203,6 +220,8 @@ export function createMarketScanner({
     }
     return { items, total };
   }
+
+  const collector = options ? createOptionCollector({ store, fetchAll, now, sleep, log, ...options }) : null;
 
   async function etfSet(at) {
     const known = store.etfs();
@@ -253,6 +272,14 @@ export function createMarketScanner({
       store.finishRun(id, { rows, total, summary, bars: slot?.final ? { day, rows } : null }, now());
       store.prune(now());
       log(`Market scan ${slot?.key ?? "manual"}: ${rows.length} rows in ${Math.round((now() - startedAt) / 1000)}s`);
+      // The scan is kept whatever happens to the option pull that follows it.
+      if (collector) {
+        try {
+          if (await collector.collectDay(day)) if (options.fetchChain) collector.startChains(day);
+        } catch (error) {
+          log(`Option open interest ${day} not read: ${error.message}`);
+        }
+      }
       return store.run(id);
     } catch (error) {
       store.failRun(id, error.message, now());
@@ -295,14 +322,15 @@ export function createMarketScanner({
 
   // Fills daily bars from the public sources for the latest scan's symbols that lack them. One request per symbol,
   // paced; bars of today and later are left to the closing scan. `refresh` replaces what is stored.
-  async function runBackfill({ refresh = false, lookbackPoints = 60 } = {}) {
+  async function runBackfill({ refresh = false, lookbackPoints = 70 } = {}) {
     if (backfill.running) return backfill;
     if (!fetchHistory) throw new Error("No history source is configured");
     const run = store.latestRun();
     if (!run) throw new Error("Run a scan first: the backfill covers the symbols of the latest scan");
     const today = marketClock(now()).day;
-    const counts = store.barCounts(today, daysBefore(today, HISTORY_DAYS));
-    const symbols = store.rowsOf(run.id).map((r) => r.symbol).filter((s) => refresh || (counts.get(s) ?? 0) < SCAN_THRESHOLDS.minBars);
+    // The filters need 35 bars (5 sessions against the 30 before them); the patterns need 25 of them.
+    const counts = store.barCounts(today, daysBefore(today, FILTER_HISTORY_DAYS));
+    const symbols = store.rowsOf(run.id).map((r) => r.symbol).filter((s) => refresh || (counts.get(s) ?? 0) < FILTER_BACKFILL_BARS);
     Object.assign(backfill, { running: true, done: 0, total: symbols.length, failed: 0, saved: 0, startedAt: now(), finishedAt: null, lastError: null });
     (async () => {
       for (const symbol of symbols) {
@@ -335,6 +363,8 @@ export function createMarketScanner({
     runBackfill,
     isRunning: () => !!running,
     backfillState: () => ({ ...backfill }),
+    startChains: collector ? (day) => collector.startChains(day) : null,
+    chainState: collector ? collector.chainState : null,
     // Starts the minute timer. Returns a function that stops it.
     schedule(intervalMs = 60_000) {
       store.closeStaleRuns(now());
@@ -390,6 +420,7 @@ export function registerMarketScanRoutes(app, { store = createMarketScanStore(),
     await scanner.runBackfill({ refresh: req.body?.refresh === true });
     res.status(202).json(state());
   }));
+  registerScanFilterRoutes(app, { base: MARKET_SCAN_PATH, store, scanner, now });
   const stop = scanner && schedule ? scanner.schedule() : null;
   return { store, scanner, stop };
 }

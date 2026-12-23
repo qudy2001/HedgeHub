@@ -2,9 +2,10 @@
 // whole market from Tiger's screener and gives each stock its volume and price patterns and an activity score
 // (shared/marketScan.js, server/builder/marketScan.js). This page lists the stocks that show a pattern in the latest
 // scan, with filters by pattern and a switch between stocks and ETFs. A pattern says trading is unusual; it does not
-// say which way the price goes next.
+// say which way the price goes next. The Filters view next to it (ScanFilters.jsx) runs conditions the user sets.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { SCAN_GROUPS, SCAN_TAGS, activityScore, flowLean, normalizeScanRow, scanSummary, scanTags } from "../../shared/marketScan.js";
+import ScanFilters from "./ScanFilters.jsx";
 import "./marketScan.css";
 
 const pct = (v, digits = 1) => (v == null ? "–" : `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(digits)}%`);
@@ -72,7 +73,8 @@ export default function MarketScan({ demo = false, isAdmin = false }) {
     [kind, setKind] = useState("stocks"),
     [tag, setTag] = useState(""),
     [sort, setSort] = useState({ key: "score", dir: -1 }),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [view, setView] = useState("patterns");
 
   const load = useCallback(() => {
     if (demo) return setData(sampleScan());
@@ -150,6 +152,15 @@ export default function MarketScan({ demo = false, isAdmin = false }) {
       {!state?.enabled && !demo && <p className="ms-notice">Scanning is off on this server: it needs Tiger as the market data provider. {run ? "The last stored scan is shown." : ""}</p>}
       {state?.lastAttempt?.status === "failed" && <p className="ms-error">The last scan failed: {state.lastAttempt.error}</p>}
 
+      <div className="ms-view" role="group" aria-label="View">
+        {[["patterns", "Patterns"], ["filters", "Filters"]].map(([id, label]) => (
+          <button key={id} className={view === id ? "on" : ""} onClick={() => setView(id)}>{label}</button>
+        ))}
+      </div>
+      {view === "filters" ? (
+        <ScanFilters demo={demo} isAdmin={isAdmin} />
+      ) : (
+      <>
       {summary && (
         <div className="ms-summary">
           <div><span>Rising</span><b className="positive">{summary.advancers.toLocaleString("en-US")}</b></div>
@@ -236,6 +247,8 @@ export default function MarketScan({ demo = false, isAdmin = false }) {
           <> Multi-day patterns and the 5- and 20-day columns need 25 daily bars: {(summary?.withHistory ?? 0).toLocaleString("en-US")} of {run.rows.toLocaleString("en-US")} names had them in this scan{state.history.lastDay ? ` (latest bar ${barDay(state.history.lastDay)})` : ""}.</>
         )}
       </p>
+      </>
+      )}
     </div>
   );
 }

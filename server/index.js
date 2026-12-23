@@ -3,6 +3,7 @@ import { registerBuilderRoutes } from "./builder/service.js";
 import { PAGE_SNAPSHOT_PATH, registerPageSnapshotRoutes } from "./builder/pageSnapshots.js";
 import { createCapitalFlow } from "./builder/capitalFlow.js";
 import { createMarketScanStore, createMarketScanner, registerMarketScanRoutes } from "./builder/marketScan.js";
+import { marketScanOptionSource } from "./builder/scanFilters.js";
 import { scanPolymarketHedgeForSymbol } from "./polymarketScan.js";
 import { createJobStore } from "./asyncJobs.js";
 import { getTigerRateLimitState, tigerMarketStatus, tigerScannerPage, withRateLimitWaiting } from "./providers/tiger.js";
@@ -1180,6 +1181,7 @@ if (runtimeConfig.enableHttp) {
             fetchPage: (args) => withRateLimitWaiting(() => tigerScannerPage(args)),
             marketStatus: tigerMarketStatus,
             fetchHistory: fetchPublicDailyOhlcHistory,
+            options: marketScanOptionSource(),
             log: (message) => logInfo(`[market-scan] ${message}`),
           })
         : null,

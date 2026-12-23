@@ -97,6 +97,8 @@ def scanner_page(query):
     """One page (200 names) of Tiger's US stock screener. A field's value comes back only when that field is used as
     a filter with real bounds, so the wide bounds below are there to fetch values, not to narrow the list; names that
     lack one of the fields are left out by Tiger. set=etf lists the ETFs (only funds carry a management fee).
+    set=options carries each optionable stock's total open interest and put/call open-interest ratio; it is a list of
+    its own so that a stock without options stays in the core list.
     Each page answers with a cursor; passing it back with the next page keeps one walk through the list consistent."""
     from tigeropen.common.consts import Market
     from tigeropen.common.consts.filter_fields import StockField as S, FinancialField
@@ -114,6 +116,8 @@ def scanner_page(query):
                     StockFilter(FinancialField.LargeInflowAmountToday, -1e13, 1e13)]
     elif kind == 'etf':
         filters.append(StockFilter(S.ManagementFee, 0, 100))
+    elif kind == 'options':
+        filters += [StockFilter(S.totalOI, 0, 1e12), StockFilter(S.putCallOiRatio, 0, 1e6)]
     else:
         raise ValueError('Unknown scanner set')
     cursor = query.get('cursor', [''])[0]
