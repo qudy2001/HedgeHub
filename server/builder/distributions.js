@@ -12,10 +12,12 @@ export function createDistributionLoader({
   wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
   const cache = new Map();
-  return async function load(symbol, days = 365) {
+  // `maxAgeMs`: how old a result may be and still be reused. A load still under way is always shared.
+  return async function load(symbol, days = 365, { maxAgeMs = 600000 } = {}) {
+    const chainTtl = Math.min(600000, maxAgeMs);
     const key = `${enabled()}:${symbol}:${days}`,
       old = cache.get(key);
-    if (old && Date.now() - old.at < 600000) return old.promise;
+    if (old && (!old.settled || Date.now() - old.at < Math.min(old.ttl, maxAgeMs))) return old.promise;
     const promise = (async () => {
       const from = dateOnly(Date.now()),
         to = addDays(from, days),
@@ -42,14 +44,14 @@ export function createDistributionLoader({
           try {
             let r;
             try {
-              r = await readTiger("/options/chain", { symbol, expiry }, 600000);
+              r = await readTiger("/options/chain", { symbol, expiry }, chainTtl);
             } catch (error) {
               if (!/rate limit|frequency|too many|429/i.test(error.message))
                 throw error;
               // The bridge shares its rolling quota with the rest of HedgeHub.
               // Retry this expiry after the quota window instead of dropping far dates.
               await wait(61000);
-              r = await readTiger("/options/chain", { symbol, expiry }, 600000);
+              r = await readTiger("/options/chain", { symbol, expiry }, chainTtl);
             }
             if (!(r.data ?? []).length) {
               complete = false;
@@ -120,13 +122,19 @@ export function createDistributionLoader({
         warnings,
       };
     })();
-    cache.set(key, { at: Date.now(), promise });
+    const entry = { at: Date.now(), promise, settled: false, ttl: 600000 };
+    cache.set(key, entry);
     if (cache.size > 30) cache.delete(cache.keys().next().value);
     try {
-      return await promise;
+      const data = await promise;
+      // A partial chain is soon tried again; the expiries that did load come from the request cache.
+      if (!data.complete) entry.ttl = 60000;
+      return data;
     } catch (e) {
-      cache.delete(key);
+      if (cache.get(key) === entry) cache.delete(key);
       throw e;
+    } finally {
+      entry.settled = true;
     }
   };
 }

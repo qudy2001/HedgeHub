@@ -18,17 +18,21 @@ export function createScanQueue({ onError = () => {}, now = Date.now } = {}) {
         ok = false;
         onError(e, current);
       }
-      const done = finished.get(current.owner) ?? new Map();
-      done.set(current.symbol, { at: new Date(now()).toISOString(), source: current.source, ok });
-      finished.set(current.owner, done);
+      if (!current.followUp) {
+        const done = finished.get(current.owner) ?? new Map();
+        done.set(current.symbol, { at: new Date(now()).toISOString(), source: current.source, ok });
+        finished.set(current.owner, done);
+      }
       current = null;
     }
   }
   return {
-    // entry: { owner, symbol, source: "manual" | "auto", jobId?, run: async () => {} }
+    // entry: { owner, symbol, source: "manual" | "auto", jobId?, followUp?, run: async () => {} }
+    // followUp: work that belongs to the scan just done. It goes ahead of the waiting auto scans, gives way to manual
+    // ones, and is not reported as a finished scan.
     add(entry) {
       const e = { ...entry, id: ++seq, queuedAt: now() };
-      if (e.source === "manual") {
+      if (e.source === "manual" || e.followUp) {
         const firstAuto = pending.findIndex((p) => p.source !== "manual");
         pending.splice(firstAuto < 0 ? pending.length : firstAuto, 0, e);
       } else pending.push(e);

@@ -2581,6 +2581,10 @@ body.studio-body:before {
   padding: 3px 5px;
   font-size: 10px;
 }
+.studio .distribution-controls button {
+  padding: 3px 7px;
+  font-size: 10px;
+}
 .distribution-legend {
   display: flex;
   align-items: center;

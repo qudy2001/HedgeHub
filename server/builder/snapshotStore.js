@@ -129,7 +129,7 @@ export function createSnapshotStore(
           if (at - p.at > PENDING_TTL) pending.delete(key);
           else if (p.owner === owner && p.symbol === symbol) {
             const existing = readPart(id, p.part);
-            if (!existing || existing.capturedAt < p.at) writePart(id, p.part, p.at, p.meta, p.blob);
+            if (!existing || existing.capturedAt < p.savedAt) writePart(id, p.part, p.savedAt, p.meta, p.blob);
             pending.delete(key);
           }
         }
@@ -139,7 +139,8 @@ export function createSnapshotStore(
     },
     // Adds panel data to today's snapshot for the symbol. `unless(existing, snapshot)` can veto a replacement;
     // `variants` caps how many parts sharing the name's prefix (before ":") are kept.
-    attach(owner, symbol, part, data, { meta = {}, unless = null, variants = 0 } = {}) {
+    // `savedAt`: when the data was fetched, if not now.
+    attach(owner, symbol, part, data, { meta = {}, unless = null, variants = 0, savedAt = null } = {}) {
       const at = now(),
         target = db
           .prepare(
@@ -149,13 +150,13 @@ export function createSnapshotStore(
       if (!target || (target.day !== marketDay(at) && at - target.captured_at > LATE_PART_WINDOW)) {
         for (const [key, p] of pending) if (at - p.at > PENDING_TTL) pending.delete(key);
         if (pending.size >= 60) pending.delete(pending.keys().next().value);
-        pending.set(pendingKey(owner, symbol, part), { owner, symbol, part, at, meta, blob: pack(data) });
+        pending.set(pendingKey(owner, symbol, part), { owner, symbol, part, at, savedAt: savedAt ?? at, meta, blob: pack(data) });
         return false;
       }
       const existing = readPart(target.id, part);
       if (existing && unless?.(existing, { capturedAt: target.captured_at })) return false;
       db.transaction(() => {
-        writePart(target.id, part, at, meta, pack(data));
+        writePart(target.id, part, savedAt ?? at, meta, pack(data));
         if (variants > 0)
           db.prepare(
             "DELETE FROM builder_snapshot_parts WHERE snapshot_id=? AND part LIKE ? AND part NOT IN (SELECT part FROM builder_snapshot_parts WHERE snapshot_id=? AND part LIKE ? ORDER BY captured_at DESC LIMIT ?)",

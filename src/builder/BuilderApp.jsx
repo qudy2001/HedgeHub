@@ -1,4 +1,5 @@
 import OptionDistribution from "./OptionDistribution.jsx";
+import { loadPanel } from "./panelData.js";
 import OptionSummary, { SUMMARY_SECTIONS } from "./OptionSummary.jsx";
 import AgentReport, { AgentHighlights, CompanySummary } from "./AgentReport.jsx";
 import { companySummary, reportHighlights } from "../../shared/agentReport.js";
@@ -955,7 +956,10 @@ function Workspace({ demo, user, logout, presentation }) {
   const [distributionDays, setDistributionDays] = useState(365),
     [distributionData, setDistributionData] = useState(null),
     [distributionLoading, setDistributionLoading] = useState(false),
-    [distributionError, setDistributionError] = useState("");
+    [distributionError, setDistributionError] = useState(""),
+    // Fresh data on its way (or failed to come) while an earlier chain stays on screen.
+    [distributionUpdate, setDistributionUpdate] = useState({ busy: false, error: "" }),
+    [distributionTick, setDistributionTick] = useState(0);
   // Daily SPY closes for the Market vs specific risk panel (fetched once; the server keeps them for hours).
   const [benchmark, setBenchmark] = useState(null),
     [benchmarkError, setBenchmarkError] = useState("");
@@ -1226,6 +1230,9 @@ function Workspace({ demo, user, logout, presentation }) {
     // When the scan data held in the live state for each symbol was captured (ms), so a newer saved scan replaces it.
     loadedScanAt = useRef({}),
     selectionRequest = useRef(0),
+    // Which live data each panel holds, so new data for the same stock replaces it without blanking the panel.
+    livePanels = useRef({}),
+    distributionTickSeen = useRef(0),
     symbolPolls = useRef({});
   useEffect(
     () => () => Object.values(symbolPolls.current).forEach(clearTimeout),
@@ -1396,8 +1403,16 @@ function Workspace({ demo, user, logout, presentation }) {
     );
   useEffect(() => {
     let live = true;
-    setDistributionData(null);
+    const wanted = dataset && !history && !demo ? `${symbol}:${distributionDays}` : null,
+      held = wanted !== null && livePanels.current.distribution === wanted,
+      refresh = held && distributionTick !== distributionTickSeen.current;
+    distributionTickSeen.current = distributionTick;
+    if (!held) {
+      livePanels.current.distribution = null;
+      setDistributionData(null);
+    }
     setDistributionError("");
+    setDistributionUpdate({ busy: held, error: "" });
     if (!dataset) {
       setDistributionLoading(false);
       return;
@@ -1434,21 +1449,28 @@ function Workspace({ demo, user, logout, presentation }) {
       setDistributionLoading(false);
       return;
     }
-    setDistributionLoading(true);
-    api(`/builder/distributions/${symbol}?days=${distributionDays}`)
-      .then((data) => {
-        if (live) setDistributionData(data);
-      })
-      .catch((e) => {
-        if (live) setDistributionError(e.message);
-      })
-      .finally(() => {
-        if (live) setDistributionLoading(false);
-      });
+    setDistributionLoading(!held);
+    loadPanel(api, `/builder/distributions/${symbol}?days=${distributionDays}`, {
+      newerThan: dataset.asOf,
+      refresh,
+      onData: (data, refreshing) => {
+        if (!live) return;
+        livePanels.current.distribution = wanted;
+        setDistributionData(data);
+        setDistributionLoading(false);
+        setDistributionUpdate({ busy: refreshing, error: "" });
+      },
+      onError: (e, shown) => {
+        if (!live) return;
+        setDistributionLoading(false);
+        if (held || shown) setDistributionUpdate({ busy: false, error: e.message });
+        else setDistributionError(e.message);
+      },
+    });
     return () => {
       live = false;
     };
-  }, [symbol, dataset?.asOf, demo, distributionDays, history]);
+  }, [symbol, dataset?.asOf, demo, distributionDays, history, distributionTick]);
   useEffect(() => {
     if (demo || !symbol || benchmark) return;
     let live = true;
@@ -1918,22 +1940,31 @@ function Workspace({ demo, user, logout, presentation }) {
   }, [templateFilter, minRating, expiryFilter, minAnnRet, minLiquidity, maxIvRank, minDte, maxDte, earningsFilter, pageSize, quoteSizeFilter, spreadFilter, optVolFilter, maxLossFilter, sort]);
   useEffect(() => {
     const request = ++selectionRequest.current;
-    setResearch(null);
+    const held = Boolean(dataset) && !history && !demo && livePanels.current.research === symbol;
+    if (!held) {
+      livePanels.current.research = null;
+      setResearch(null);
+    }
     setResearchError("");
     if (history) {
       setResearch(history.research);
       return;
     }
     if (!dataset || demo) return;
-    api(`/builder/research/${symbol}`)
-      .then((r) => {
-        if (request === selectionRequest.current) setResearch(r);
-      })
-      .catch((e) => {
+    loadPanel(api, `/builder/research/${symbol}`, {
+      newerThan: dataset.asOf,
+      onData: (r) => {
+        if (request !== selectionRequest.current) return;
+        livePanels.current.research = symbol;
+        setResearch(r);
+      },
+      onError: (e) => {
         if (request === selectionRequest.current) setResearchError(e.message);
-      });
+      },
+    });
   }, [symbol, dataset?.asOf, demo, history]);
   useEffect(() => {
+    if (history || demo || !dataset) livePanels.current.past = livePanels.current.future = null;
     if (history) {
       setEvents({
         past: history.events?.past ?? NOT_IN_SNAPSHOT,
@@ -1943,23 +1974,36 @@ function Workspace({ demo, user, logout, presentation }) {
     }
     if (!dataset || demo) return;
     let live = true;
-    setEvents({ past: null, future: null });
     const extrasParam = eventExtras.length ? `&extras=${eventExtras.join(",")}` : "";
     for (const [direction, days] of [
       ["past", past],
       ["future", future],
-    ])
-      api(`/builder/events/${symbol}?direction=${direction}&days=${days}${extrasParam}`)
-        .then((r) => {
-          if (live) setEvents((e) => ({ ...e, [direction]: r }));
-        })
-        .catch((e) => {
-          if (live)
-            setEvents((v) => ({
-              ...v,
-              [direction]: { events: [], warnings: [e.message] },
-            }));
-        });
+    ]) {
+      const wanted = `${symbol}:${days}${extrasParam}`,
+        held = livePanels.current[direction] === wanted;
+      if (!held) {
+        livePanels.current[direction] = null;
+        setEvents((e) => ({ ...e, [direction]: null }));
+      }
+      loadPanel(api, `/builder/events/${symbol}?direction=${direction}&days=${days}${extrasParam}`, {
+        newerThan: dataset.asOf,
+        onData: (r) => {
+          if (!live) return;
+          livePanels.current[direction] = wanted;
+          setEvents((e) => ({ ...e, [direction]: r }));
+        },
+        onError: (e, shown) => {
+          if (!live) return;
+          setEvents((v) => ({
+            ...v,
+            [direction]:
+              (held || shown) && v[direction]
+                ? { ...v[direction], warnings: [`Not updated: ${e.message}`] }
+                : { events: [], warnings: [e.message] },
+          }));
+        },
+      });
+    }
     return () => {
       live = false;
     };
@@ -3248,6 +3292,8 @@ function Workspace({ demo, user, logout, presentation }) {
             metric={id === "oi-distribution" ? "openInterest" : "volume"}
             days={distributionDays}
             onDays={setDistributionDays}
+            update={distributionUpdate}
+            onRefresh={demo || history || !dataset ? null : () => setDistributionTick((n) => n + 1)}
             stockSymbol={symbol}
             stockBars={dataset?.bars}
             demo={demo}

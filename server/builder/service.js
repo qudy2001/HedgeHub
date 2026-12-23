@@ -1,5 +1,8 @@
 import { createStockVolumeService } from "./stockVolume.js";
 import { createDistributionLoader } from "./distributions.js";
+import { createPanelStore, PANEL_STALE_MS } from "./panelStore.js";
+import { distribution } from "../../shared/optionDistribution.js";
+import { validateStockProfile } from "../../shared/stockVolumeProfile.js";
 import crypto from "node:crypto";
 import { Worker } from "node:worker_threads";
 import { createBuilderStore } from "./store.js";
@@ -24,7 +27,8 @@ import { fetchQuotes, fetchOptionChain } from "../providers/marketData.js";
 import { getTigerRateLimitState, withRateLimitWaiting } from "../providers/tiger.js";
 import { fetchStockDailyOhlcHistory } from "../stockOhlcHistory.js";
 import { createBenchmarkLoader, createDailyBarsLoader } from "./benchmark.js";
-import { buildPortfolioRisk } from "./portfolioRisk.js";
+import { buildPortfolioRisk, paperHoldings } from "./portfolioRisk.js";
+import { BENCHMARK_SYMBOL } from "../../shared/quantStats.js";
 import { buildPriceZones } from "../coveredIncomeScanner.js";
 import {
   fetchCompanyEventsCalendar,
@@ -46,6 +50,8 @@ import { TOPIC_ITEM_KEY, refreshItemFromTopic } from "../../shared/marketTopics.
 import { withAttentionChange } from "../../shared/topicSnapshots.js";
 import { RADAR_FETCH_DAYS } from "../../shared/topicRadar.js";
 import { loadMergeState, mergeBlockedReason, mergeSuggestions, recordMergeDecisions } from "../topicMerges.js";
+// Daily closes are reused for six hours; the hourly round renews them before that runs out.
+const DAILY_BARS_REFRESH_MS = 4.5 * 3600000;
 const defaultData = async (symbol, s, { needsChain = true } = {}) => {
   const from = addDays(dateOnly(Date.now()), Math.max(1, s.dte - 21)),
     to = addDays(dateOnly(Date.now()), s.dte + 21);
@@ -211,9 +217,9 @@ export function registerBuilderRoutes(
     loadMacro = defaultMacro,
     loadDistribution = createDistributionLoader(),
     // Daily closes per symbol for the quant measures, cached for hours (shared/quantStats.js).
-    loadDailyBars = createDailyBarsLoader(),
+    loadDailyBars: injectedDailyBars = null,
     // Daily SPY closes for the market / specific risk split.
-    loadBenchmark = createBenchmarkLoader({ loadDailyBars }),
+    loadBenchmark: injectedBenchmark = null,
     // A user's paper orders: the holdings for portfolio risk.
     loadPaperOrders = (owner) => listPaperOrders(null, owner),
     // Fetch the full option chain as part of a single-stock scan, so its snapshot does not depend on the browser.
@@ -227,6 +233,12 @@ export function registerBuilderRoutes(
     // Copy kept snapshots into the outcome ledger at start-up and fill in outcomes after expiry, hourly.
     // Defaults to on where the auto-scan runs (one process only).
     resolveOutcomes = Boolean(autoScan),
+    // The prebuilt panel data (panelStore.js), and whether each hourly pass fills it for the stock it scanned.
+    // On where the auto-scan runs; a caller that brings its own store (tests) asks for it.
+    panels: injectedPanels = null,
+    prebuildPanels = Boolean(autoScan) && !injectedStore,
+    // Options for the stock volume service (tests).
+    stockVolumeOptions = {},
     // Gathers what score v2 needs beside the scan (signal view, support zone): async (symbol, snapshot, { zones }).
     // A caller that brings its own store (tests) gets none unless it passes one, so no test reads live sources.
     scoreInputs: injectedScoreInputs = undefined,
@@ -246,17 +258,73 @@ export function registerBuilderRoutes(
       return null;
     }
   };
+  // Opened on first use: the scanner process loads these routes too but never serves them.
+  let panelStore = injectedPanels;
+  const panels = () => (panelStore ??= createPanelStore(injectedStore ? ":memory:" : undefined));
+  const savePanel = (key, data, options) => capture(() => panels().put(key, data, options)) ?? true;
+  const distributionKey = (symbol, days) => `distribution:${symbol}:${days}`,
+    stockVolumeKey = (s) => `stock:${s.symbol}:${s.interval}:${s.days}`,
+    researchKey = (symbol) => `research:${symbol}`,
+    eventsKey = (symbol, { direction, days, extras }) => `events:${symbol}:${direction}:${days}:${extras.join(",")}`;
+  const EVENT_WINDOWS = [30, 60, 180, 365];
+  const eventExtras = (value) =>
+    [...new Set(String(value ?? "").split(",").filter((k) => /^[a-z0-9_]{1,40}$/i.test(k)))].sort().slice(0, 40);
+  // The saved copy a request can be answered with at once, or null (also when it asks for fresh data: refresh=1).
+  const panelCopy = (key, { refresh = false, newerThan = null } = {}) => {
+    const hit = refresh ? null : capture(() => panels().get(key));
+    return hit && { ...hit, panel: { savedAt: new Date(hit.at).toISOString(), stale: panels().stale(hit.at, newerThan) } };
+  };
+  const savedPanel = (req, key) =>
+    panelCopy(key, { refresh: req.query.refresh === "1", newerThan: Date.parse(req.query.newerThan) });
+  // A panel answered from its saved copy still joins the stock's newest snapshot if that has none yet.
+  const attachSaved = (owner, symbol, part, saved) =>
+    capture(() => snapshots.attach(owner, symbol, part, saved.data, { savedAt: saved.at, unless: () => true }));
+  // The settings each user last looked at, so the hourly pass prebuilds those.
+  const rememberPanels = (owner, patch) =>
+    capture(() => {
+      const prefs = store.prefs(owner),
+        next = { ...prefs.panels, ...patch };
+      if (JSON.stringify(next) !== JSON.stringify(prefs.panels ?? {})) store.savePrefs(owner, { ...prefs, panels: next });
+    });
+  const loadDailyBars =
+      injectedDailyBars ??
+      createDailyBarsLoader({
+        saved: {
+          get: (symbol) => capture(() => panels().get(`bars:${symbol}`)),
+          put: (symbol, data) => savePanel(`bars:${symbol}`, data),
+        },
+      }),
+    loadBenchmark = injectedBenchmark ?? createBenchmarkLoader({ loadDailyBars });
+  const chainComplete = (data) => data.complete !== false && Boolean(data.contracts?.length);
   const saveDistribution = (owner, symbol, days, data) =>
     capture(() =>
       snapshots.attach(owner, symbol, "distribution", { ...data, days }, {
-        meta: { days, asOf: data.asOf, contracts: data.contracts?.length ?? 0 },
+        meta: { days, asOf: data.asOf, contracts: data.contracts?.length ?? 0, complete: chainComplete(data) },
+        savedAt: Date.parse(data.asOf) || null,
         unless: (old, snapshot) =>
           (old.meta.asOf === data.asOf && old.meta.days === days) ||
           (old.meta.contracts > 0 && !data.contracts?.length) ||
+          // Some expiries failed to load: the complete chain already saved is the better record.
+          (old.meta.complete === true && !chainComplete(data) && old.meta.days >= days) ||
           // A wider chain loaded since the last scan already covers this horizon.
           (old.meta.days > days && old.capturedAt >= snapshot.capturedAt),
       }),
     );
+  // Loads the chain and saves it for the page and the snapshot. `kept` is false when only part of it loaded and the
+  // complete copy already saved today stays in place.
+  async function refreshDistribution(owner, symbol, days, options) {
+    const data = await loadDistribution(symbol, days, options),
+      kept = savePanel(distributionKey(symbol, days), data, {
+        at: Date.parse(data.asOf) || Date.now(),
+        complete: chainComplete(data),
+      });
+    saveDistribution(owner, symbol, days, data);
+    return { data, kept };
+  }
+  const unexpired = (data) => {
+    const today = dateOnly(Date.now());
+    return { ...data, contracts: (data.contracts ?? []).filter((c) => c.expiration >= today) };
+  };
   let stockVolume, capitalFlow;
   const flowSource = () => (createFlow ? (capitalFlow ??= createFlow()) : null);
   const scoreInputs =
@@ -265,22 +333,46 @@ export function registerBuilderRoutes(
       : injectedStore
         ? null
         : createScoreInputs({ flow: flowSource, loadBenchmark });
+  const attachStockVolume = (owner, settings, result) =>
+    capture(() =>
+      snapshots.attach(
+        owner,
+        settings.symbol,
+        `stockVolume:${settings.interval}:${settings.days}`,
+        { interval: settings.interval, days: settings.days, buckets: settings.buckets, result },
+        { variants: 6, savedAt: Date.parse(result.asOf) || null },
+      ),
+    );
+  const stockVolumeService = () =>
+    (stockVolume ??= createStockVolumeService({
+      flow: flowSource(),
+      ...stockVolumeOptions,
+      onResult: (owner, settings, result) => {
+        savePanel(
+          stockVolumeKey(settings),
+          { buckets: settings.buckets, to: settings.to, result },
+          { at: Date.parse(result.asOf), complete: result.complete && !result.flow?.error },
+        );
+        attachStockVolume(owner, settings, result);
+      },
+    }));
+  // Answers with the prebuilt result when there is one for these settings and price ranges, else starts a job.
   app.post("/api/builder/stock-volume", (req, res) => {
     try {
-      stockVolume ??= createStockVolumeService({
-        flow: flowSource(),
-        onResult: (owner, settings, result) =>
-          capture(() =>
-            snapshots.attach(
-              owner,
-              settings.symbol,
-              `stockVolume:${settings.interval}:${settings.days}`,
-              { interval: settings.interval, days: settings.days, buckets: settings.buckets, result },
-              { variants: 6 },
-            ),
-          ),
-      });
-      res.status(202).json(stockVolume.start(req.user.id, req.body));
+      const refresh = req.body?.refresh === true,
+        settings = validateStockProfile(req.body ?? {}, (stockVolumeOptions.now ?? Date.now)()),
+        saved = panelCopy(stockVolumeKey(settings), { refresh });
+      rememberPanels(req.user.id, { stockVolume: { interval: settings.interval, days: settings.days } });
+      if (saved && JSON.stringify(saved.data.buckets) === JSON.stringify(settings.buckets)) {
+        const { result, to } = saved.data;
+        // A new session has opened since: show this, and have the page fetch the new one.
+        const stale = saved.panel.stale || to !== settings.to;
+        if (!stale) attachStockVolume(req.user.id, settings, result);
+        return res.json({ id: null, status: "completed", progress: 100, result, stale });
+      }
+      res
+        .status(202)
+        .json(stockVolumeService().start(req.user.id, req.body, { recentMaxAgeMs: refresh ? 60000 : PANEL_STALE_MS }));
     } catch (e) {
       res.status(400).json({ error: e.message });
     }
@@ -304,9 +396,29 @@ export function registerBuilderRoutes(
         days = Number(req.query.days ?? 365);
       if (![365, 730].includes(days))
         throw new Error("Unsupported expiry horizon");
-      const data = await loadDistribution(symbol, days);
-      saveDistribution(req.user.id, symbol, days, data);
-      res.json(data);
+      const key = distributionKey(symbol, days),
+        saved = savedPanel(req, key);
+      if (saved) {
+        if (!saved.panel.stale) saveDistribution(req.user.id, symbol, days, saved.data);
+        return res.json({ ...unexpired(saved.data), panel: saved.panel });
+      }
+      const { data, kept } = await refreshDistribution(
+        req.user.id,
+        symbol,
+        days,
+        req.query.refresh === "1" ? { maxAgeMs: 60000 } : {},
+      );
+      const complete = kept ? null : panelCopy(key);
+      if (!complete) return res.json(data);
+      res.json({
+        ...unexpired(complete.data),
+        warnings: [
+          ...(complete.data.warnings ?? []),
+          "The latest refresh returned only part of the chain, so the last complete one is shown.",
+          ...(data.warnings ?? []),
+        ],
+        panel: { ...complete.panel, stale: false },
+      });
     } catch (e) {
       res.status(400).json({ error: e.message });
     }
@@ -878,9 +990,7 @@ export function registerBuilderRoutes(
     }
     if (captureChainOnScan && strategy.symbols.length === 1 && datasets[strategy.symbols[0]]) {
       const symbol = strategy.symbols[0];
-      loadDistribution(symbol, 365)
-        .then((data) => saveDistribution(owner, symbol, 365, data))
-        .catch(() => {});
+      refreshDistribution(owner, symbol, 365).catch(() => {});
     }
   }
   // Hedge-choice scans (Polymarket and the like) run beside the Builder scan; their results join the snapshot.
@@ -1151,17 +1261,173 @@ export function registerBuilderRoutes(
         });
       }),
     );
+  async function refreshResearch(owner, symbol) {
+    const data = await researchService.research(symbol, { lookbackDays: 30 });
+    savePanel(researchKey(symbol), data);
+    capture(() => snapshots.attach(owner, symbol, "research", data));
+    return data;
+  }
   app.get(
     "/api/builder/research/:symbol",
     route(async (req, res) => {
       const symbol = validateStrategy({ symbols: [req.params.symbol] })
         .symbols[0];
       if (!researchService) throw new Error("Research service unavailable");
-      const data = await researchService.research(symbol, { lookbackDays: 30 });
-      capture(() => snapshots.attach(req.user.id, symbol, "research", data));
-      res.json(data);
+      const saved = savedPanel(req, researchKey(symbol));
+      if (!saved) return res.json(await refreshResearch(req.user.id, symbol));
+      if (!saved.panel.stale) attachSaved(req.user.id, symbol, "research", saved);
+      res.json({ ...saved.data, panel: saved.panel });
     }),
   );
+  // The events of one window as the calendars give them: the same for every user, so this is what is prebuilt.
+  async function loadEvents(symbol, { days, direction, extras: extraKeys }) {
+    const today = dateOnly(Date.now()),
+      from = direction === "past" ? addDays(today, -days) : today,
+      to = direction === "past" ? today : addDays(today, days),
+      window = { from, to, today };
+
+    // Extra event categories requested via "+ Item" picks
+    const extras = new Set(extraKeys);
+
+    // Countries included by default — US only; others added via extras
+    const CORE_COUNTRIES = new Set(["US"]);
+    const COUNTRY_EXTRAS = {
+      country_eu: ["EU", "DE", "FR", "IT", "ES", "PT", "AT", "BE", "NL"],
+      country_uk: ["GB"],
+      country_cn: ["CN", "HK"],
+      country_jp: ["JP"],
+      country_ca: ["CA"],
+      country_au: ["AU", "NZ"],
+    };
+    const allowedCountries = extras.has("mkt_global_all") ? null : new Set(CORE_COUNTRIES);
+    for (const [key, codes] of Object.entries(COUNTRY_EXTRAS)) {
+      if (extras.has(key)) codes.forEach((c) => allowedCountries?.add(c));
+    }
+
+    // Peer earnings: symbol-only by default; large-cap peers when opted in
+    const peerSymbols = extras.has("peers_largecap") ? [] : [symbol];
+    const peerMinCap = extras.has("peers_largecap") ? 100_000_000_000 : 0;
+    // For the single-symbol case, extend the search window to 180 days so the
+    // next earnings is always found even when it falls outside the display window.
+    const earningsTo = direction === "future" && peerSymbols.length === 1
+      ? addDays(today, 180) : to;
+
+    // Cache keys are date-scoped — the DB row's fetched_date column ensures one
+    // refresh per calendar day regardless of intraday calls.
+    const extrasTag = [...extras].sort().join(",");
+    const earningsKey = `earnings:${peerSymbols.join(",")}:${direction}:${days}:${extrasTag}`;
+    const economicKey = `economic:${from}:${to}:${extrasTag}`;
+
+    async function cachedFetch(key, fetcher) {
+      try {
+        const hit = getCalendarCache(key);
+        if (hit?.payload) return { status: "fulfilled", value: hit.payload };
+      } catch { /* cache miss — proceed to fetch */ }
+      const result = await fetcher().then(
+        value => { try { upsertCalendarCache(key, value); } catch { /* non-fatal */ } return { status: "fulfilled", value }; },
+        reason => ({ status: "rejected", reason })
+      );
+      return result;
+    }
+
+    const requests = await Promise.all([
+      cachedFetch(earningsKey, () => fetchCompanyEventsCalendar({
+        from: new Date(from),
+        to: new Date(earningsTo),
+        minMarketCapUsd: peerMinCap,
+        symbols: peerSymbols,
+      })),
+      cachedFetch(economicKey, () => fetchEconomicCalendarWindow({ from: new Date(from), to: new Date(to) })),
+      curatedCatalysts(symbol, window).then(
+        value => ({ status: "fulfilled", value }),
+        reason => ({ status: "rejected", reason })
+      ),
+    ]);
+    const events = [],
+      warnings = [];
+    requests.forEach((r, i) => {
+      if (r.status === "rejected") {
+        // curatedCatalysts (i===2) fails silently when not configured — it's optional
+        if (i !== 2) warnings.push(r.reason.message);
+        return;
+      }
+      for (const e of (i === 2 ? r.value.events : r.value) ?? []) {
+        const raw = e.date ?? e.timestamp;
+        const d = raw ? dateOnly(raw) : null;
+        // For the target symbol's earnings (i===0, single-symbol mode), always include
+        // the next event even if beyond the display window — earnings don't always fall
+        // within the selected day range.
+        const isTargetEarnings = i === 0 && peerSymbols.length === 1 &&
+          String(e.shortSymbol ?? e.symbol ?? "").toUpperCase() === symbol;
+        if (!d || d < from || (!isTargetEarnings && d > to)) continue;
+        // Economic events: filter by country and importance by default
+        if (i === 1) {
+          const countryOk = !allowedCountries || allowedCountries.has(e.country);
+          const highOnly = !extras.has("ind_medium") && !extras.has("ind_all") && !extras.has("mkt_global_all");
+          const importanceOk = !highOnly || e.importance === 1;
+          if (!countryOk || !importanceOk) continue;
+        }
+        const fmtM = (v) => v != null ? `$${(Number(v) / 1e6).toFixed(0)}M` : null;
+        events.push({
+          ...e,
+          date: d,
+          title: i === 0
+            ? `${e.description ?? e.shortSymbol ?? e.name ?? "Company"} Earnings`
+            : (e.title ?? e.name ?? "Economic release"),
+          dateStatus: e.dateStatus ?? "provider-scheduled",
+          category: i === 0 ? "earnings" : i === 1 ? "economic" : e.category,
+          // Map earnings EPS/revenue to generic display fields
+          ...(i === 0 ? {
+            actual: e.earningsActual != null ? `$${Number(e.earningsActual).toFixed(2)} EPS` : null,
+            forecast: e.earningsEstimate != null ? `$${Number(e.earningsEstimate).toFixed(2)} EPS est.` : null,
+            revenueActual: e.revenueActual != null ? fmtM(e.revenueActual) : null,
+            revenueEstimate: e.revenueEstimate != null ? fmtM(e.revenueEstimate) : null,
+          } : {}),
+        });
+      }
+    });
+    return {
+      events: events.sort((a, b) => a.date.localeCompare(b.date)),
+      warnings,
+      from,
+      to,
+      complete: false,
+    };
+  }
+  // Adds how the stock moved around each past event, from the price history of the user's latest scan.
+  function withObservedMoves(owner, symbol, payload, direction) {
+    const bars = cache.get(owner + ":" + symbol)?.bars ?? [];
+    return {
+      ...payload,
+      events: payload.events.map((event) => {
+        const before = bars.findLast((b) => b.date < event.date),
+          after = bars.find((b) => b.date > event.date);
+        return {
+          ...event,
+          observedMove:
+            direction === "past" && before && after
+              ? (after.close / before.close - 1) * 100
+              : null,
+          priceImpactNote:
+            direction === "past"
+              ? "Previous-session close to next-session close; association, not causation"
+              : "Scenario input required; no forecast is implied by the calendar",
+        };
+      }),
+    };
+  }
+  async function refreshEvents(owner, symbol, options) {
+    const loaded = await loadEvents(symbol, options),
+      key = eventsKey(symbol, options);
+    // A calendar that failed leaves today's complete list in place, with a note.
+    const held = savePanel(key, loaded, { complete: !loaded.warnings.length }) ? null : panelCopy(key),
+      raw = held ? { ...held.data, warnings: loaded.warnings } : loaded;
+    const payload = withObservedMoves(owner, symbol, raw, options.direction);
+    capture(() =>
+      snapshots.attach(owner, symbol, `events:${options.direction}`, { ...payload, days: options.days }),
+    );
+    return payload;
+  }
   app.get(
     "/api/builder/events/:symbol",
     route(async (req, res) => {
@@ -1169,137 +1435,18 @@ export function registerBuilderRoutes(
           .symbols[0],
         days = Number(req.query.days ?? 30),
         direction = req.query.direction === "past" ? "past" : "future";
-      if (![30, 60, 180, 365].includes(days))
+      if (!EVENT_WINDOWS.includes(days))
         throw new Error("Unsupported event window");
-      const today = dateOnly(Date.now()),
-        from = direction === "past" ? addDays(today, -days) : today,
-        to = direction === "past" ? today : addDays(today, days),
-        window = { from, to, today };
-
-      // Extra event categories requested via "+ Item" picks
-      const extras = new Set((req.query.extras ?? "").split(",").filter(Boolean));
-
-      // Countries included by default — US only; others added via extras
-      const CORE_COUNTRIES = new Set(["US"]);
-      const COUNTRY_EXTRAS = {
-        country_eu: ["EU", "DE", "FR", "IT", "ES", "PT", "AT", "BE", "NL"],
-        country_uk: ["GB"],
-        country_cn: ["CN", "HK"],
-        country_jp: ["JP"],
-        country_ca: ["CA"],
-        country_au: ["AU", "NZ"],
-      };
-      const allowedCountries = extras.has("mkt_global_all") ? null : new Set(CORE_COUNTRIES);
-      for (const [key, codes] of Object.entries(COUNTRY_EXTRAS)) {
-        if (extras.has(key)) codes.forEach((c) => allowedCountries?.add(c));
-      }
-
-      // Peer earnings: symbol-only by default; large-cap peers when opted in
-      const peerSymbols = extras.has("peers_largecap") ? [] : [symbol];
-      const peerMinCap = extras.has("peers_largecap") ? 100_000_000_000 : 0;
-      // For the single-symbol case, extend the search window to 180 days so the
-      // next earnings is always found even when it falls outside the display window.
-      const earningsTo = direction === "future" && peerSymbols.length === 1
-        ? addDays(today, 180) : to;
-
-      // Cache keys are date-scoped — the DB row's fetched_date column ensures one
-      // refresh per calendar day regardless of intraday calls.
-      const extrasTag = [...extras].sort().join(",");
-      const earningsKey = `earnings:${peerSymbols.join(",")}:${direction}:${days}:${extrasTag}`;
-      const economicKey = `economic:${from}:${to}:${extrasTag}`;
-
-      async function cachedFetch(key, fetcher) {
-        try {
-          const hit = getCalendarCache(key);
-          if (hit?.payload) return { status: "fulfilled", value: hit.payload };
-        } catch { /* cache miss — proceed to fetch */ }
-        const result = await fetcher().then(
-          value => { try { upsertCalendarCache(key, value); } catch { /* non-fatal */ } return { status: "fulfilled", value }; },
-          reason => ({ status: "rejected", reason })
-        );
-        return result;
-      }
-
-      const requests = await Promise.all([
-        cachedFetch(earningsKey, () => fetchCompanyEventsCalendar({
-          from: new Date(from),
-          to: new Date(earningsTo),
-          minMarketCapUsd: peerMinCap,
-          symbols: peerSymbols,
-        })),
-        cachedFetch(economicKey, () => fetchEconomicCalendarWindow({ from: new Date(from), to: new Date(to) })),
-        curatedCatalysts(symbol, window).then(
-          value => ({ status: "fulfilled", value }),
-          reason => ({ status: "rejected", reason })
-        ),
-      ]);
-      const events = [],
-        warnings = [];
-      requests.forEach((r, i) => {
-        if (r.status === "rejected") {
-          // curatedCatalysts (i===2) fails silently when not configured — it's optional
-          if (i !== 2) warnings.push(r.reason.message);
-          return;
-        }
-        for (const e of (i === 2 ? r.value.events : r.value) ?? []) {
-          const raw = e.date ?? e.timestamp;
-          const d = raw ? dateOnly(raw) : null;
-          // For the target symbol's earnings (i===0, single-symbol mode), always include
-          // the next event even if beyond the display window — earnings don't always fall
-          // within the selected day range.
-          const isTargetEarnings = i === 0 && peerSymbols.length === 1 &&
-            String(e.shortSymbol ?? e.symbol ?? "").toUpperCase() === symbol;
-          if (!d || d < from || (!isTargetEarnings && d > to)) continue;
-          // Economic events: filter by country and importance by default
-          if (i === 1) {
-            const countryOk = !allowedCountries || allowedCountries.has(e.country);
-            const highOnly = !extras.has("ind_medium") && !extras.has("ind_all") && !extras.has("mkt_global_all");
-            const importanceOk = !highOnly || e.importance === 1;
-            if (!countryOk || !importanceOk) continue;
-          }
-          const fmtM = (v) => v != null ? `$${(Number(v) / 1e6).toFixed(0)}M` : null;
-          events.push({
-            ...e,
-            date: d,
-            title: i === 0
-              ? `${e.description ?? e.shortSymbol ?? e.name ?? "Company"} Earnings`
-              : (e.title ?? e.name ?? "Economic release"),
-            dateStatus: e.dateStatus ?? "provider-scheduled",
-            category: i === 0 ? "earnings" : i === 1 ? "economic" : e.category,
-            // Map earnings EPS/revenue to generic display fields
-            ...(i === 0 ? {
-              actual: e.earningsActual != null ? `$${Number(e.earningsActual).toFixed(2)} EPS` : null,
-              forecast: e.earningsEstimate != null ? `$${Number(e.earningsEstimate).toFixed(2)} EPS est.` : null,
-              revenueActual: e.revenueActual != null ? fmtM(e.revenueActual) : null,
-              revenueEstimate: e.revenueEstimate != null ? fmtM(e.revenueEstimate) : null,
-            } : {}),
-          });
-        }
-      });
-      const bars = cache.get(req.user.id + ":" + symbol)?.bars ?? [];
-      for (const event of events) {
-        const before = bars.findLast((b) => b.date < event.date),
-          after = bars.find((b) => b.date > event.date);
-        event.observedMove =
-          direction === "past" && before && after
-            ? (after.close / before.close - 1) * 100
-            : null;
-        event.priceImpactNote =
-          direction === "past"
-            ? "Previous-session close to next-session close; association, not causation"
-            : "Scenario input required; no forecast is implied by the calendar";
-      }
-      const payload = {
-        events: events.sort((a, b) => a.date.localeCompare(b.date)),
-        warnings,
-        from,
-        to,
-        complete: false,
-      };
-      capture(() =>
-        snapshots.attach(req.user.id, symbol, `events:${direction}`, { ...payload, days }),
-      );
-      res.json(payload);
+      const extras = eventExtras(req.query.extras),
+        options = { days, direction, extras };
+      rememberPanels(req.user.id, { [direction]: days, extras });
+      const saved = savedPanel(req, eventsKey(symbol, options));
+      if (!saved) return res.json(await refreshEvents(req.user.id, symbol, options));
+      // The window starts or ends today, so yesterday's copy needs replacing whatever its age.
+      if ((direction === "past" ? saved.data.to : saved.data.from) !== dateOnly(Date.now())) saved.panel.stale = true;
+      const payload = withObservedMoves(req.user.id, symbol, saved.data, direction);
+      if (!saved.panel.stale) attachSaved(req.user.id, symbol, `events:${direction}`, { ...saved, data: { ...payload, days } });
+      res.json({ ...payload, panel: saved.panel });
     }),
   );
   const timer = setInterval(() => agents.tick().catch(() => {}), 60000);
@@ -1342,6 +1489,57 @@ export function registerBuilderRoutes(
       attachHedgeScan(owner, [symbol], result);
     }
   }
+  // Fills the panel store for one stock, so its workspace opens without waiting for a provider. Each panel stands
+  // alone: one that fails keeps its last saved copy. The provider's rate limit is waited out here, not on the page.
+  async function prebuildSymbol(owner, symbol) {
+    const seen = store.prefs(owner).panels ?? {},
+      profile = store.prefs(owner).autoScan,
+      layout = store.strategy(owner, profile?.strategyId ?? null)?.layout ?? {};
+    const step = async (name, fn) => {
+      try {
+        return await withRateLimitWaiting(fn);
+      } catch (e) {
+        console.warn(`[builder] ${name} not prebuilt for ${symbol}: ${e.message}`);
+        return null;
+      }
+    };
+    await step("option chain", () => refreshDistribution(owner, symbol, 365));
+    const stock = seen.stockVolume ?? layout.stockVolume ?? { interval: "60min", days: 30 };
+    // A long minute history is a request per session: too much to collect for every stock unasked.
+    if (layout.stockVolume?.visible !== false && !(stock.interval === "1min" && stock.days > 30))
+      await step("stock volume", async () => {
+        const chain = panelCopy(distributionKey(symbol, 365));
+        if (!chain) return;
+        // The same price ranges the page draws from this chain.
+        const data = unexpired(chain.data),
+          { bars } = distribution(data.contracts, "volume", { asOf: data.asOf?.slice(0, 10) });
+        if (bars.length)
+          await stockVolumeService().prebuild(owner, {
+            symbol,
+            interval: stock.interval,
+            days: stock.days,
+            buckets: bars.map((b) => ({ lowStrike: b.lowStrike, highStrike: b.highStrike })),
+          });
+      });
+    if (researchService) await step("research", () => refreshResearch(owner, symbol));
+    for (const direction of ["past", "future"])
+      await step(`${direction} events`, () =>
+        refreshEvents(owner, symbol, { direction, days: seen[direction] ?? 30, extras: seen.extras ?? [] }),
+      );
+    await step("daily closes", () => loadDailyBars(symbol, { maxAgeMs: DAILY_BARS_REFRESH_MS }));
+  }
+  const queuePrebuild = (owner, symbol) => {
+    if (prebuildPanels)
+      scanQueue.add({ owner, symbol, source: "auto", followUp: true, run: () => prebuildSymbol(owner, symbol) });
+  };
+  // Closes for the portfolio risk panel: the benchmark and every stock with an open paper order.
+  async function prebuildPortfolioBars(owner) {
+    const held = capture(() => paperHoldings(loadPaperOrders(owner)).map((h) => h.symbol)) ?? [];
+    for (const symbol of new Set([BENCHMARK_SYMBOL, ...held].filter(Boolean)))
+      await withRateLimitWaiting(() => loadDailyBars(symbol, { maxAgeMs: DAILY_BARS_REFRESH_MS })).catch((e) =>
+        console.warn(`[builder] daily closes not prebuilt for ${symbol}: ${e.message}`),
+      );
+  }
   async function startAutoRound() {
     const cutoff = Date.now() - autoInterval * 0.8;
     for (const { owner, prefs } of store.allPrefs()) {
@@ -1356,11 +1554,19 @@ export function registerBuilderRoutes(
         console.warn(`[builder] auto-scan: monitored stocks unavailable for ${owner}: ${e.message}`);
         continue;
       }
+      if (prebuildPanels) void prebuildPortfolioBars(owner);
       for (const symbol of symbols) {
         if (scanQueue.has(owner, symbol)) continue;
         const latest = capture(() => snapshots.list(owner, symbol)[0]);
-        if (latest && Date.parse(latest.capturedAt) > cutoff) continue;
-        scanQueue.add({ owner, symbol, source: "auto", run: () => autoScanSymbol(owner, symbol, profile) });
+        // Scanned by hand a moment ago: the scan is recent enough, its panels may not be.
+        if (latest && Date.parse(latest.capturedAt) > cutoff) queuePrebuild(owner, symbol);
+        else
+          scanQueue.add({
+            owner,
+            symbol,
+            source: "auto",
+            run: () => autoScanSymbol(owner, symbol, profile).finally(() => queuePrebuild(owner, symbol)),
+          });
       }
     }
   }
@@ -1450,6 +1656,7 @@ export function registerBuilderRoutes(
       clearInterval(pruneTimer);
       if (autoTimer) clearInterval(autoTimer);
       snapshots.close();
+      panelStore?.close();
       stockVolume?.close();
       capitalFlow?.close();
       for (const c of active.values()) {
