@@ -3,6 +3,9 @@ import { registerBuilderRoutes } from "./builder/service.js";
 import { PAGE_SNAPSHOT_PATH, registerPageSnapshotRoutes } from "./builder/pageSnapshots.js";
 import { createCapitalFlow } from "./builder/capitalFlow.js";
 import { createMarketScanStore, createMarketScanner, registerMarketScanRoutes } from "./builder/marketScan.js";
+import { createAlphaRefresher, createAlphaStore, fetchAdjustedBars } from "./builder/alphaData.js";
+import { portfolioStocksForAi, registerAlphaBookRoutes } from "./builder/alphaBooks.js";
+import { AlphaDeskError, createAlphaDesk } from "./alphaDesk.js";
 import { scanPolymarketHedgeForSymbol } from "./polymarketScan.js";
 import { createJobStore } from "./asyncJobs.js";
 import { getTigerRateLimitState, tigerMarketStatus, tigerScannerPage, withRateLimitWaiting } from "./providers/tiger.js";
@@ -1183,6 +1186,28 @@ if (runtimeConfig.enableHttp) {
             log: (message) => logInfo(`[market-scan] ${message}`),
           })
         : null,
+    schedule: true,
+  });
+}
+// Alpha books (server/builder/alphaBooks.js): three stock books picked from a daily scan of the whole market. The
+// scan reads public sources once a day after the close and needs no account (ALPHA_BOOKS=off turns it off; the page
+// then shows the last data set). Like the market scan, only the process that serves HTTP opens its data file.
+let alphaBooks = null;
+if (runtimeConfig.enableHttp) {
+  const alphaStore = createAlphaStore();
+  const alphaDesk = createAlphaDesk();
+  alphaBooks = registerAlphaBookRoutes(app, {
+    store: alphaStore,
+    desk: alphaDesk,
+    refresher:
+      process.env.ALPHA_BOOKS === "off"
+        ? null
+        : createAlphaRefresher({
+            store: alphaStore,
+            fetchBars: (args) => fetchAdjustedBars(args, { fallback: fetchPublicDailyOhlcHistory }),
+            follow: () => alphaDesk.followed(),
+            log: (message) => logInfo(`[alpha-books] ${message}`),
+          }),
     schedule: true,
   });
 }
@@ -6319,7 +6344,7 @@ function answerBriefRequest(request, response, status, run) {
       results
     });
   } catch (error) {
-    sendGptError(request, response, usageEntry, error instanceof BriefInputError || error instanceof RiskInputError ? 400 : 500, error.message);
+    sendGptError(request, response, usageEntry, error instanceof BriefInputError || error instanceof RiskInputError || error instanceof AlphaDeskError ? 400 : 500, error.message);
   }
 }
 
@@ -6340,6 +6365,14 @@ app.get("/api/gpt/risk-assessments", requireApiKey, (request, response) => {
 
 app.post("/api/gpt/risk-assessments", requireApiKey, (request, response) => {
   answerBriefRequest(request, response, 201, () => fileRiskAssessments(request.body));
+});
+
+// ---- Alpha books: the picked stocks an AI lane is asked to cover next (server/alphaDesk.js) -------------------
+app.get("/api/gpt/portfolio-stocks", requireApiKey, (request, response) => {
+  answerBriefRequest(request, response, 200, () => {
+    if (!alphaBooks) throw new AlphaDeskError("Alpha books are not served by this process");
+    return portfolioStocksForAi({ store: alphaBooks.store, desk: alphaBooks.desk, lane: request.query.lane, batch: request.query.batch });
+  });
 });
 
 // The admin's list the "Stock risk assessment" scheduled task works through in turn.

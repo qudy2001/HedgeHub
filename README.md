@@ -25,6 +25,7 @@
 - **Runs an AI research desk.** Four AI platforms each own a research lane and write market topics back through an MCP server. A 12-role TradingAgents workflow produces a rating, a price target and the evidence behind it.
 - **Follows topics over time.** Social & News keeps a structured AI analysis snapshot of each social-media and news topic per run, and draws attention, sentiment, links between topics and tickers, and each topic's version history.
 - **Reads your subscription research.** Alert emails from a Seeking Alpha subscription are pushed in as they arrive. Twice a day an AI files a brief of them, and the page adds charts, a searchable inbox and the three Seeking Alpha ratings per stock.
+- **Builds stock books from a daily market scan.** Three books (growth, bear and blow-off shorts) are picked by hand from candidates a daily scan ranks, and scored on eight measures as you pick. A pick starts the stock's AI tracking, and the scores move as its topics, snapshots and risk grades arrive.
 - **Compares option prices with event odds.** Polymarket markets are matched to a stock's price thresholds for threshold hedges and probability-mismatch checks.
 - **Lets a person review and edit.** Anything an AI writes can be reviewed and edited by a person. Only then is it passed to the other AI workflows as evidence for their analysis.
 
@@ -170,6 +171,12 @@ A read of your Seeking Alpha alert emails, written by an AI before the open and 
 
 <img src="docs/images/product/main-seeking-alpha.png" alt="Seeking Alpha page on the Brief tab, in demo mode with sample data" width="100%">
 
+### Alpha books
+
+Three stock books, each picked by hand from its own daily scan of the whole US market: a growth book, a bear book and a book of blow-off shorts. Every pick re-scores the book on eight measures (sector exposure, market risk, crash resistance, growth engine, sector engine, balance, potential growth and potential drawdown), and the page lists the additions and swaps that would lift the total. Picking a stock puts it into AI tracking; its scores move as AI topics, Social & News snapshots and AI risk grades arrive. The scores are heuristics, not forecasts. The screenshot shows the built-in sample data. [How the scans and scores work →](docs/alpha-books.md)
+
+<img src="docs/images/product/main-alpha-books.png" alt="Alpha books page in demo mode: market regime, the three books, the scan funnel, candidates and the growth book's eight scores" width="100%">
+
 ### Flex interface
 
 The same data in a denser layout, with a stock rail and a scanner view that explains why a candidate ranks where it does.
@@ -238,7 +245,7 @@ Switch with the **Main | Flex | Legacy** control at the top right. All three are
 
 | Interface | Address | Best for |
 |---|---|---|
-| Main | `/builder` (also `/`) | Hedge scoring, payoff heatmap, distributions, AI tracker, backtests |
+| Main | `/builder` (also `/`) | Hedge scoring, payoff heatmap, distributions, AI tracker, alpha books, backtests |
 | Flex | `/flex` | The same data in a denser, rail-based layout |
 | Legacy | `/legacy` | Macro heatmap, the original scanners, entry research, paper trading |
 

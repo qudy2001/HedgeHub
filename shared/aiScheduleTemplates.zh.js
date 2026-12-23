@@ -517,8 +517,62 @@ const briefBody = (v) =>
     "调用被拒绝时，先看清返回的提示，改正对应的字段，再提交一次。"
   ].join("\n");
 
+const PORTFOLIO_LANES = {
+  research: { heading: "AI 跟踪", tools: "list_portfolio_stocks" },
+  social: {
+    heading: "社交媒体快照",
+    tools: "list_portfolio_stocks 和 submit_topic_analysis",
+    sources: "以 X 为主要信息源：这个代码的讨论量和升温速度、带动讨论的账号，以及他们在说什么。网页搜索只用来核实事实。",
+    attention: "这只股票占了 X 上股票讨论的多少",
+    newTitle: '"Social: 代码 散户情绪"，category social，symbols [代码]'
+  },
+  news: {
+    heading: "新闻快照",
+    tools: "list_portfolio_stocks 和 submit_topic_analysis",
+    sources: "打开原始页面：公司公告和监管文件、官方声明、通讯社报道。日期以页面本身为准，不要用搜索摘要里的。",
+    attention: "这只股票占了市场新闻的多少",
+    newTitle: '"News: 代码"，category ticker，symbols [代码]'
+  }
+};
+const portfolioBody = (v) => {
+  const lane = PORTFOLIO_LANES[v.lane];
+  const opening = [
+    `组合股票的${lane.heading}：接下来的 ${v.batch} 只`,
+    `这些是我选进 Alpha 组合的股票：成长组合和防守组合做多，冲高回落组合做空。除了上面列出的工具，本次还要用同一个连接器里的 ${lane.tools}。`,
+    "",
+    "第 1 步：取本次轮到的股票",
+    `- 调用 list_portfolio_stocks，lane 填 ${quote(v.lane)}，batch 填 ${v.batch}。返回的 stocks 就是本次轮到的股票，新选入的排在前面：只处理这些，按给出的顺序来。每只带有 books（所在组合）、side（"long" 是做多，"short" 是做空）、pickedAt、lastCoveredAt 和 topics（已经覆盖它的话题）。`,
+    '- stocks 为空时什么都不写，只回复 "No portfolio stocks due（暂时没有轮到的组合股票）"。',
+    ""
+  ];
+  if (v.lane === "research")
+    return [
+      ...opening,
+      "第 2 步：逐只研究",
+      "- 过去 7 天和未来 30 天：业绩和指引、分析师评级调整、公司新闻、行业带动，以及有日期的催化剂（财报、产品和监管日期，新上市股票的限售股解禁）。",
+      "- side 决定重点。做多的，看什么会推翻逻辑；做空的，看什么会引发逼空（收购、超预期的财报、空头过于拥挤），以及什么能确认股价已经转弱。",
+      "",
+      "第 3 步：每只股票写一个话题",
+      '- topics 里已有这只股票的展望话题时，沿用原标题；没有就新建，标题 "代码: 整体展望"，category ticker，symbols [代码]。',
+      "- bullishScore 和 bearishScore 是你对这只股票本身的判断，与我做多还是做空无关：我做空的股票如果看起来要跌，bearishScore 就该高。",
+      "- summary 里写明它在哪个组合，以及下一个有日期的催化剂。"
+    ].join("\n");
+  return [
+    ...opening,
+    "第 2 步：逐只研究",
+    `- ${lane.sources}`,
+    "- 把一手来源证实的和只是传言的分开。数字、账号、引语、链接和日期查不到就不填，绝不编造。",
+    "",
+    "第 3 步：每只股票提交一份快照（submit_topic_analysis）",
+    `- 快照记在一个讲这只股票的话题下：topics 里有合适的就沿用原标题；没有就先用 upsert_market_topic 新建，标题 ${lane.newTitle}。`,
+    `- 填写 title、platform 填 ${quote(v.platform)}、sourceType 填 ${quote(v.lane)}、referenceName（简短的英文名，每次相同）、attention（0 到 100，${lane.attention}；冷清也是真实读数，照实填低分）、attentionBasis 填 "observed" 或 "estimated"、netSentiment（-100 到 100，对这只股票的倾向，正数偏多，与我做多还是做空无关）、manipulationRisk 填 "low"、"medium" 或 "high"、stage 填 "new"、"developing"、"active"、"fading" 或 "standing"、outlook（attention 填 "rising"、"steady" 或 "fading"；sentiment 填 "improving"、"steady" 或 "worsening"；conviction 填 "low"、"medium" 或 "high"；reason 写一句话）和 analysis（3000 字符以内）。有的话再填 confirmed、unconfirmed 和 voices。`,
+    "- 调用被拒绝时，先看清返回的提示，改正对应的字段，再提交一次。"
+  ].join("\n");
+};
+
 const BODIES = {
   ...DESK_BODIES,
+  "portfolio-coverage": portfolioBody,
   "topic-radar": radarBody,
   "seeking-alpha-brief": briefBody,
   "stock-risk-assessment": riskBody,

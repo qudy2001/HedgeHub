@@ -42,6 +42,8 @@ Two more tools, `list_seeking_alpha_emails` and `submit_seeking_alpha_brief`, be
 
 Two more, `list_risk_assessments` and `submit_risk_assessment`, feed the [Builder score](../../builder-score.md#ai-risk-assessment): the AI grades each stock's tail risk and lists the dated events before the coming expiries, and HedgeHub turns that into a line of the suggested tail tolerance and the calendar-risk points. Which stocks are assessed comes from a list an admin keeps in Admin → Analysis tasks; each scheduled run takes the next few due for its platform.
 
+One more, `list_portfolio_stocks`, points the AI lanes at the stocks picked into the [Alpha books](../../alpha-books.md#ai-tracking-and-social--news): it returns the next few stocks due for one lane (stock outlook topics, social snapshots or news snapshots), never-covered stocks first. The "Portfolio stocks" prompt template uses it, so a newly picked stock gets research and snapshots without anyone editing a prompt.
+
 **Topic lifecycle.** A trending topic moves through `new → developing → active → fading → resolved`. Anchor topics are `standing` and never resolve.
 
 **Conventions.** Title prefixes decide the lane: `Social:`, `News:`, `Event:`, `Thesis:`, `Research:`. Prompts exist in English and Chinese. The cadence is twice a day, before the open and after the close.

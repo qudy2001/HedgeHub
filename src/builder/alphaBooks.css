@@ -1,0 +1,773 @@
+/* Alpha books page. Surfaces and text come from the studio theme (--s-*), so it follows light and dark. The two
+   chart colours and the five score shades are its own and are set for both themes below.
+   Layout: regime strip, three book tabs, scan funnel, then candidates (left) beside the book's score panel (right). */
+.ab-page {
+  --ab-s1: #257de0;
+  --ab-s2: #f47230;
+  --ab-track: #dbe9fa;
+  --ab-grid: #e7ecef;
+  --ab-axis: #c2ccd1;
+  --ab-warn: #c47000;
+  --ab-q1: #cce3fd;
+  --ab-q2: #9dc8f7;
+  --ab-q3: #6aabf1;
+  --ab-q4: #257de0;
+  --ab-q5: #0f4a96;
+  max-width: 1600px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.studio[data-theme="dark"] .ab-page {
+  --ab-s1: #338ced;
+  --ab-s2: #e76624;
+  --ab-track: #1d3a5c;
+  --ab-grid: #22343a;
+  --ab-axis: #3a4f57;
+  --ab-warn: #e6a020;
+  --ab-q1: #12304f;
+  --ab-q2: #1757ac;
+  --ab-q3: #257de0;
+  --ab-q4: #6aabf1;
+  --ab-q5: #b6d5f8;
+}
+.ab-page h2 {
+  margin: 0 0 2px;
+  font-size: 20px;
+}
+.ab-page h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.ab-page h3 small {
+  font-size: 12px;
+  font-weight: 400;
+}
+.ab-page h4 {
+  margin: 14px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--s-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ab-page p {
+  margin: 0;
+}
+.ab-page .small {
+  font-size: 12px;
+}
+.ab-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+.ab-sample {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--s-line);
+  border-radius: 999px;
+  color: var(--s-muted);
+  font-size: 11px;
+  font-weight: 500;
+  vertical-align: middle;
+}
+.ab-last {
+  margin-left: auto;
+  color: var(--s-muted);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+.ab-last b {
+  color: var(--s-text);
+}
+.studio .ab-last button {
+  margin-left: 10px;
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.ab-error {
+  color: var(--s-red);
+}
+.ab-notice,
+.ab-note {
+  padding: 6px 12px;
+  border-left: 3px solid var(--s-green);
+  background: var(--s-tint);
+  border-radius: 0 8px 8px 0;
+  font-size: 13px;
+}
+.ab-note {
+  border-left-color: var(--ab-warn);
+  background: transparent;
+  padding: 2px 0 2px 10px;
+  margin: 8px 0 !important;
+}
+.ab-card {
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  min-width: 0;
+}
+.ab-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.ab-row {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.ab-row h4 {
+  margin: 0;
+}
+.ab-big {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.ab-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.ab-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* regime */
+.ab-regime {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+.ab-regime h4 {
+  margin-top: 0;
+}
+.ab-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+.ab-tiles > div {
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.ab-tiles span {
+  display: block;
+  color: var(--s-muted);
+  font-size: 12px;
+}
+.ab-tiles b {
+  font-size: 18px;
+  font-weight: 600;
+}
+.ab-mix {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 8px 0;
+}
+.ab-mix i {
+  display: block;
+  height: 100%;
+}
+.ab-page i.growth {
+  background: var(--ab-s1);
+}
+.ab-page i.bear {
+  background: var(--ab-q5);
+}
+.ab-page i.short {
+  background: var(--ab-s2);
+}
+.ab-legend {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.ab-page .key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+.ab-page .key.line {
+  width: 14px;
+  height: 2px;
+  vertical-align: 3px;
+}
+.ab-page .key.book {
+  background: var(--ab-s1);
+}
+.ab-page .key.spy {
+  background: var(--ab-s2);
+}
+
+/* tabs */
+.ab-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.studio .ab-tabs button {
+  flex: 1 1 220px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--s-panel);
+}
+.studio .ab-tabs button.active {
+  border-color: var(--s-green);
+  box-shadow: inset 0 0 0 1px var(--s-green);
+  background: var(--s-tint);
+}
+.ab-tabs strong {
+  display: block;
+  font-size: 15px;
+}
+.ab-tabs small {
+  color: var(--s-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.ab-tabs b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.ab-purpose {
+  max-width: 95ch;
+}
+
+/* funnel */
+.ab-funnel {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.ab-funnel b {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ab-funnel small {
+  display: block;
+  font-size: 12px;
+}
+.ab-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ab-track);
+  margin: 6px 0;
+  overflow: hidden;
+}
+.ab-bar i {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  background: var(--ab-s1);
+  border-radius: 3px;
+}
+
+/* controls */
+.ab-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.studio .ab-tools button,
+.studio .ab-tools input,
+.studio .ab-tools select {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.studio .ab-tools input[type="search"] {
+  width: 140px;
+}
+.ab-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.studio .ab-stepper button {
+  width: 28px;
+  padding: 0;
+}
+.ab-seg {
+  display: inline-flex;
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.studio .ab-seg button {
+  border: 0;
+  border-radius: 0;
+  color: var(--s-muted);
+  background: transparent;
+}
+.studio .ab-seg button[aria-pressed="true"] {
+  background: var(--s-tint);
+  color: var(--s-text);
+  font-weight: 600;
+}
+
+/* tables */
+.ab-scroll {
+  overflow: auto;
+  max-height: 560px;
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+}
+.ab-scroll.short {
+  max-height: 330px;
+}
+.ab-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.ab-table th,
+.ab-table td {
+  padding: 6px 7px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--s-line);
+}
+.ab-table th:nth-child(-n + 3),
+.ab-table td:nth-child(-n + 3) {
+  text-align: left;
+}
+.ab-candidates th:nth-child(3),
+.ab-candidates td:nth-child(3),
+.ab-holdings th:nth-child(3),
+.ab-holdings td:nth-child(3) {
+  text-align: right;
+}
+.ab-candidates th,
+.ab-candidates td {
+  padding: 6px 5px;
+}
+.ab-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--s-panel);
+  color: var(--s-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.studio .ab-table thead th button {
+  all: unset;
+  cursor: pointer;
+}
+.ab-table thead th[aria-sort="ascending"],
+.ab-table thead th[aria-sort="descending"] {
+  color: var(--s-text);
+}
+.ab-table tbody tr {
+  cursor: pointer;
+}
+.ab-table tbody tr:hover {
+  background: var(--s-tint);
+}
+.ab-table tbody tr.selected {
+  box-shadow: inset 3px 0 0 var(--s-green);
+}
+.ab-episodes {
+  margin-top: 10px;
+}
+.ab-episodes tbody tr {
+  cursor: default;
+}
+.ab-stock {
+  font-weight: 600;
+}
+.ab-stock small {
+  display: block;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--s-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.ab-signals {
+  text-align: left !important;
+}
+.ab-none {
+  text-align: left !important;
+}
+.studio .ab-pick {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  line-height: 1;
+}
+.studio .ab-pick.on {
+  background: var(--s-green);
+  border-color: var(--s-green);
+  color: var(--s-panel);
+}
+.ab-chip {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 6px;
+  border: 1px solid var(--s-line);
+  border-radius: 9px;
+  color: var(--s-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.ab-chip.watch {
+  border-style: dashed;
+}
+
+/* score panel */
+.ab-hero {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.ab-hero > b {
+  font-size: 52px;
+  font-weight: 600;
+  line-height: 1;
+}
+.ab-hero strong,
+.ab-hero span {
+  display: block;
+}
+.ab-axes {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.ab-axis {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr) 34px;
+  gap: 8px;
+  align-items: center;
+}
+.ab-axis-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+.ab-meter {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--ab-track);
+  overflow: hidden;
+}
+.ab-meter i {
+  display: block;
+  height: 100%;
+  background: var(--ab-s1);
+  border-radius: 4px;
+}
+.ab-axis-value {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ab-axis-read {
+  grid-column: 2 / 4;
+  margin-top: -5px;
+  color: var(--s-muted);
+  font-size: 12px;
+}
+.ab-axis-read b {
+  color: var(--s-text);
+  font-weight: 600;
+}
+.ab-sectors {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ab-sectors > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 40px;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+.ab-sectors .n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ab-sectors .track {
+  position: relative;
+  height: 10px;
+}
+.ab-sectors .track i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+  background: var(--ab-s1);
+  border-radius: 0 4px 4px 0;
+}
+.ab-sectors .track u {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  border-left: 1.5px dashed var(--s-muted);
+}
+.ab-strip {
+  display: inline-flex;
+  gap: 2px;
+  vertical-align: middle;
+}
+.ab-strip i {
+  display: block;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+}
+.ab-strip .q1 {
+  background: var(--ab-q1);
+}
+.ab-strip .q2 {
+  background: var(--ab-q2);
+}
+.ab-strip .q3 {
+  background: var(--ab-q3);
+}
+.ab-strip .q4 {
+  background: var(--ab-q4);
+}
+.ab-strip .q5 {
+  background: var(--ab-q5);
+}
+.ab-lights {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: middle;
+}
+.ab-lights i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--s-muted);
+}
+.ab-lights i.on {
+  background: var(--ab-s1);
+  border-color: var(--ab-s1);
+}
+
+/* suggestions */
+.ab-suggestions {
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ab-suggestions li {
+  list-style: none;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+}
+.ab-suggestions small {
+  display: block;
+  font-size: 12px;
+}
+.ab-suggestions li > span:last-child {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  white-space: nowrap;
+}
+.studio .ab-suggestions button {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.ab-flag {
+  position: relative;
+  padding-left: 14px;
+  margin-bottom: 4px !important;
+  font-size: 13px;
+}
+.ab-flag::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ab-warn);
+}
+
+/* the selected stock */
+.ab-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 22px;
+}
+.ab-detail > div > p {
+  margin-top: 8px;
+}
+.ab-detail h3 span {
+  font-weight: 400;
+}
+.ab-detail .ab-row {
+  margin: 16px 0 4px;
+}
+.ab-detail > div:last-child .ab-row {
+  margin-top: 0;
+  margin-bottom: 10px;
+}
+.ab-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.ab-facts span {
+  display: block;
+  color: var(--s-muted);
+  font-size: 11px;
+}
+.ab-deltas {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.ab-deltas div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* chart */
+.ab-chart {
+  position: relative;
+}
+.ab-chart text {
+  font-size: 11px;
+  fill: var(--s-muted);
+}
+.ab-chart .grid {
+  stroke: var(--ab-grid);
+}
+.ab-chart .axis,
+.ab-chart .cross {
+  stroke: var(--ab-axis);
+}
+.ab-chart .cross {
+  stroke: var(--s-muted);
+}
+.ab-chart .line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.ab-chart .line.book,
+.ab-chart .dot.book {
+  stroke: var(--ab-s1);
+}
+.ab-chart .line.spy,
+.ab-chart .dot.spy {
+  stroke: var(--ab-s2);
+}
+.ab-chart .wash {
+  fill: var(--ab-s1);
+  opacity: 0.1;
+}
+.ab-chart .dot {
+  stroke: var(--s-panel);
+  stroke-width: 2;
+}
+.ab-chart .dot.book {
+  fill: var(--ab-s1);
+  stroke: var(--s-panel);
+}
+.ab-chart .dot.spy {
+  fill: var(--ab-s2);
+  stroke: var(--s-panel);
+}
+.ab-chart-tip {
+  position: absolute;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 9px;
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  font-size: 12px;
+  pointer-events: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+.ab-caveat {
+  max-width: 95ch;
+  margin-top: 8px !important;
+}
+
+@media (max-width: 1100px) {
+  .ab-cols,
+  .ab-regime {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .ab-funnel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ab-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ab-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .ab-last {
+    margin-left: 0;
+    text-align: left;
+  }
+}

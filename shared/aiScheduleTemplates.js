@@ -18,6 +18,7 @@ export const HEDGEHUB_MCP_TOOLS = [
   "submit_seeking_alpha_brief",
   "list_risk_assessments",
   "submit_risk_assessment",
+  "list_portfolio_stocks",
   "get_next_analysis_task",
   "complete_analysis_task"
 ];
@@ -1064,6 +1065,96 @@ const RISK_ASSESSMENT_TEMPLATE = {
     ].join("\n")
 };
 
+// ---- portfolio stocks (the Alpha books) ---------------------------------------------------------------------------
+// The other prompts carry their tickers in the prompt text. This one asks HedgeHub which stocks to cover: the ones the
+// user picked into the Alpha books (list_portfolio_stocks, server/alphaDesk.js), a few per run, never-covered first.
+// One template, three lanes: stock outlook topics for the AI tracking page, or a social or news snapshot per stock
+// for the Social & News page. Whatever a lane files moves that stock's scores in the books.
+const PORTFOLIO_LANES = {
+  research: { heading: "AI TRACKING", tools: "list_portfolio_stocks" },
+  social: {
+    heading: "SOCIAL MEDIA SNAPSHOTS",
+    tools: "list_portfolio_stocks and submit_topic_analysis",
+    sources: "X is your primary source: how much the ticker is discussed and how fast that is changing, the accounts driving it and what they claim. Use web search only to check the facts behind a claim.",
+    attention: "how much of the equity conversation on X this stock holds now",
+    newTitle: '"Social: TICKER crowd view", category social, symbols [TICKER]'
+  },
+  news: {
+    heading: "NEWS SNAPSHOTS",
+    tools: "list_portfolio_stocks and submit_topic_analysis",
+    sources: "Open the primary pages: filings, company statements, regulators and reputable newswires. Take dates from the page itself, not from a search snippet.",
+    attention: "how much of the market news flow this stock holds now",
+    newTitle: '"News: TICKER", category ticker, symbols [TICKER]'
+  }
+};
+const PORTFOLIO_TEMPLATE = {
+  id: "portfolio-coverage",
+  group: "stocks",
+  title: "Portfolio stocks: AI tracking and Social & News",
+  summary:
+    "Works through the stocks you picked into the Alpha books, a few per run, newly picked ones first. One lane keeps each stock's outlook topic current for AI tracking; the other two file a social or a news snapshot per stock for Social & News. What they file moves that stock's scores in the books.",
+  needsWeb: true,
+  queueable: false,
+  schedule: () => at("07:20", WEEKDAYS, "before the US open"),
+  tips: [
+    "Schedule it once per lane: AI tracking on the platform that does your research, Social media on Grok, News on any platform with web search.",
+    "Refresh the HedgeHub connector's tools on the platform first: this prompt needs list_portfolio_stocks.",
+    "A stock joins the list when an admin picks it on the Alpha books page, and the same pick puts it on the Risk assessment list.",
+    "Pick Stocks per run so that a few runs cover the books: a stock is due again after 3 days for AI tracking and after 2 days for a snapshot."
+  ],
+  variables: [
+    pick("lane", "What to cover", "research", [
+      ["research", "AI tracking (stock outlook topics)"],
+      ["social", "Social media snapshots"],
+      ["news", "News snapshots"]
+    ]),
+    pick("platform", "AI platform", "claude", [
+      ["claude", "Claude"],
+      ["chatgpt", "ChatGPT"],
+      ["grok", "Grok"],
+      ["gemini", "Gemini"],
+      ["other", "Other"]
+    ], { help: "Recorded on every snapshot." }),
+    num("batch", "Stocks per run", 4, 1, 12)
+  ],
+  cap: (v) => v.batch,
+  body: (v) => {
+    const lane = PORTFOLIO_LANES[v.lane];
+    const opening = [
+      `PORTFOLIO STOCKS - ${lane.heading} - next ${v.batch}`,
+      `These are the stocks I picked into my Alpha books: a growth book and a bear book, both held long, and a book of blow-off shorts. Besides the tools named above, this run uses ${lane.tools} from the same connector.`,
+      "",
+      "STEP 1: GET THE STOCKS DUE",
+      `- Call list_portfolio_stocks with lane "${v.lane}" and batch ${v.batch}. stocks is what is due this run, newly picked stocks first: work on exactly those, in that order. Each has books, side ("long" or "short"), pickedAt, lastCoveredAt and topics (the topics that already cover it).`,
+      '- If stocks is empty, write nothing and reply "No portfolio stocks due".',
+      ""
+    ];
+    if (v.lane === "research")
+      return [
+        ...opening,
+        "STEP 2: RESEARCH EACH STOCK",
+        "- The last 7 days and the next 30: results and guidance, analyst changes, company news, sector read-through, and dated catalysts (earnings, product and regulatory dates, a lock-up expiry for a recent listing).",
+        "- side says what I need most. For a long: what could break the thesis. For a short: what could squeeze it (a bid, a strong report, crowded short interest) and what would confirm that the stock has turned.",
+        "",
+        "STEP 3: ONE TOPIC PER STOCK",
+        '- Reuse the stock\'s outlook topic when topics lists one (its exact title). Otherwise create "TICKER: overall outlook", category ticker, symbols [TICKER].',
+        "- bullishScore and bearishScore are your read of the stock itself, whichever side I hold: a stock I am short that looks set to fall gets a high bearishScore.",
+        "- In the summary say which book it is in and name the next dated catalyst."
+      ].join("\n");
+    return [
+      ...opening,
+      "STEP 2: RESEARCH EACH STOCK",
+      `- ${lane.sources}`,
+      "- Separate what a primary source confirms from what is only claimed. Never invent a number, handle, quote, link or date: leave the field out instead.",
+      "",
+      "STEP 3: ONE SNAPSHOT PER STOCK (submit_topic_analysis)",
+      `- File it under a topic that is about this stock: one from its topics when it fits (its exact title). When none fits, create one first with upsert_market_topic: title ${lane.newTitle}.`,
+      `- Send title, platform "${v.platform}", sourceType "${v.lane}", referenceName (a short English name, the same on every run), attention 0-100 (${lane.attention}; a quiet stock is a real reading, so file it low), attentionBasis "observed" or "estimated", netSentiment -100 to 100 toward the stock (positive = bullish, whichever side I hold), manipulationRisk "low", "medium" or "high", stage "new", "developing", "active", "fading" or "standing", outlook (attention "rising", "steady" or "fading"; sentiment "improving", "steady" or "worsening"; conviction "low", "medium" or "high"; reason in one sentence) and analysis (max 3000 characters). Add confirmed, unconfirmed and voices when you have them.`,
+      "- If the call is rejected, read the message, fix that field and send it again once."
+    ].join("\n");
+  }
+};
+
 export const AI_SCHEDULE_TEMPLATES = [
   ...DESK_TEMPLATES,
   RADAR_TEMPLATE,
@@ -1356,6 +1447,7 @@ export const AI_SCHEDULE_TEMPLATES = [
         "Do not quote an implied move or option prices unless you retrieved them."
       ].join("\n")
   },
+  PORTFOLIO_TEMPLATE,
   {
     id: "position-risk",
     group: "risk",

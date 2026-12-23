@@ -91,7 +91,7 @@ test("submit_topic_analysis and list_topic_analysis match what HedgeHub accepts 
     // Only the tools that change nothing are marked read-only, so a client can run them without asking.
     assert.deepEqual(
       tools.filter((tool) => tool.annotations?.readOnlyHint === true).map((tool) => tool.name).sort(),
-      ["list_market_topics", "list_risk_assessments", "list_seeking_alpha_emails", "list_topic_analysis"]
+      ["list_market_topics", "list_portfolio_stocks", "list_risk_assessments", "list_seeking_alpha_emails", "list_topic_analysis"]
     );
     const p = submit.properties;
 

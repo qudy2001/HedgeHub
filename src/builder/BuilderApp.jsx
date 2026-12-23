@@ -17,6 +17,7 @@ const SeekingAlpha = lazy(() => import("./SeekingAlpha.jsx"));
 const SnapshotsPage = lazy(() => import("./snapshots/SnapshotsPage.jsx"));
 const PaperPage = lazy(() => import("./PaperPage.jsx"));
 const MarketScan = lazy(() => import("./MarketScan.jsx"));
+const AlphaBooks = lazy(() => import("./AlphaBooks.jsx"));
 import SeekingAlphaPanel, { SeekingAlphaStrip } from "./SeekingAlphaPanel.jsx";
 import MonitoredStocksPanel from "../components/MonitoredStocksPanel.jsx";
 import MonitoredStocksTileGrid from "../components/MonitoredStocksTileGrid.jsx";
@@ -114,6 +115,7 @@ const PAGE_LABELS = {
   backtests: "Backtests",
   economy: "Economy",
   "market-scan": "Market scan",
+  "alpha-books": "Alpha books",
   radar: "Social & News",
   "seeking-alpha": "Seeking Alpha",
   "stock-analysis": "AI Stock Analysis",
@@ -939,13 +941,14 @@ function Workspace({ demo, user, logout, presentation }) {
           "backtests",
           "economy",
           "market-scan",
+          "alpha-books",
           "radar",
           "seeking-alpha",
           "stock-analysis",
           "snapshots",
           "portfolio",
         ]
-      : ["tracker", "backtests", "economy", "market-scan", "radar", "seeking-alpha", "stock-analysis", "snapshots", "portfolio"]
+      : ["tracker", "backtests", "economy", "market-scan", "alpha-books", "radar", "seeking-alpha", "stock-analysis", "snapshots", "portfolio"]
     ).includes(tail === "paper" ? "portfolio" : tail)
       ? tail === "paper" ? "portfolio" : tail
       : "workspace";
@@ -4288,6 +4291,13 @@ function Workspace({ demo, user, logout, presentation }) {
                 Market scan
               </button>
               <button
+                className={view === "alpha-books" ? "active" : ""}
+                onClick={() => navigate("alpha-books")}
+              >
+                <Icon name="target" />
+                Alpha books
+              </button>
+              <button
                 className={view === "radar" ? "active" : ""}
                 onClick={() => navigate("radar")}
               >
@@ -4557,6 +4567,10 @@ function Workspace({ demo, user, logout, presentation }) {
               ) : view === "market-scan" ? (
                 <Suspense fallback={<div className="studio-loading">Loading market scan…</div>}>
                   <MarketScan demo={demo} isAdmin={!demo && user?.role === "admin"} />
+                </Suspense>
+              ) : view === "alpha-books" ? (
+                <Suspense fallback={<div className="studio-loading">Loading alpha books…</div>}>
+                  <AlphaBooks demo={demo} isAdmin={!demo && user?.role === "admin"} />
                 </Suspense>
               ) : view === "radar" ? (
                 <Suspense fallback={<div className="studio-loading">Loading Social &amp; News…</div>}>

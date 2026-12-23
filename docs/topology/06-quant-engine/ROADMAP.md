@@ -114,6 +114,6 @@ $$\cos\theta=\frac{\mathbf{A}\cdot\mathbf{B}}{\lVert\mathbf{A}\rVert\,\lVert\mat
 | Item | Why |
 |---|---|
 | Fama-French three factors | Needs a new data source for size and value factor returns. Reconsider after item 1 |
-| 20 to 60 common factors | That is an alpha model for picking stocks. HedgeHub picks hedges for stocks already chosen |
+| A long-short portfolio of 20 to 60 common factors | Factor returns only show across hundreds of positions. [Alpha books](../../alpha-books.md) uses a handful of common factors (growth, quality, trend, analyst view, low volatility) the other way round: to rank candidates for three hand-picked books of 15 to 30 stocks |
 | Perceptrons, decision trees | Need many labelled outcomes that do not exist yet. Logistic regression is the better first model |
 | Word2vec, GloVe, one-hot, t-SNE | The four AI platforms and TradingAgents already read and summarise text better |

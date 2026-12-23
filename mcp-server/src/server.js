@@ -436,6 +436,34 @@ server.registerTool(
 );
 
 server.registerTool(
+  "list_portfolio_stocks",
+  {
+    title: "List the portfolio stocks due for coverage",
+    description:
+      "The stocks the user picked into HedgeHub's Alpha books (a growth book and a bear book, held long, and a book of " +
+      "blow-off shorts) that are due for one lane of coverage, newly picked stocks first, then the ones covered " +
+      'longest ago. lane "research": a stock is due when no ticker topic covers it or the newest one is over 3 days ' +
+      'old. lane "social" or "news": due when it has no snapshot of that source type or the newest one is over 2 days ' +
+      "old. Each stock comes with its name and sector, the books it is in, side (long or short), pickedAt, " +
+      "lastCoveredAt and topics: the topics that already cover it, to be reused by their exact title. Also returns " +
+      "rotation (due, waiting, listSize). An empty stocks list means nothing is due.",
+    annotations: { readOnlyHint: true },
+    inputSchema: {
+      lane: z.enum(["research", "social", "news"]).optional().describe('Which coverage you are about to write: "research" for stock outlook topics, "social" or "news" for snapshots. Default "research".'),
+      batch: z.number().int().min(1).max(20).optional().describe("How many due stocks to return. Default 4 for research, 6 for social and news")
+    }
+  },
+  async ({ lane, batch }) => {
+    const params = new URLSearchParams();
+    if (lane) params.set("lane", lane);
+    if (batch) params.set("batch", String(batch));
+    const query = params.size ? `?${params}` : "";
+    const payload = await callHedgeHub("GET", `/api/gpt/portfolio-stocks${query}`);
+    return { content: [{ type: "text", text: JSON.stringify(payload.results, null, 2) }] };
+  }
+);
+
+server.registerTool(
   "submit_risk_assessment",
   {
     title: "File AI risk assessments of stocks for the Builder score",

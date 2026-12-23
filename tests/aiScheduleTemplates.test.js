@@ -573,3 +573,43 @@ test("Stock risk assessment: files graded assessments with only values HedgeHub 
   assert.ok(Number(/title \(max (\d+) characters\)/.exec(text)[1]) <= risk.RISK_LIMITS.title);
   assert.equal(scheduleHint(english, {}, { timeZone: "America/New_York", now: new Date("2026-12-11T12:00:00Z") }).cron, "15 7 * * 1-5");
 });
+
+test("Portfolio stocks: each lane asks HedgeHub which stocks are due and names only values it accepts, in both languages", async () => {
+  const snapshots = await import("../shared/topicSnapshots.js");
+  const { LANE_IDS, LANES } = await import("../shared/alphaDesk.js");
+  const english = getTemplate("portfolio-coverage");
+  assert.equal(english.group, "stocks");
+  const lane = templateVariables(english).find((variable) => variable.key === "lane");
+  assert.deepEqual(lane.options.map(([value]) => value), LANE_IDS);
+  assert.ok(HEDGEHUB_MCP_TOOLS.includes("list_portfolio_stocks"));
+  const accepted = new Set([
+    ...LANE_IDS, ...snapshots.SNAPSHOT_PLATFORMS, ...snapshots.SNAPSHOT_SOURCE_TYPES, ...snapshots.SNAPSHOT_ATTENTION_BASES, ...snapshots.SNAPSHOT_RISK_LEVELS, ...snapshots.SNAPSHOT_STAGES,
+    ...snapshots.ATTENTION_OUTLOOKS, ...snapshots.SENTIMENT_OUTLOOKS, ...snapshots.OUTLOOK_CONVICTIONS, "long", "short", "active", "archived", "resolved"
+  ]);
+  for (const language of ["en", "zh"]) {
+    const template = getTemplate("portfolio-coverage", language);
+    for (const id of LANE_IDS) {
+      const at = `${language}/${id}`;
+      const { ok, text } = renderTemplate(template, { ...defaultTemplateValues(template), lane: id, platform: "grok", batch: 5 });
+      assert.equal(ok, true, at);
+      assert.ok(text.includes(`list_portfolio_stocks${language === "zh" ? "，lane 填" : " with lane"} "${id}"`), at);
+      assert.match(text, /batch 填 5|batch 5/, at);
+      assert.match(text, /No portfolio stocks due/, at);
+      assert.match(text, /upsert_market_topic/, at);
+      // Snapshots only in the two snapshot lanes; the research lane writes topics.
+      assert.equal(text.includes("submit_topic_analysis"), id !== "research", at);
+      if (id !== "research") {
+        assert.ok(text.includes(`sourceType ${language === "zh" ? "填 " : ""}"${id}"`), at);
+        for (const field of ["title", "platform", "referenceName", "attention", "attentionBasis", "netSentiment", "manipulationRisk", "stage", "outlook", "analysis"]) assert.ok(text.includes(field), `${at}: ${field}`);
+        assert.ok(Number(/(?:max |)(\d+) (?:characters|字符)/.exec(text.slice(text.indexOf("analysis")))[1]) <= snapshots.SNAPSHOT_LIMITS.analysis, at);
+      } else assert.match(text, /overall outlook|整体展望/, at);
+      // Every lowercase word in quotes that the AI has to choose is a value HedgeHub accepts.
+      const body = template.body({ ...defaultTemplateValues(template), lane: id, platform: "grok", batch: 5 });
+      assert.doesNotMatch(body, /TSLA|NVDA/, `${at}: the stocks come from HedgeHub, not from the prompt`);
+      for (const [, word] of body.matchAll(/"([a-z-]+)"/g)) assert.ok(accepted.has(word), `${at}: "${word}" is not an accepted value`);
+    }
+  }
+  // Runs before the open, like the other morning tasks, and its batch default fits the lanes' own.
+  assert.equal(scheduleHint(english, {}, { timeZone: "America/New_York", now: new Date("2026-12-11T12:00:00Z") }).cron, "20 7 * * 1-5");
+  assert.ok(defaultTemplateValues(english).batch <= Math.max(...Object.values(LANES).map((l) => l.batch)));
+});
