@@ -21,7 +21,7 @@
 
 ## Main
 
-盈亏热力图、排名结果表、券商风格的期权链。未平仓量和成交量分布图，带异常成交量标记。追踪页（含置顶的 AI 话题）、回测、AI 研究报告。[社交媒体与新闻](../07-topic-radar/README.md)页面展示社交媒体和新闻话题随时间的演变。[Seeking Alpha](../08-seeking-alpha/README.md) 页面包含 AI 对提醒邮件写的简报、图表、收件箱和评级，并在每只股票的页面上增加评级条和面板。
+盈亏热力图、排名结果表、券商风格的期权链。未平仓量和成交量分布图，带异常成交量标记。追踪页（含置顶的 AI 话题）、回测、AI 研究报告。[社交媒体与新闻](../07-topic-radar/README.md)页面展示社交媒体和新闻话题随时间的演变。[Seeking Alpha](../08-seeking-alpha/README.md) 页面包含 AI 对提醒邮件写的简报、图表、收件箱和评级，并在每只股票的页面上增加评级条和面板。Polymarket 页面列出与一只股票有关的全部未结算 Polymarket 投注，每只股票页面上的 Polymarket odds 面板显示股价类投注给出的概率，见[与一只股票有关的投注](../01-data-sources/README.md#与一只股票有关的投注)。
 
 <img src="../../../images/product/main-workspace.png" alt="Main 工作区" width="100%">
 

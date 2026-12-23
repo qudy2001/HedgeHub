@@ -4,6 +4,7 @@ import { PAGE_SNAPSHOT_PATH, registerPageSnapshotRoutes } from "./builder/pageSn
 import { createCapitalFlow } from "./builder/capitalFlow.js";
 import { createMarketScanStore, createMarketScanner, registerMarketScanRoutes } from "./builder/marketScan.js";
 import { scanPolymarketHedgeForSymbol } from "./polymarketScan.js";
+import { registerPolymarketBetsRoutes } from "./builder/polymarketBets.js";
 import { createJobStore } from "./asyncJobs.js";
 import { getTigerRateLimitState, tigerMarketStatus, tigerScannerPage, withRateLimitWaiting } from "./providers/tiger.js";
 import {
@@ -1166,6 +1167,8 @@ const builderService = registerBuilderRoutes(app, {
   capitalFlow: tigerEnabled() ? createCapitalFlow : null,
 });
 registerPageSnapshotRoutes(app);
+// Polymarket bets about one stock, for the Polymarket panel and page (server/builder/polymarketBets.js).
+registerPolymarketBetsRoutes(app);
 // Market-wide scan (server/builder/marketScan.js). With Tiger as the data provider the web process scans on the hour
 // of the US session (MARKET_SCAN=off turns scanning off); without Tiger the page only reads what is stored. Only the
 // process that serves HTTP opens the scan's data file: two processes creating it at the same moment crash one of them.

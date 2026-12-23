@@ -1,0 +1,513 @@
+/* Polymarket odds panel and Polymarket page. Colours come from the studio theme (--s-*), so both follow light and
+   dark. The two chart series have their own pair per theme, checked for colour-blind separation. */
+.studio {
+  --pm-series-1: #257de0;
+  --pm-series-2: #f47230;
+}
+.studio[data-theme="dark"] {
+  --pm-series-1: #338ced;
+  --pm-series-2: #e76624;
+}
+.panel-polymarket {
+  grid-column: 1/-1;
+}
+.pm-panel.is-loading,
+.pm-page .is-loading {
+  opacity: 0.6;
+}
+.pm-horizons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--s-muted);
+}
+.studio .pm-horizons button,
+.studio .pm-chips button {
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+.studio .pm-horizons button.active,
+.studio .pm-chips button.active {
+  background: var(--s-tint);
+  border-color: var(--s-green);
+  color: var(--s-green);
+  font-weight: 600;
+}
+.pm-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.pm-tile {
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-width: 0;
+}
+.pm-tile span {
+  display: block;
+  color: var(--s-muted);
+  font-size: 12px;
+}
+.pm-tile b {
+  display: block;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.studio .pm-tile small {
+  display: block;
+  font-size: 11px;
+}
+.pm-body {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr);
+  gap: 20px;
+  align-items: start;
+}
+.pm-body.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pm-body h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pm-body h3 a {
+  font-size: 11px;
+  font-weight: 400;
+}
+.pm-chart {
+  position: relative;
+  min-width: 0;
+}
+.pm-chart svg {
+  display: block;
+  touch-action: pan-y;
+}
+.pm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 11px;
+  color: var(--s-muted);
+  margin-bottom: 2px;
+}
+.pm-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.pm-key {
+  display: inline-block;
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  flex: none;
+}
+.pm-key-1 {
+  background: var(--pm-series-1);
+}
+.pm-key-2 {
+  background: var(--pm-series-2);
+}
+.pm-key-band {
+  height: 10px;
+  border-radius: 2px;
+  background: var(--pm-series-1);
+  opacity: 0.16;
+}
+.pm-grid {
+  stroke: var(--s-line);
+  stroke-width: 1;
+}
+.pm-tick {
+  fill: var(--s-muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.pm-band {
+  fill: var(--pm-series-1);
+  opacity: 0.1;
+}
+.pm-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.pm-line-1 {
+  stroke: var(--pm-series-1);
+}
+.pm-line-2 {
+  stroke: var(--pm-series-2);
+}
+.pm-dot {
+  fill: var(--pm-series-1);
+  stroke: var(--s-panel);
+  stroke-width: 2;
+}
+/* A thinly traded market: a hollow dot, so the weak quote does not rest on colour alone. */
+.pm-dot.wide {
+  fill: var(--s-panel);
+  stroke: var(--pm-series-1);
+}
+.pm-ref,
+.pm-cross {
+  stroke: var(--s-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+.pm-cross {
+  stroke-width: 1;
+  stroke-dasharray: none;
+}
+.pm-ref-label {
+  fill: var(--s-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.pm-tip {
+  position: absolute;
+  top: 34px;
+  transform: translateX(10px);
+  width: max-content;
+  max-width: 210px;
+  display: grid;
+  gap: 2px;
+  padding: 7px 9px;
+  border: 1px solid var(--s-line);
+  border-radius: 6px;
+  background: var(--s-panel);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  font-size: 11px;
+  color: var(--s-muted);
+  pointer-events: none;
+  z-index: 2;
+}
+.pm-tip.left {
+  transform: translateX(calc(-100% - 10px));
+}
+.pm-tip b,
+.pm-tip strong {
+  color: var(--s-text);
+}
+.pm-tip span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.pm-tip em {
+  font-style: normal;
+}
+.pm-table {
+  margin-top: 4px;
+  font-size: 12px;
+}
+.pm-table summary {
+  cursor: pointer;
+  color: var(--s-muted);
+  font-size: 11px;
+}
+.pm-table table {
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.pm-table th,
+.pm-table td {
+  padding: 2px 16px 2px 0;
+  text-align: right;
+  font-weight: 400;
+}
+.pm-table th {
+  color: var(--s-muted);
+  font-size: 11px;
+}
+.pm-table th:first-child,
+.pm-table td:first-child {
+  text-align: left;
+}
+.pm-touch ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+.pm-touch li {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.pm-touch li b {
+  font-weight: 600;
+  text-align: right;
+}
+.pm-touch li.pm-now {
+  display: block;
+  margin: 3px 0;
+  padding: 2px 0;
+  border-top: 1.5px dashed var(--s-muted);
+  color: var(--s-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.pm-bar {
+  display: block;
+  height: 10px;
+  min-width: 0;
+}
+.pm-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--pm-series-1);
+}
+.pm-touch li.wide .pm-bar i,
+.pm-markets td.wide {
+  opacity: 0.55;
+}
+.studio .pm-foot {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--s-muted);
+  line-height: 1.5;
+}
+.studio .pm-source {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px 16px;
+  margin: 12px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--s-line);
+  font-size: 11px;
+  color: var(--s-muted);
+}
+.studio .pm-source .text-button {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* The page */
+.pm-page {
+  max-width: 1600px;
+  margin: auto;
+}
+.pm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 12px;
+}
+.pm-head h2 {
+  margin: 2px 0;
+  font-size: 20px;
+}
+.pm-head p {
+  margin: 0;
+  max-width: 760px;
+}
+.pm-sample {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--s-line);
+  border-radius: 999px;
+  color: var(--s-muted);
+  font-size: 11px;
+  font-weight: 500;
+  vertical-align: middle;
+}
+.pm-lookup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pm-lookup label,
+.pm-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--s-muted);
+}
+.studio .pm-lookup input {
+  width: 96px;
+}
+.studio .pm-error {
+  color: var(--s-red);
+  margin: 0 0 10px;
+}
+.studio .pm-notice {
+  color: var(--s-muted);
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.pm-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.pm-summary > div {
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.pm-summary span {
+  display: block;
+  color: var(--s-muted);
+  font-size: 12px;
+}
+.pm-summary b {
+  font-size: 18px;
+  font-weight: 600;
+}
+.pm-outlook-panel {
+  margin-bottom: 12px;
+}
+.pm-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+.pm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-right: auto;
+}
+.pm-chips button span {
+  color: var(--s-muted);
+  font-weight: 400;
+}
+.studio .pm-filters input[type="search"] {
+  width: 200px;
+}
+.pm-events {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.pm-event {
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  padding: 12px;
+  min-width: 0;
+}
+.pm-event h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.pm-event header p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0 0 8px;
+  color: var(--s-muted);
+  font-size: 11px;
+}
+.pm-kind {
+  padding: 0 7px;
+  border: 1px solid var(--s-line);
+  border-radius: 999px;
+  color: var(--s-text);
+}
+.pm-markets {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.pm-markets th {
+  padding: 3px 8px 3px 0;
+  color: var(--s-muted);
+  font-size: 11px;
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+.pm-markets td {
+  padding: 4px 8px 4px 0;
+  border-top: 1px solid var(--s-line);
+  text-align: right;
+  white-space: nowrap;
+}
+.pm-markets th:first-child,
+.pm-markets td:first-child {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pm-markets th:nth-child(2),
+.pm-markets td:nth-child(2) {
+  width: 38%;
+  text-align: left;
+}
+.pm-markets th:last-child,
+.pm-markets td:last-child {
+  padding-right: 0;
+}
+.pm-chance {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 38px;
+  align-items: center;
+  gap: 8px;
+}
+.pm-chance b {
+  font-weight: 600;
+  text-align: right;
+}
+.pm-markets tr.done td {
+  color: var(--s-muted);
+}
+.pm-resolved {
+  font-size: 11px;
+}
+.studio .pm-more {
+  margin-top: 6px;
+  font-size: 12px;
+}
+@media (max-width: 1023px) {
+  .pm-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pm-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .pm-markets th:nth-child(3),
+  .pm-markets td:nth-child(3),
+  .pm-markets th:nth-child(4),
+  .pm-markets td:nth-child(4) {
+    display: none;
+  }
+  .studio .pm-filters input[type="search"] {
+    width: 100%;
+  }
+}
