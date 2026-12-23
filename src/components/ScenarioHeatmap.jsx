@@ -399,7 +399,6 @@ export default function ScenarioHeatmap({
   const [probabilityState, setProbabilityState] = useState({
     status: "idle",
     prob_matrix: null,
-    ev_matrix: null,
     meta: null,
     validation: null,
     error: ""
@@ -430,11 +429,33 @@ export default function ScenarioHeatmap({
     (Number.isFinite(Number(rangeMultiplier)) && Number(rangeMultiplier) > 0
       ? Number(rangeMultiplier)
       : internalRangeMultiplier);
-  const heatmapSnapshot =
-    snapshot ??
-    buildScenarioHeatmapSnapshot({
+  // Memoised so `rows` and `columns` keep their identity between renders: the
+  // matrices derived from them below would otherwise be rebuilt on every render.
+  const heatmapSnapshot = useMemo(
+    () =>
+      snapshot ??
+      buildScenarioHeatmapSnapshot({
+        startDate,
+        endDate: computedEndDate,
+        currentPrice,
+        volatility,
+        ivAtm,
+        ivPut,
+        ivCall,
+        spotLabel,
+        priceDigits,
+        secondarySpotLabel,
+        secondaryPriceDigits,
+        getSecondarySpot,
+        rowCount: resolvedRowCount,
+        columnCount: resolvedColumnCount,
+        getCellPnL,
+        rangeMultiplier: resolvedRangeMultiplier
+      }),
+    [
+      snapshot,
       startDate,
-      endDate: computedEndDate,
+      computedEndDate,
       currentPrice,
       volatility,
       ivAtm,
@@ -445,11 +466,12 @@ export default function ScenarioHeatmap({
       secondarySpotLabel,
       secondaryPriceDigits,
       getSecondarySpot,
-      rowCount: resolvedRowCount,
-      columnCount: resolvedColumnCount,
+      resolvedRowCount,
+      resolvedColumnCount,
       getCellPnL,
-      rangeMultiplier: resolvedRangeMultiplier
-    });
+      resolvedRangeMultiplier
+    ]
+  );
 
   if (!heatmapSnapshot) {
     return null;
@@ -514,14 +536,24 @@ export default function ScenarioHeatmap({
     return { pnlMatrix: matrix, maxAbsValue: maxAbs };
   }, [grid, columns]);
 
+  // Derived here rather than stored by the simulation effect, so a P/L change
+  // (or a caller passing a new `getCellPnL` each render) refreshes the expected
+  // values without cancelling and restarting the Monte Carlo run.
+  const evMatrix = useMemo(
+    () =>
+      probabilityState.prob_matrix instanceof Float32Array
+        ? buildProbabilityWeightedMatrix(probabilityState.prob_matrix, pnlMatrix)
+        : null,
+    [probabilityState.prob_matrix, pnlMatrix]
+  );
+
   const { maxAbsEv, highEvThreshold, bigLossThreshold } = useMemo(() => {
-    const ev = probabilityState.ev_matrix;
     const values = [];
     const losses = [];
     let maxAbs = 0;
 
-    if (ev instanceof Float32Array && ev.length) {
-      for (const value of ev) {
+    if (evMatrix instanceof Float32Array && evMatrix.length) {
+      for (const value of evMatrix) {
         if (Number.isFinite(value)) {
           maxAbs = Math.max(maxAbs, Math.abs(value));
           if (value > 0) {
@@ -550,7 +582,7 @@ export default function ScenarioHeatmap({
       highEvThreshold: evCut,
       bigLossThreshold: lossCut
     };
-  }, [probabilityState.ev_matrix, pnlMatrix]);
+  }, [evMatrix, pnlMatrix]);
 
   function handleRangeChange(nextRangeMultiplier) {
     if (snapshot) {
@@ -627,12 +659,10 @@ export default function ScenarioHeatmap({
 
     const cached = probabilityCacheRef.current.get(simulationKey);
     if (cached) {
-      const ev_matrix = buildProbabilityWeightedMatrix(cached.prob_matrix, pnlMatrix);
       setProbabilityState((current) => ({
         ...current,
         status: "ready",
         prob_matrix: cached.prob_matrix,
-        ev_matrix,
         meta: cached.meta,
         validation: cached.validation ?? null,
         error: ""
@@ -665,7 +695,6 @@ export default function ScenarioHeatmap({
     };
 
     const finalize = ({ prob_matrix, meta }) => {
-      const ev_matrix = buildProbabilityWeightedMatrix(prob_matrix, pnlMatrix);
       const baseValidation = validateTouchProbabilityMatrix(prob_matrix, grid.length, columns.length);
       const levelIssues = validateTouchProbabilityAcrossLevels(
         prob_matrix,
@@ -697,7 +726,6 @@ export default function ScenarioHeatmap({
         ...current,
         status: "ready",
         prob_matrix,
-        ev_matrix,
         meta: patchedMeta,
         validation,
         error: ""
@@ -920,12 +948,7 @@ export default function ScenarioHeatmap({
       }
       monteCarloWorkersRef.current = [];
     };
-  }, [
-    showProbability,
-    viewMode,
-    simulationKey,
-    pnlMatrix
-  ]);
+  }, [showProbability, viewMode, simulationKey]);
 
   const activeMaxAbs = viewMode === "ev" ? maxAbsEv : maxAbsPnlMatrix || maxAbsPnl;
 
@@ -1057,8 +1080,7 @@ export default function ScenarioHeatmap({
                       ? probabilityState.prob_matrix[flatIndex]
                       : NaN;
                   const probTone = getProbabilityTone(prob);
-                  const ev =
-                    probabilityState.ev_matrix instanceof Float32Array ? probabilityState.ev_matrix[flatIndex] : NaN;
+                  const ev = evMatrix instanceof Float32Array ? evMatrix[flatIndex] : NaN;
                   const pnl = pnlMatrix[flatIndex];
                   const displayValue = viewMode === "ev" ? ev : pnl;
                   const hedgeSignalRaw =
