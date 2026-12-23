@@ -182,7 +182,8 @@ export function createSnapshotStore(
           bytes: r.bytes,
         }));
     },
-    get(owner, id) {
+    // `only(partName)`, when given, picks the parts to unpack; the rest are left out (a panel needs one or two).
+    get(owner, id, only = null) {
       const s = db
         .prepare("SELECT * FROM builder_snapshots WHERE owner=? AND id=? AND captured_at>=?")
         .get(owner, id, now() - retentionDays * DAY);
@@ -191,7 +192,7 @@ export function createSnapshotStore(
       for (const p of db
         .prepare("SELECT * FROM builder_snapshot_parts WHERE snapshot_id=? ORDER BY captured_at")
         .all(id))
-        parts[p.part] = { capturedAt: iso(p.captured_at), meta: JSON.parse(p.meta), data: unpack(p.data) };
+        if (!only || only(p.part)) parts[p.part] = { capturedAt: iso(p.captured_at), meta: JSON.parse(p.meta), data: unpack(p.data) };
       return {
         id: s.id,
         symbol: s.symbol,

@@ -485,8 +485,14 @@ const riskBody = (v) =>
     '- events：每只股票最多 8 个，按日期排列。date 写成 YYYY-MM-DD；kind 填 "earnings"、"macro"、"company"、"regulatory" 或 "other"；title 最多 160 字；direction 是对股价的方向，填 "bullish"、"bearish" 或 "two-sided"（可能大涨也可能大跌时用 "two-sided"，大多数财报都是这样）；size 是和平常一天相比的幅度，填 "small"、"medium" 或 "large"；conviction；reason 最多 300 字；sources 至少给一个网址，写明日期或事实从哪里查到。',
     "- 没有已知日期的事件时，events 可以留空。",
     "",
-    "第 4 步：提交（submit_risk_assessment，所有股票一次提交）",
-    `- platform 填 ${quote(v.platform)}，language 填 "zh"，assessments 每只股票一条，包含 symbol、tailRisk、conviction、reason、events，sources 可选。`,
+    "第 4 步：给出概率（只做记录，之后和真实结果对比）",
+    "- 每只股票填 upProbability：你判断它 5 个交易日后的收盘价高于最新收盘价的概率，0.01 到 0.99。确实没有看法才填 0.5。",
+    '- 对每个"要么发生、要么不发生"的事件（一项决定、一次批准、一笔交易、业绩超过某个明确水平、某人离任）：标题直接写成"发生了什么"，让人一看就知道"是"指什么；再加上 probability（0.01 到 0.99，你自己判断它在该日期前发生的概率）、moveIfYes（事件发生时股价的涨跌幅，单位是百分比，例如 6 或 -8，方向要和 direction 一致）和 role：事件说的是这家公司本身填 "company"，说的是别的但会影响这只股票的事（一部法案、一次利率决议、竞争对手、大客户）填 "supporting"。',
+    "- market：list_risk_assessments 会按股票返回 polymarket.markets，里面没有价格。其中某个市场问的和你的事件是同一件事时，把它的 market 值原样填进事件的 market 字段。先定好自己的概率，再去看任何市场价格，也不要专门去查价格：这一步就是要拿你的数字和市场的数字比。",
+    "- 只有日期、结果是开放的事件（大多数宏观数据、普通的财报日）不填这几个字段：概率需要一个是或否的结果。",
+    "",
+    "第 5 步：提交（submit_risk_assessment，所有股票一次提交）",
+    `- platform 填 ${quote(v.platform)}，language 填 "zh"，assessments 每只股票一条，包含 symbol、tailRisk、conviction、reason、upProbability、events，sources 可选。`,
     "- 调用被拒绝时，先看清返回的提示，改正对应的字段，再提交一次。"
   ].join("\n");
 

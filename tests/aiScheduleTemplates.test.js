@@ -546,7 +546,8 @@ test("Stock risk assessment: files graded assessments with only values HedgeHub 
   const english = getTemplate("stock-risk-assessment");
   assert.equal(english.group, "risk");
   assert.deepEqual(templateVariables(english).map((variable) => variable.key), ["batch", "platform", "connector", "extra"]);
-  const accepted = new Set([...risk.RISK_PLATFORMS, ...risk.RISK_LANGUAGES, ...risk.RISK_CONVICTIONS, ...risk.EVENT_KINDS, ...risk.EVENT_DIRECTIONS, ...risk.EVENT_SIZES]);
+  const { EVENT_ROLES } = await import("../shared/platformProbability.js");
+  const accepted = new Set([...risk.RISK_PLATFORMS, ...risk.RISK_LANGUAGES, ...risk.RISK_CONVICTIONS, ...risk.EVENT_KINDS, ...risk.EVENT_DIRECTIONS, ...risk.EVENT_SIZES, ...EVENT_ROLES]);
   for (const language of ["en", "zh"]) {
     for (const platform of risk.RISK_PLATFORMS) {
       const at = `${language}/${platform}`;
@@ -561,6 +562,9 @@ test("Stock risk assessment: files graded assessments with only values HedgeHub 
       assert.match(text, /No stocks due for a risk assessment/, at);
       assert.doesNotMatch(text, /TSLA/, at);
       for (const field of ["tailRisk", "conviction", "reason", "events", "date", "kind", "title", "direction", "size", "sources", "tolerancePointsNow"]) assert.ok(text.includes(field), `${at}: ${field}`);
+      // The probability step: every optional field is named, and the AI is told not to look the price up.
+      for (const field of ["upProbability", "probability", "moveIfYes", "role", "market", "polymarket.markets", '"supporting"']) assert.ok(text.includes(field), `${at}: ${field}`);
+      assert.match(text, /do not look the price up|不要专门去查价格/, at);
       for (const [, word] of text.matchAll(/"([a-z-]+)"/g)) assert.ok(accepted.has(word), `${at}: "${word}" is not an accepted value`);
       for (const value of [...risk.RISK_CONVICTIONS, ...risk.EVENT_KINDS, ...risk.EVENT_DIRECTIONS, ...risk.EVENT_SIZES]) assert.ok(text.includes(`"${value}"`), `${at}: ${value}`);
       assert.ok(text.includes(`platform ${language === "zh" ? "填 " : ""}"${platform}"`), at);

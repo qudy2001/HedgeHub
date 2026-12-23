@@ -13,9 +13,16 @@
 //                   clamp(HV / 0.30, 0.6, 1.4). S = Σe (platforms averaged by freshness, as above), net = S × the
 //                   row's share exposure, points = 15 × net down to −15, or 10 × net up to +10.
 //
+// Probabilities (shared/platformProbability.js), all optional and never part of the points above: an event may
+// carry the AI's probability that it happens as titled by its date, the stock's move if it does (moveIfYes, in
+// percent), whether it is about the company itself or a supporting event, and the Polymarket market that asks the
+// same question; a stock may carry upProbability, the chance it closes higher five trading days on. They are
+// recorded and judged against the outcomes (server/probabilityLog.js).
+//
 // Two-sided events (an earnings report of unknown direction) only move the tail grade, not the calendar points.
 // No assessment, or only stale ones: both uses fall back to the rules alone, with no error.
 import { clamp } from "./builderEngine.js";
+import { parseMarketLink, EVENT_ROLES } from "./platformProbability.js";
 
 export const RISK_PLATFORMS = ["grok", "chatgpt", "claude", "gemini", "other"];
 export const RISK_LANGUAGES = ["en", "zh"];
@@ -23,7 +30,8 @@ export const RISK_CONVICTIONS = ["low", "medium", "high"];
 export const EVENT_KINDS = ["earnings", "macro", "company", "regulatory", "other"];
 export const EVENT_DIRECTIONS = ["bullish", "bearish", "two-sided"];
 export const EVENT_SIZES = ["small", "medium", "large"];
-export const RISK_LIMITS = { assessments: 20, events: 8, sources: 6, reason: 300, title: 160, eventReason: 300, url: 500, sourceTitle: 160, horizonDays: 120 };
+export const RISK_LIMITS = { assessments: 20, events: 8, sources: 6, reason: 300, title: 160, eventReason: 300, url: 500, sourceTitle: 160, horizonDays: 120, market: 300, movePct: 60 };
+export const PROBABILITY_RANGE = [0.01, 0.99];
 
 export const TAIL_STEP = { 1: 0, 2: 0, 3: -3, 4: -6, 5: -10 };
 export const CONVICTION_WEIGHT = { low: 0.5, medium: 0.75, high: 1 };
@@ -77,6 +85,32 @@ function sources(value, name, { min = 0 } = {}) {
   });
 }
 
+const given = (value) => value !== undefined && value !== null && value !== "";
+function probability(value, name) {
+  const p = Number(value);
+  if (!Number.isFinite(p) || p < PROBABILITY_RANGE[0] || p > PROBABILITY_RANGE[1]) fail(`${name} must be a probability from ${PROBABILITY_RANGE[0]} to ${PROBABILITY_RANGE[1]} (0.35 means 35%)`);
+  return Math.round(p * 1000) / 1000;
+}
+// The optional probability fields of one event. Returns only the ones that were sent.
+function eventProbability(e, where, direction) {
+  const out = {};
+  if (given(e?.probability)) out.probability = probability(e.probability, `${where}.probability`);
+  if (given(e?.moveIfYes)) {
+    if (out.probability === undefined) fail(`${where}.moveIfYes needs ${where}.probability as well`);
+    const move = Number(e.moveIfYes);
+    if (!Number.isFinite(move) || move === 0 || Math.abs(move) > RISK_LIMITS.movePct) fail(`${where}.moveIfYes must be the stock's move in percent if the event happens, between -${RISK_LIMITS.movePct} and ${RISK_LIMITS.movePct} and not 0 (6 means +6%)`);
+    if ((direction === "bullish" && move < 0) || (direction === "bearish" && move > 0)) fail(`${where}.moveIfYes ${move} contradicts direction "${direction}": the move is what happens to the stock if the event in the title happens`);
+    out.moveIfYes = Math.round(move * 100) / 100;
+  }
+  if (given(e?.role)) out.role = oneOf(e.role, EVENT_ROLES, `${where}.role`);
+  if (given(e?.market)) {
+    const link = parseMarketLink(words(e.market, RISK_LIMITS.market, `${where}.market`));
+    if (!link) fail(`${where}.market must be a Polymarket market: the "market" value HedgeHub listed, or a polymarket.com/event/... address`);
+    out.market = link.marketSlug ? `${link.eventSlug}/${link.marketSlug}` : link.eventSlug;
+  }
+  return out;
+}
+
 // Checks what the AI sent (submit_risk_assessment). Throws an Error whose message tells the AI which field to fix.
 // `today` (YYYY-MM-DD) bounds the event dates: none more than 3 days past or beyond the horizon.
 export function sanitizeRiskInput(body = {}, { today = new Date().toISOString().slice(0, 10) } = {}) {
@@ -96,15 +130,17 @@ export function sanitizeRiskInput(body = {}, { today = new Date().toISOString().
       const where = `${at}.events[${i}]`;
       const date = day(e?.date, `${where}.date`);
       if (date < earliest || date > latest) fail(`${where}.date ${date} is outside ${earliest} .. ${latest}`);
+      const direction = oneOf(e?.direction, EVENT_DIRECTIONS, `${where}.direction`);
       return {
         date,
         kind: oneOf(e?.kind, EVENT_KINDS, `${where}.kind`),
         title: words(e?.title, RISK_LIMITS.title, `${where}.title`),
-        direction: oneOf(e?.direction, EVENT_DIRECTIONS, `${where}.direction`),
+        direction,
         size: oneOf(e?.size, EVENT_SIZES, `${where}.size`),
         conviction: oneOf(e?.conviction, RISK_CONVICTIONS, `${where}.conviction`),
         reason: words(e?.reason, RISK_LIMITS.eventReason, `${where}.reason`),
         sources: sources(e?.sources, `${where}.sources`, { min: 1 }),
+        ...eventProbability(e, where, direction),
       };
     });
     return {
@@ -114,6 +150,7 @@ export function sanitizeRiskInput(body = {}, { today = new Date().toISOString().
       reason: words(a?.reason, RISK_LIMITS.reason, `${at}.reason`),
       events: events.sort((x, y) => x.date.localeCompare(y.date)),
       sources: sources(a?.sources, `${at}.sources`),
+      ...(given(a?.upProbability) ? { upProbability: probability(a.upProbability, `${at}.upProbability`) } : {}),
     };
   });
   return { platform, language, assessments };
@@ -160,6 +197,7 @@ export function riskView(assessments = [], { symbol = null, now = Date.now() } =
       points: (TAIL_STEP[a.tailRisk] ?? 0) * conviction * fresh,
       events: a.detail?.events ?? [],
       sources: a.detail?.sources ?? [],
+      upProbability: a.detail?.upProbability ?? null,
     };
   });
   if (!used.length) return { symbol: want, asOf: new Date(now).toISOString(), used: [], tolerancePoints: null, tailRisk: null, text: NO_AI_TEXT };

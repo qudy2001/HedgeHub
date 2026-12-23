@@ -416,7 +416,9 @@ server.registerTool(
       "assessment list (symbols, plus rotation: due, waiting, coolingDown, listSize); each platform works through the " +
       "list in turn, stocks it never assessed first, then the one it assessed longest ago. With symbols: those stocks. " +
       "Either way it also returns the assessments of the last 14 days for them (newest first, with their events) and, " +
-      "per stock, the tail-tolerance points HedgeHub counts now and when the oldest counted one expires.",
+      "per stock, the tail-tolerance points HedgeHub counts now and when the oldest counted one expires. polymarket.markets " +
+      "lists, per stock, Polymarket markets about the company (event, question, endDate and the market value to file), " +
+      "without prices.",
     annotations: { readOnlyHint: true },
     inputSchema: {
       platform: z.enum(["grok", "chatgpt", "claude", "gemini", "other"]).optional().describe('Which AI is asking, so the rotation is its own. Default "other".'),
@@ -446,7 +448,9 @@ server.registerTool(
       "scores bullish or bearish events in the calendar-risk slot; it counts in full for 3 days, at half weight until " +
       "day 7. Use facts you retrieved in this run only: never invent dates, numbers or sources, and leave an event " +
       "out rather than guess. Earnings before expiry are already penalised by HedgeHub's own rules, so grade an " +
-      "earnings report higher only when it is riskier than this stock's usual report.",
+      "earnings report higher only when it is riskier than this stock's usual report. Optional probability fields " +
+      "(upProbability per stock; probability, moveIfYes, role and market per event) are recorded beside Polymarket's " +
+      "and the option market's numbers and judged against what happens; they never change the points.",
     inputSchema: {
       platform: z.enum(["grok", "chatgpt", "claude", "gemini", "other"]).optional().describe('Which AI is filing this. Default "other".'),
       language: z.enum(["en", "zh"]).optional().describe('Language of the reasons and titles. Default "en".'),
@@ -474,13 +478,40 @@ server.registerTool(
                   size: z.enum(["small", "medium", "large"]).describe("How far it could move the stock compared with a normal day"),
                   conviction: riskConviction,
                   reason: z.string().min(1).max(300),
-                  sources: z.array(riskSource).min(1).max(6).describe("Where the date and the facts come from")
+                  sources: z.array(riskSource).min(1).max(6).describe("Where the date and the facts come from"),
+                  probability: z
+                    .number()
+                    .min(0.01)
+                    .max(0.99)
+                    .optional()
+                    .describe("Optional, only for an event that either happens or does not: your own probability that the event in the title happens by its date (0.35 means 35%). Settle it before you look at any market price"),
+                  moveIfYes: z
+                    .number()
+                    .min(-60)
+                    .max(60)
+                    .optional()
+                    .describe("Optional, with probability: the stock's move in percent if the event happens (6 means +6%, -8 means -8%). It must agree with direction"),
+                  role: z
+                    .enum(["company", "supporting"])
+                    .optional()
+                    .describe('Optional. "company": the event is about this company itself. "supporting": it is about something else that matters to the stock (a law, a rate decision, a rival, a customer)'),
+                  market: z
+                    .string()
+                    .max(300)
+                    .optional()
+                    .describe("Optional. The Polymarket market that asks the same question as this event: a market value from list_risk_assessments (polymarket.markets), or a polymarket.com/event/... address")
                 })
               )
               .max(8)
               .optional()
               .describe("Dated events in the next 45 days that can move this stock; empty when none is known"),
-            sources: z.array(riskSource).max(6).optional().describe("Sources for the grade itself")
+            sources: z.array(riskSource).max(6).optional().describe("Sources for the grade itself"),
+            upProbability: z
+              .number()
+              .min(0.01)
+              .max(0.99)
+              .optional()
+              .describe("Optional. Your probability that the stock closes higher five trading days from now than its latest close (0.5 only when you truly have no view)")
           })
         )
         .min(1)

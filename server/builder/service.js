@@ -2,6 +2,8 @@ import { createStockVolumeService } from "./stockVolume.js";
 import { createDistributionLoader } from "./distributions.js";
 import crypto from "node:crypto";
 import { Worker } from "node:worker_threads";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import { createBuilderStore } from "./store.js";
 import { createSnapshotStore, afterMarketOpen } from "./snapshotStore.js";
 import { createOutcomeLedger } from "./outcomeLedger.js";
@@ -347,6 +349,7 @@ export function registerBuilderRoutes(
       onError: (e, entry) => console.warn(`[builder] ${entry.source} scan of ${entry.symbol} failed: ${e.message}`),
     });
   let running = 0;
+  const gzipAsync = promisify(gzip);
   const route = (fn) => async (req, res) => {
     try {
       await fn(req, res);
@@ -900,6 +903,7 @@ export function registerBuilderRoutes(
         }),
       );
   }
+  const SNAPSHOT_PART_GROUPS = new Set(["scan", "distribution", "stockVolume", "research", "events", "hedges"]);
   const snapshotView = (s) => {
     const part = (name) => s.parts[name]?.data ?? null;
     return {
@@ -932,8 +936,16 @@ export function registerBuilderRoutes(
   );
   app.get(
     "/api/builder/snapshots/:id",
-    route((req, res) => {
-      const s = snapshots.get(req.user.id, req.params.id);
+    route(async (req, res) => {
+      // `?parts=scan,distribution` sends only those parts (a panel playing saved scans on its own).
+      const wanted = req.query.parts
+        ? new Set(String(req.query.parts).split(",").filter((p) => SNAPSHOT_PART_GROUPS.has(p)))
+        : null;
+      const s = snapshots.get(
+        req.user.id,
+        req.params.id,
+        wanted && ((name) => wanted.has(name.split(":")[0])),
+      );
       if (!s) throw Object.assign(new Error("Snapshot not found"), { status: 404 });
       const view = snapshotView(s);
       // Open interest is published after the close, so the chain saved on a later market day is the first to
@@ -955,7 +967,15 @@ export function registerBuilderRoutes(
           })),
         };
       }
-      res.json(view);
+      // A snapshot is several MB of JSON (most of it the option chain). Playback asks for one a second, so it is
+      // sent gzipped (about a tenth of the size) to any client that accepts it.
+      const body = JSON.stringify(view);
+      if (body.length > 64 * 1024 && /\bgzip\b/.test(req.get("accept-encoding") ?? "")) {
+        res.set({ "Content-Encoding": "gzip", "Content-Type": "application/json; charset=utf-8", Vary: "Accept-Encoding" });
+        res.send(await gzipAsync(body, { level: 6 }));
+        return;
+      }
+      res.type("json").send(body);
     }),
   );
   async function runJob(owner, job, strategy, kind) {
@@ -1443,6 +1463,8 @@ export function registerBuilderRoutes(
     attachHedgeScan,
     scanQueue,
     runAutoScanRound: () => (autoScan ? startAutoRound() : Promise.resolve()),
+    // The signal view and AI risk view of one stock, for the probability log (server/probabilityLog.js).
+    scoreInputs,
     agents,
     syncMarketTopics,
     close: () => {

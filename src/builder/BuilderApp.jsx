@@ -17,6 +17,7 @@ const SeekingAlpha = lazy(() => import("./SeekingAlpha.jsx"));
 const SnapshotsPage = lazy(() => import("./snapshots/SnapshotsPage.jsx"));
 const PaperPage = lazy(() => import("./PaperPage.jsx"));
 const MarketScan = lazy(() => import("./MarketScan.jsx"));
+const ProbabilityLog = lazy(() => import("./ProbabilityLog.jsx"));
 import SeekingAlphaPanel, { SeekingAlphaStrip } from "./SeekingAlphaPanel.jsx";
 import MonitoredStocksPanel from "../components/MonitoredStocksPanel.jsx";
 import MonitoredStocksTileGrid from "../components/MonitoredStocksTileGrid.jsx";
@@ -81,6 +82,7 @@ import InteractiveChart from "./InteractiveChart.jsx";
 import Sparkline from "./Sparkline.jsx";
 import { captureElement, saveSnapshot } from "./snapshots/capture.js";
 import HedgePriceSlider from "./HedgePriceSlider.jsx";
+import PanelPlayback from "./PanelPlayback.jsx";
 import ModeSwitcher from "../components/ModeSwitcher.jsx";
 import "./builder.css";
 import "../styles/monitored-stocks.css";
@@ -105,6 +107,19 @@ const PANELS = [
   ["strategy-score", "Strategy score", "target"],
   ["results", "Scan results", "search"],
 ];
+// Panels that can play the selected stock's saved scans on their own: the snapshot parts each one fetches, and the
+// part a saved scan must hold to be listed there. The other panels show live or account data that scans do not save.
+const PANEL_PLAYBACK = {
+  "oi-distribution": { parts: "scan,distribution,stockVolume", needs: "distribution" },
+  "volume-distribution": { parts: "scan,distribution,stockVolume", needs: "distribution" },
+  technicals: { parts: "scan", needs: "scan" },
+  "risk-split": { parts: "scan", needs: "scan" },
+  "tail-risk": { parts: "scan,distribution", needs: "scan" },
+  options: { parts: "scan,research", needs: "scan" },
+  hedges: { parts: "scan,hedges", needs: "hedges" },
+  past: { parts: "events", needs: "events:past" },
+  future: { parts: "events", needs: "events:future" },
+};
 // Pages that can narrow to the selected stock; the ticker bar shows only on these.
 const TICKER_FILTER_PAGES = new Set(["tracker", "stock-analysis", "radar", "seeking-alpha"]);
 // Module names of whole pages in a page snapshot (panels use their PANELS title).
@@ -114,6 +129,7 @@ const PAGE_LABELS = {
   backtests: "Backtests",
   economy: "Economy",
   "market-scan": "Market scan",
+  probabilities: "Probabilities",
   radar: "Social & News",
   "seeking-alpha": "Seeking Alpha",
   "stock-analysis": "AI Stock Analysis",
@@ -825,7 +841,30 @@ function csvCell(value) {
 }
 
 const NO_RESULTS = {};
+const PLAYBACK_SPEEDS = [
+  { ms: 500, label: "2 scans a second" },
+  { ms: 1000, label: "1 scan a second" },
+  { ms: 2000, label: "1 scan every 2 s" },
+  { ms: 4000, label: "1 scan every 4 s" },
+];
 const NOT_IN_SNAPSHOT = { events: [], warnings: ["Not saved in this snapshot."] };
+// The saved option chain cut to the expiries the distribution panels show.
+function savedDistribution(saved, days) {
+  if (!saved) return { data: null, error: "The option chain was not saved in this snapshot." };
+  const limit = addDays(saved.asOf.slice(0, 10), days);
+  return {
+    data: {
+      ...saved,
+      contracts: saved.contracts.filter((c) => c.expiration <= limit),
+      warnings: [
+        ...(saved.warnings ?? []),
+        ...(saved.days < days ? ["This snapshot saved the 1-year chain only; later expiries are not available."] : []),
+      ],
+    },
+    error: "",
+  };
+}
+const ridTemplate = (rid) => (typeof rid === "string" ? rid.split(":")[1] : undefined);
 function snapshotLabel(s) {
   const when = new Date(s.capturedAt).toLocaleString("en-GB", {
     weekday: "short",
@@ -835,6 +874,17 @@ function snapshotLabel(s) {
     minute: "2-digit",
   });
   return `${when} · ${s.rows} result${s.rows === 1 ? "" : "s"}${s.parts.includes("distribution") ? "" : " · no option chain"}`;
+}
+// Short label for the playback bar: day, date and local time of the scan.
+function playbackLabel(s) {
+  if (!s) return "";
+  return new Date(s.capturedAt).toLocaleString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }) + (s.source === "auto" ? " (auto)" : "");
 }
 const clock = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 // One line for the toolbar: what the hourly auto-scan is doing, and which scan of the selected stock is on screen.
@@ -939,13 +989,14 @@ function Workspace({ demo, user, logout, presentation }) {
           "backtests",
           "economy",
           "market-scan",
+          "probabilities",
           "radar",
           "seeking-alpha",
           "stock-analysis",
           "snapshots",
           "portfolio",
         ]
-      : ["tracker", "backtests", "economy", "market-scan", "radar", "seeking-alpha", "stock-analysis", "snapshots", "portfolio"]
+      : ["tracker", "backtests", "economy", "market-scan", "probabilities", "radar", "seeking-alpha", "stock-analysis", "snapshots", "portfolio"]
     ).includes(tail === "paper" ? "portfolio" : tail)
       ? tail === "paper" ? "portfolio" : tail
       : "workspace";
@@ -1403,22 +1454,9 @@ function Workspace({ demo, user, logout, presentation }) {
       return;
     }
     if (history) {
-      const saved = history.distribution;
-      if (!saved)
-        setDistributionError("The option chain was not saved in this snapshot.");
-      else {
-        const limit = addDays(saved.asOf.slice(0, 10), distributionDays);
-        setDistributionData({
-          ...saved,
-          contracts: saved.contracts.filter((c) => c.expiration <= limit),
-          warnings: [
-            ...(saved.warnings ?? []),
-            ...(saved.days < distributionDays
-              ? ["This snapshot saved the 1-year chain only; later expiries are not available."]
-              : []),
-          ],
-        });
-      }
+      const saved = savedDistribution(history.distribution, distributionDays);
+      if (saved.error) setDistributionError(saved.error);
+      else setDistributionData(saved.data);
       setDistributionLoading(false);
       return;
     }
@@ -1497,6 +1535,8 @@ function Workspace({ demo, user, logout, presentation }) {
   useEffect(() => {
     setSnapshot(null);
     setSnapshotList([]);
+    setPanelPlay({});
+    setPanelFrames({});
   }, [selectedMonitoredStock]);
   // The list is re-read after each live scan of the stock, so today's snapshot shows up straight away.
   const liveAsOf = selectedMonitoredStock ? liveDatasets[selectedMonitoredStock]?.asOf : null;
@@ -1535,28 +1575,221 @@ function Workspace({ demo, user, logout, presentation }) {
       live = false;
     };
   }, [demo, history, snapshotList, selectedMonitoredStock]);
-  async function openSnapshot(id) {
+  // Playback steps through the saved scans of the selected stock, oldest first. Snapshots are fetched once and
+  // kept in a small cache, and the next two are fetched ahead, so a frame a second does not wait on the network.
+  const frames = useMemo(() => [...snapshotList].reverse(), [snapshotList]),
+    frameIndex = history ? frames.findIndex((f) => f.id === history.id) : -1,
+    frameCache = useRef(new Map()),
+    frameRequest = useRef(0);
+  const [playing, setPlaying] = useState(false),
+    [playSpeed, setPlaySpeed] = useState(() => {
+      try {
+        const v = Number(localStorage.getItem("studio-playback-speed"));
+        return PLAYBACK_SPEEDS.some((x) => x.ms === v) ? v : 1000;
+      } catch {
+        return 1000;
+      }
+    }),
+    [holdScale, setHoldScale] = useState(true),
+    [scrub, setScrub] = useState(null);
+  // Playback in one panel: `panelPlay` marks the panels whose bar is open, `panelFrames` holds the saved scan each
+  // one shows. Panels fetch only the parts they draw, in their own small cache.
+  const [panelPlay, setPanelPlay] = useState({}),
+    [panelFrames, setPanelFrames] = useState({}),
+    panelFrameCache = useRef(new Map());
+  function loadPanelFrame(id, parts) {
+    const cache = panelFrameCache.current,
+      key = `${id}|${parts}`;
+    let p = cache.get(key);
+    if (p) cache.delete(key);
+    else {
+      p = api(`/builder/snapshots/${id}?parts=${parts}`);
+      p.catch(() => cache.get(key) === p && cache.delete(key));
+    }
+    cache.set(key, p);
+    while (cache.size > 12) cache.delete(cache.keys().next().value);
+    return p;
+  }
+  const panelScans = (id) => {
+    const needs = PANEL_PLAYBACK[id]?.needs;
+    return needs ? frames.filter((f) => f.parts?.includes(needs)) : [];
+  };
+  function togglePanelPlay(id) {
+    const open = !panelPlay[id];
+    setPanelPlay((p) => ({ ...p, [id]: open }));
+    if (!open) setPanelFrames((f) => ({ ...f, [id]: null }));
+  }
+  function changePlaySpeed(v) {
+    setPlaySpeed(v);
+    try {
+      localStorage.setItem("studio-playback-speed", String(v));
+    } catch {}
+  }
+  // What a panel playing on its own draws: the same values as the live page, worked out from its saved scan. The
+  // trade shown is the selected one, or one of the same template, as that scan had it.
+  const panelViews = useMemo(() => {
+    const out = {};
+    for (const [id, f] of Object.entries(panelFrames)) {
+      if (!f || f.symbol !== selectedMonitoredStock) continue;
+      const ds = f.scan?.dataset ?? null,
+        bars = ds?.bars ?? [],
+        chain = f.distribution ? savedDistribution(f.distribution, distributionDays) : null,
+        shape = bars.length ? returnShape(bars) : null,
+        skew =
+          chain?.data?.contracts?.length && ds?.spot > 0
+            ? impliedPutSkew(chain.data.contracts, ds.spot, chain.data.asOf ?? f.capturedAt)
+            : null,
+        hedges = f.hedges ?? null,
+        pool = [
+          ...(f.scan?.rows ?? []),
+          ...((enabledScans.includes("polymarket_hedge") && hedges?.results?.polymarket_hedge?.rows) || []).map((r) =>
+            polymarketTableRow(r, hedges.generatedAt),
+          ),
+        ].filter((r) => r.symbol === f.symbol && r.legs?.length),
+        found =
+          pool.find((r) => r.id === row?.id) ??
+          (ridTemplate(row?.id) && pool.find((r) => ridTemplate(r.id) === ridTemplate(row.id))) ??
+          pool[0] ??
+          null;
+      out[id] = {
+        frame: f,
+        asOf: f.capturedAt,
+        symbol: f.symbol,
+        dataset: ds,
+        tech: technicals(bars),
+        riskSplit: bars.length && benchmarkBars?.length ? marketBetaSplit(bars, benchmarkBars) : null,
+        tailShape: shape,
+        benchmarkShape:
+          shape?.available && f.symbol !== BENCHMARK_SYMBOL && benchmarkBars?.length
+            ? returnShape(benchmarkBars, { until: shape.to })
+            : null,
+        impliedSkew: skew,
+        putPricing: putPricingVerdict(shape, skew),
+        distributionData: chain?.data ?? null,
+        distributionLoading: false,
+        distributionError: chain ? chain.error : f.scan ? "The option chain was not saved in this snapshot." : "",
+        savedStock: f.stockVolume ?? [],
+        holdKey: holdScale ? `${f.symbol}|${distributionDays}|panel` : null,
+        research: f.research ?? null,
+        row: found && row?.reversed ? reversePosition(found) : found,
+        hedgeScan: {
+          busy: false,
+          error: "",
+          results: hedges?.results ?? NO_RESULTS,
+          at: hedges?.generatedAt ?? null,
+          waitingUntil: null,
+        },
+        events: { past: f.events?.past ?? NOT_IN_SNAPSHOT, future: f.events?.future ?? NOT_IN_SNAPSHOT },
+      };
+    }
+    return out;
+  }, [panelFrames, selectedMonitoredStock, distributionDays, benchmarkBars, enabledScans, row, holdScale]);
+  function loadFrame(id) {
+    const cache = frameCache.current;
+    let p = cache.get(id);
+    if (p) cache.delete(id);
+    else {
+      p = api(`/builder/snapshots/${id}`);
+      p.catch(() => frameCache.current.get(id) === p && frameCache.current.delete(id));
+    }
+    cache.set(id, p);
+    while (cache.size > 6) cache.delete(cache.keys().next().value);
+    return p;
+  }
+  // `keep`: a playback frame or a step. The table page and the selected trade stay where they are when the new
+  // scan has the same trade (or one of the same template), so the panels below keep showing the same thing.
+  async function openSnapshot(id, { keep = false } = {}) {
     setError("");
+    const request = ++frameRequest.current;
     if (!id) {
+      setPlaying(false);
+      setScrub(null);
       // Drop the saved chain with the snapshot, so no live request is ever built from snapshot data.
       setDistributionData(null);
       setSnapshot(null);
       return;
     }
-    setSnapshotBusy(true);
+    if (!keep) setPlaying(false);
+    if (!frameCache.current.has(id)) setSnapshotBusy(true);
     try {
-      const s = await api(`/builder/snapshots/${id}`);
-      setDistributionData(null);
+      const s = await loadFrame(id);
+      if (request !== frameRequest.current) return;
+      if (!history) setDistributionData(null);
       setSnapshot(s);
-      setSelectedId(s.scan?.rows?.[0]?.id ?? "");
-      setPage(0);
+      const next = s.scan?.rows ?? [];
+      const template = ridTemplate;
+      setSelectedId((prev) =>
+        keep && next.some((r) => r.id === prev)
+          ? prev
+          : ((keep && template(prev) && next.find((r) => template(r.id) === template(prev))?.id) ?? next[0]?.id ?? ""),
+      );
+      if (!keep) setPage(0);
       setNotice("");
+      return true;
     } catch (e) {
-      setError(e.message);
+      if (request === frameRequest.current) {
+        setError(e.message);
+        setPlaying(false);
+      }
+      return false;
     } finally {
-      setSnapshotBusy(false);
+      if (request === frameRequest.current) setSnapshotBusy(false);
     }
   }
+  function stepFrame(to) {
+    const f = frames[Math.max(0, Math.min(frames.length - 1, to))];
+    setPlaying(false);
+    if (f && f.id !== history?.id) openSnapshot(f.id, { keep: true });
+  }
+  function togglePlay() {
+    if (playing) return setPlaying(false);
+    // From live, or at the newest scan, playback starts again from the oldest.
+    if (!history || frameIndex < 0 || frameIndex >= frames.length - 1) {
+      if (!frames.length) return;
+      openSnapshot(frames[0].id, { keep: Boolean(history) }).then((ok) => ok && setPlaying(true));
+      return;
+    }
+    setPlaying(true);
+  }
+  useEffect(() => {
+    if (!history) setPlaying(false);
+  }, [history]);
+  useEffect(() => {
+    if (!history || frameIndex < 0) return;
+    for (const f of frames.slice(frameIndex + 1, frameIndex + 3)) loadFrame(f.id).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [history?.id, frameIndex, frames]);
+  useEffect(() => {
+    if (!playing || !history || frameIndex < 0) return;
+    const next = frames[frameIndex + 1];
+    if (!next) {
+      setPlaying(false);
+      return;
+    }
+    let live = true;
+    // The next frame is shown once the interval has passed and it has arrived, whichever is later.
+    const ready = loadFrame(next.id);
+    const t = setTimeout(
+      () => ready.then(() => live && openSnapshot(next.id, { keep: true }), () => {}),
+      playSpeed,
+    );
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, history?.id, frameIndex, frames, playSpeed]);
+  // Dragging the slider moves the label at once and opens the scan it rests on.
+  useEffect(() => {
+    if (scrub == null) return;
+    const t = setTimeout(() => {
+      const f = frames[scrub];
+      setScrub(null);
+      if (f && f.id !== history?.id) openSnapshot(f.id, { keep: true });
+    }, 180);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrub]);
   useEffect(() => {
     if (view !== "economy" || demo || macro) return;
     let live = true;
@@ -2144,6 +2377,21 @@ function Workspace({ demo, user, logout, presentation }) {
           >
             <Icon name="camera" size={15} />
           </button>
+          {PANEL_PLAYBACK[id] && !demo && selectedMonitoredStock && frames.length > 0 && (
+            <button
+              className={`quiet panel-play${panelPlay[id] ? " active" : ""}`}
+              data-snap-skip
+              aria-pressed={Boolean(panelPlay[id])}
+              title={
+                panelPlay[id]
+                  ? `Close playback and show live data in ${title}`
+                  : `Play the saved scans of ${selectedMonitoredStock} in ${title} only`
+              }
+              onClick={() => togglePanelPlay(id)}
+            >
+              {panelPlay[id] ? "■ Live" : "▶ Saved"}
+            </button>
+          )}
           {id === "payoff" && row && canReversePosition(row) && (
             <button
               className={`quiet reverse-toggle${row.reversed ? " active" : ""}`}
@@ -2207,9 +2455,9 @@ function Workspace({ demo, user, logout, presentation }) {
       </header>
     );
   }
-  function eventsPanel(direction) {
+  function eventsPanel(direction, shown = events) {
     const days = direction === "past" ? past : future,
-      data = events[direction];
+      data = shown[direction];
     return (
       <>
         <div className="event-controls">
@@ -2910,7 +3158,47 @@ function Workspace({ demo, user, logout, presentation }) {
       </div>
     );
   }
+  // The page's own values, which every panel draws from unless it is playing saved scans on its own.
+  const liveView = {
+    frame: null,
+    asOf: history?.capturedAt ?? null,
+    savedStock: history ? (history.stockVolume ?? []) : null,
+    holdKey: history && holdScale ? `${history.symbol}|${distributionDays}` : null,
+    symbol,
+    dataset,
+    tech,
+    riskSplit,
+    tailShape,
+    benchmarkShape,
+    impliedSkew,
+    putPricing,
+    distributionData,
+    distributionLoading,
+    distributionError,
+    research,
+    row,
+    hedgeScan,
+    events,
+  };
   function content(id) {
+    const v = panelViews[id] ?? liveView;
+    const {
+      symbol,
+      dataset,
+      tech,
+      riskSplit,
+      tailShape,
+      benchmarkShape,
+      impliedSkew,
+      putPricing,
+      distributionData,
+      distributionLoading,
+      distributionError,
+      research,
+      row,
+      hedgeScan,
+      events,
+    } = v;
     switch (id) {
       case "payoff":
         return row ? (
@@ -3041,7 +3329,8 @@ function Workspace({ demo, user, logout, presentation }) {
             <div className="hedge-scan-actions">
               <button
                 className="primary"
-                disabled={hedgeScan.busy || busy || !enabledScans.length}
+                disabled={hedgeScan.busy || busy || !enabledScans.length || Boolean(v.frame)}
+                title={v.frame ? "Go back to live in this panel to scan" : undefined}
                 onClick={() => run("scan", selectedMonitoredStock)}
               >
                 {hedgeScan.busy
@@ -3251,7 +3540,8 @@ function Workspace({ demo, user, logout, presentation }) {
             stockSymbol={symbol}
             stockBars={dataset?.bars}
             demo={demo}
-            savedStock={history ? (history.stockVolume ?? []) : null}
+            savedStock={v.savedStock}
+            holdScale={v.holdKey}
             stockSettings={
               layout.stockVolume ?? {
                 visible: true,
@@ -3266,7 +3556,7 @@ function Workspace({ demo, user, logout, presentation }) {
           />
         );
       case "options": {
-        const from = addDays(dateOnly(history ? Date.parse(history.capturedAt) : Date.now()), -volDays),
+        const from = addDays(dateOnly(v.asOf ? Date.parse(v.asOf) : Date.now()), -volDays),
           ivs = (research?.volatility?.history ?? []).filter(
             (b) => b.date >= from,
           ),
@@ -3496,9 +3786,9 @@ function Workspace({ demo, user, logout, presentation }) {
           />
         );
       case "past":
-        return eventsPanel("past");
+        return eventsPanel("past", events);
       case "future":
-        return eventsPanel("future");
+        return eventsPanel("future", events);
       case "tracking":
         return trackingStrip();
       case "results":
@@ -4288,6 +4578,13 @@ function Workspace({ demo, user, logout, presentation }) {
                 Market scan
               </button>
               <button
+                className={view === "probabilities" ? "active" : ""}
+                onClick={() => navigate("probabilities")}
+              >
+                <Icon name="chart" />
+                Probabilities
+              </button>
+              <button
                 className={view === "radar" ? "active" : ""}
                 onClick={() => navigate("radar")}
               >
@@ -4415,6 +4712,16 @@ function Workspace({ demo, user, logout, presentation }) {
                     </select>
                   </label>
                 )}
+                {!demo && view === "workspace" && selectedMonitoredStock && !history && frames.length > 1 && (
+                  <button
+                    className="playback-start"
+                    onClick={togglePlay}
+                    disabled={snapshotBusy || busy}
+                    title={`Play the ${frames.length} saved scans of ${selectedMonitoredStock}, oldest first`}
+                  >
+                    ▶ Play saved scans
+                  </button>
+                )}
                 <span className="spacer" />
                 <button onClick={() => setModal({ type: "layout" })}>
                   <Icon name="settings" />
@@ -4497,13 +4804,78 @@ function Workspace({ demo, user, logout, presentation }) {
                 <div className="snapshot-banner" role="status">
                   <span>
                     <strong>Historical snapshot</strong> · {history.symbol} as scanned{" "}
-                    {sourceDate(history.capturedAt)} ({daysAgo(history.capturedAt)}). Panels show
-                    saved data only; nothing is fetched live.
+                    {sourceDate(history.capturedAt)} ({daysAgo(history.capturedAt)}).
+                    <span className="snapshot-banner-note"> Panels show saved data only; nothing is fetched live.</span>
                     {!history.distribution && " The option chain was not saved for this scan."}
                   </span>
                   <button className="primary" onClick={() => openSnapshot("")}>
                     Back to live
                   </button>
+                  {frames.length > 1 && frameIndex >= 0 && (
+                    <div
+                      className="playback-bar"
+                      role="group"
+                      aria-label="Play saved scans"
+                      onKeyDown={(e) => {
+                        if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+                        if (e.key === "ArrowLeft") (e.preventDefault(), stepFrame(frameIndex - 1));
+                        if (e.key === "ArrowRight") (e.preventDefault(), stepFrame(frameIndex + 1));
+                      }}
+                    >
+                      <button onClick={() => stepFrame(0)} disabled={frameIndex === 0} aria-label="First saved scan" title="First saved scan">
+                        ⏮
+                      </button>
+                      <button onClick={() => stepFrame(frameIndex - 1)} disabled={frameIndex === 0} aria-label="Previous scan" title="Previous scan (←)">
+                        ◀
+                      </button>
+                      <button className="primary playback-toggle" onClick={togglePlay} aria-label={playing ? "Pause" : "Play"}>
+                        {playing ? "⏸ Pause" : frameIndex >= frames.length - 1 ? "↻ Replay" : "▶ Play"}
+                      </button>
+                      <button onClick={() => stepFrame(frameIndex + 1)} disabled={frameIndex >= frames.length - 1} aria-label="Next scan" title="Next scan (→)">
+                        ▶
+                      </button>
+                      <button onClick={() => stepFrame(frames.length - 1)} disabled={frameIndex >= frames.length - 1} aria-label="Newest saved scan" title="Newest saved scan">
+                        ⏭
+                      </button>
+                      <input
+                        type="range"
+                        min={0}
+                        max={frames.length - 1}
+                        value={scrub ?? frameIndex}
+                        aria-label="Saved scan"
+                        aria-valuetext={snapshotLabel(frames[scrub ?? frameIndex])}
+                        onChange={(e) => {
+                          setPlaying(false);
+                          setScrub(Number(e.target.value));
+                        }}
+                      />
+                      <span className="playback-position">
+                        Scan {(scrub ?? frameIndex) + 1} of {frames.length} · {playbackLabel(frames[scrub ?? frameIndex])}
+                        {snapshotBusy && " · loading…"}
+                      </span>
+                      <select
+                        aria-label="Playback speed"
+                        value={playSpeed}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setPlaySpeed(v);
+                          try {
+                            localStorage.setItem("studio-playback-speed", String(v));
+                          } catch {}
+                        }}
+                      >
+                        {PLAYBACK_SPEEDS.map((x) => (
+                          <option key={x.ms} value={x.ms}>
+                            {x.label}
+                          </option>
+                        ))}
+                      </select>
+                      <label title="Keep the open interest and volume charts on one scale while you move between scans, so bars grow and shrink instead of the axis rescaling. The scale only grows; it resets when you go back to live.">
+                        <input type="checkbox" checked={holdScale} onChange={(e) => setHoldScale(e.target.checked)} />
+                        Hold chart scale
+                      </label>
+                    </div>
+                  )}
                 </div>
               )}
               {selectedMonitoredStock && !dataset && (
@@ -4557,6 +4929,10 @@ function Workspace({ demo, user, logout, presentation }) {
               ) : view === "market-scan" ? (
                 <Suspense fallback={<div className="studio-loading">Loading market scan…</div>}>
                   <MarketScan demo={demo} isAdmin={!demo && user?.role === "admin"} />
+                </Suspense>
+              ) : view === "probabilities" ? (
+                <Suspense fallback={<div className="studio-loading">Loading the probability log…</div>}>
+                  <ProbabilityLog demo={demo} isAdmin={!demo && user?.role === "admin"} />
                 </Suspense>
               ) : view === "radar" ? (
                 <Suspense fallback={<div className="studio-loading">Loading Social &amp; News…</div>}>
@@ -4635,11 +5011,30 @@ function Workspace({ demo, user, logout, presentation }) {
                           <section
                             id={"studio-" + id}
                             key={id}
-                            className={`panel panel-${id} ${layout.collapsed.includes(id) ? "is-collapsed" : ""}`}
+                            className={`panel panel-${id} ${layout.collapsed.includes(id) ? "is-collapsed" : ""}${panelViews[id] ? " is-playing" : ""}`}
                             onDragOver={(e) => e.preventDefault()}
                             onDrop={(e) => dropPanel(e, id)}
                           >
                             {id === "results" || id === "strategy-score" ? null : panelHeader(...p)}
+                            {panelPlay[id] && PANEL_PLAYBACK[id] && (
+                              <div hidden={layout.collapsed.includes(id)} data-snap-skip>
+                                <PanelPlayback
+                                  key={selectedMonitoredStock}
+                                  title={p[1]}
+                                  scans={panelScans(id)}
+                                  load={(sid) => loadPanelFrame(sid, PANEL_PLAYBACK[id].parts)}
+                                  onFrame={(f) => setPanelFrames((all) => ({ ...all, [id]: f }))}
+                                  onClose={() => togglePanelPlay(id)}
+                                  speed={playSpeed}
+                                  speeds={PLAYBACK_SPEEDS}
+                                  onSpeed={changePlaySpeed}
+                                  label={playbackLabel}
+                                  {...(id === "oi-distribution" || id === "volume-distribution"
+                                    ? { holdScale, onHoldScale: setHoldScale }
+                                    : {})}
+                                />
+                              </div>
+                            )}
                             {!layout.collapsed.includes(id) && content(id)}
                           </section>
                         );

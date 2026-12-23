@@ -193,6 +193,29 @@
   font-weight: 600;
   white-space: nowrap;
 }
+.studio .ms-add {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin-right: 8px;
+  padding: 0;
+  border: 1px solid var(--s-line);
+  border-radius: 5px;
+  color: var(--s-muted);
+  font-size: 13px;
+  line-height: 1;
+  vertical-align: -4px;
+}
+.studio button.ms-add:hover:not(:disabled) {
+  border-color: var(--s-green);
+  color: var(--s-text);
+}
+.studio .ms-add.listed {
+  border-color: transparent;
+  color: var(--s-green);
+}
 .ms-etf {
   margin-left: 6px;
   padding: 0 5px;

@@ -352,6 +352,26 @@ export function buildScenarioHeatmapSnapshot({
   };
 }
 
+function float32ArraysEqual(left, right) {
+  if (left === right) {
+    return true;
+  }
+
+  if (!(left instanceof Float32Array) || !(right instanceof Float32Array) || left.length !== right.length) {
+    return false;
+  }
+
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index];
+    const b = right[index];
+    if (a !== b && !(Number.isNaN(a) && Number.isNaN(b))) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 export default function ScenarioHeatmap({
   className = "",
   title = "Time series heat map",
@@ -399,13 +419,13 @@ export default function ScenarioHeatmap({
   const [probabilityState, setProbabilityState] = useState({
     status: "idle",
     prob_matrix: null,
-    ev_matrix: null,
     meta: null,
     validation: null,
     error: ""
   });
   const probabilityCacheRef = useRef(new Map());
   const monteCarloWorkersRef = useRef([]);
+  const pnlMatrixRef = useRef(null);
 
   useEffect(() => {
     if (snapshot) {
@@ -491,6 +511,9 @@ export default function ScenarioHeatmap({
       ? Number(heatmapSnapshot.iv_call)
       : resolvedIvAtm * 0.9;
 
+  // The snapshot (and so `grid`) is rebuilt on every render, because callers pass a
+  // fresh getCellPnL each time. Reuse the previous matrix when its values are the
+  // same, so anything keyed on pnlMatrix only reruns when the P&L really changes.
   const { pnlMatrix, maxAbsValue: maxAbsPnlMatrix } = useMemo(() => {
     const rows = grid.length;
     const cols = columns.length;
@@ -511,11 +534,28 @@ export default function ScenarioHeatmap({
       }
     }
 
-    return { pnlMatrix: matrix, maxAbsValue: maxAbs };
+    const previous = pnlMatrixRef.current;
+    if (previous && float32ArraysEqual(previous.pnlMatrix, matrix)) {
+      return previous;
+    }
+
+    const next = { pnlMatrix: matrix, maxAbsValue: maxAbs };
+    pnlMatrixRef.current = next;
+    return next;
   }, [grid, columns]);
 
+  // EV = touch probability x P&L, derived here rather than inside the simulation
+  // effect, so a P&L change never restarts the Monte Carlo workers.
+  const evMatrix = useMemo(
+    () =>
+      probabilityState.prob_matrix instanceof Float32Array
+        ? buildProbabilityWeightedMatrix(probabilityState.prob_matrix, pnlMatrix)
+        : null,
+    [probabilityState.prob_matrix, pnlMatrix]
+  );
+
   const { maxAbsEv, highEvThreshold, bigLossThreshold } = useMemo(() => {
-    const ev = probabilityState.ev_matrix;
+    const ev = evMatrix;
     const values = [];
     const losses = [];
     let maxAbs = 0;
@@ -550,7 +590,7 @@ export default function ScenarioHeatmap({
       highEvThreshold: evCut,
       bigLossThreshold: lossCut
     };
-  }, [probabilityState.ev_matrix, pnlMatrix]);
+  }, [evMatrix, pnlMatrix]);
 
   function handleRangeChange(nextRangeMultiplier) {
     if (snapshot) {
@@ -616,8 +656,13 @@ export default function ScenarioHeatmap({
     return `${resolvedCurrentPrice.toFixed(4)}|${resolvedIvAtm.toFixed(4)}|${resolvedIvPut.toFixed(4)}|${resolvedIvCall.toFixed(4)}|${priceKey}|${dayKey}|50000`;
   }, [grid, columns, resolvedCurrentPrice, resolvedIvAtm, resolvedIvPut, resolvedIvCall]);
 
+  const simulationEnabled = showProbability || viewMode === "ev";
+
+  // Runs the Monte Carlo once per simulation input (simulationKey). It must not
+  // depend on anything rebuilt per render, or every state update below would
+  // re-render, re-run this effect and spawn a fresh batch of workers in a loop.
   useEffect(() => {
-    if (!showProbability && viewMode !== "ev") {
+    if (!simulationEnabled) {
       return;
     }
 
@@ -627,12 +672,10 @@ export default function ScenarioHeatmap({
 
     const cached = probabilityCacheRef.current.get(simulationKey);
     if (cached) {
-      const ev_matrix = buildProbabilityWeightedMatrix(cached.prob_matrix, pnlMatrix);
       setProbabilityState((current) => ({
         ...current,
         status: "ready",
         prob_matrix: cached.prob_matrix,
-        ev_matrix,
         meta: cached.meta,
         validation: cached.validation ?? null,
         error: ""
@@ -665,7 +708,6 @@ export default function ScenarioHeatmap({
     };
 
     const finalize = ({ prob_matrix, meta }) => {
-      const ev_matrix = buildProbabilityWeightedMatrix(prob_matrix, pnlMatrix);
       const baseValidation = validateTouchProbabilityMatrix(prob_matrix, grid.length, columns.length);
       const levelIssues = validateTouchProbabilityAcrossLevels(
         prob_matrix,
@@ -697,7 +739,6 @@ export default function ScenarioHeatmap({
         ...current,
         status: "ready",
         prob_matrix,
-        ev_matrix,
         meta: patchedMeta,
         validation,
         error: ""
@@ -920,12 +961,9 @@ export default function ScenarioHeatmap({
       }
       monteCarloWorkersRef.current = [];
     };
-  }, [
-    showProbability,
-    viewMode,
-    simulationKey,
-    pnlMatrix
-  ]);
+    // grid/columns/IVs are all folded into simulationKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [simulationEnabled, simulationKey]);
 
   const activeMaxAbs = viewMode === "ev" ? maxAbsEv : maxAbsPnlMatrix || maxAbsPnl;
 
@@ -1058,7 +1096,7 @@ export default function ScenarioHeatmap({
                       : NaN;
                   const probTone = getProbabilityTone(prob);
                   const ev =
-                    probabilityState.ev_matrix instanceof Float32Array ? probabilityState.ev_matrix[flatIndex] : NaN;
+                    evMatrix instanceof Float32Array ? evMatrix[flatIndex] : NaN;
                   const pnl = pnlMatrix[flatIndex];
                   const displayValue = viewMode === "ev" ? ev : pnl;
                   const hedgeSignalRaw =

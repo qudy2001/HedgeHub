@@ -2918,6 +2918,35 @@ body.studio-body:before {
 .snapshot-banner strong { color: #a36a00; }
 .studio[data-theme="dark"] .snapshot-banner strong { color: #ffc24a; }
 .snapshot-banner button { white-space: nowrap; }
+.snapshot-banner { flex-wrap: wrap; }
+.snapshot-banner > span { flex: 1 1 320px; }
+/* Playback of saved scans: its own row of the sticky banner, so it stays in reach while the charts are scrolled. */
+.playback-bar {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(214, 143, 0, 0.35);
+}
+.playback-bar button { min-width: 32px; padding: 3px 8px; font-size: 13px; }
+.playback-bar .playback-toggle { min-width: 84px; }
+.playback-bar input[type="range"] { flex: 1 1 200px; min-width: 140px; accent-color: #d68f00; }
+.playback-bar select { font-size: 12px; padding: 3px 6px; }
+.playback-bar label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
+.playback-position { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 220px; }
+.playback-start { white-space: nowrap; }
+/* On a phone the sticky banner would cover half the screen: drop the explanation and tighten the controls. */
+@media (max-width: 700px) {
+  .snapshot-banner { padding: 8px 12px; gap: 8px; font-size: 12px; }
+  .snapshot-banner-note { display: none; }
+  .snapshot-banner > span { flex-basis: 160px; }
+  .playback-bar { gap: 4px; padding-top: 6px; }
+  .playback-bar input[type="range"] { flex-basis: 100%; order: 1; }
+  .playback-position { order: 2; min-width: 0; flex: 1 1 auto; }
+  .playback-bar select, .playback-bar label { order: 3; }
+}
 
 .empty-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 
@@ -4168,3 +4197,33 @@ body.studio-body:before {
 .tail-verdict.fair strong {
   color: var(--s-green, #087655);
 }
+
+/* Playback of saved scans inside one panel: the panel draws its own saved scan while the rest stay live. */
+.panel-play { white-space: nowrap; font-size: 12px; }
+.panel-play.active { color: #a36a00; border-color: #d68f00; }
+.studio[data-theme="dark"] .panel-play.active { color: #ffc24a; }
+.panel.is-playing { box-shadow: inset 3px 0 0 #d68f00; }
+.panel-playback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fbf0d6;
+  border: 1px solid rgba(214, 143, 0, 0.45);
+  font-size: 12px;
+}
+.studio[data-theme="dark"] .panel-playback { background: #3a2e12; }
+.panel-playback-controls,
+.panel-playback-options { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.panel-playback-controls { flex: 1 1 320px; }
+.panel-playback button { min-width: 30px; padding: 3px 8px; font-size: 12px; white-space: nowrap; }
+.panel-playback .panel-playback-toggle { min-width: 80px; }
+.panel-playback select { font-size: 12px; padding: 3px 6px; width: auto; }
+.panel-playback .panel-playback-scan { flex: 1 1 170px; min-width: 150px; max-width: 260px; }
+.panel-playback label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.panel-playback-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.panel-playback > small { flex: 1 1 100%; }

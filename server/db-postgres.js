@@ -2656,7 +2656,7 @@ export function createStockRiskAssessments({ platform, language, assessments }) 
   const values = assessments
     .map(
       (a) =>
-        `(${quoteLiteral(platform)}, ${quoteLiteral(language)}, ${quoteLiteral(a.symbol)}, ${Math.trunc(Number(a.tailRisk)) || 1}, ${quoteLiteral(a.conviction)}, ${quoteLiteral(a.reason)}, ${quoteLiteral(JSON.stringify({ events: a.events ?? [], sources: a.sources ?? [] }))}::jsonb)`
+        `(${quoteLiteral(platform)}, ${quoteLiteral(language)}, ${quoteLiteral(a.symbol)}, ${Math.trunc(Number(a.tailRisk)) || 1}, ${quoteLiteral(a.conviction)}, ${quoteLiteral(a.reason)}, ${quoteLiteral(JSON.stringify({ events: a.events ?? [], sources: a.sources ?? [], ...(a.upProbability != null ? { upProbability: a.upProbability } : {}) }))}::jsonb)`
     )
     .join(", ");
   return mutateJson(
