@@ -369,7 +369,15 @@ function evenOddsLevel(spot, levels) {
 function touchOf(card, spot) {
   const open = card.markets.filter((market) => !market.closed && market.strike > 0 && market.side);
   const reached = card.markets.filter((market) => market.resolved === "yes" && market.strike > 0);
-  const level = (market) => ({ strike: market.strike, prob: market.prob, bid: market.bid, ask: market.ask, wide: market.spread != null && market.spread > WIDE_SPREAD });
+  const level = (market) => ({
+    strike: market.strike,
+    prob: market.prob,
+    bid: market.bid,
+    ask: market.ask,
+    volume: market.volume,
+    volume24h: market.volume24h,
+    wide: market.spread != null && market.spread > WIDE_SPREAD,
+  });
   const up = open.filter((market) => market.side === "up").sort((a, b) => a.strike - b.strike).map(level);
   const down = open.filter((market) => market.side === "down").sort((a, b) => b.strike - a.strike).map(level);
   if (!up.length && !down.length) return null;

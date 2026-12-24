@@ -5,7 +5,7 @@ import { createCapitalFlow } from "./builder/capitalFlow.js";
 import { createMarketScanStore, createMarketScanner, registerMarketScanRoutes } from "./builder/marketScan.js";
 import { createProbabilityRecorder, createProbabilityStore, createStockLoader, registerProbabilityLogRoutes } from "./probabilityLog.js";
 import { scanPolymarketHedgeForSymbol } from "./polymarketScan.js";
-import { registerPolymarketBetsRoutes } from "./builder/polymarketBets.js";
+import { createPolymarketBetsLoader, registerPolymarketBetsRoutes } from "./builder/polymarketBets.js";
 import { createJobStore } from "./asyncJobs.js";
 import { getTigerRateLimitState, tigerMarketStatus, tigerScannerPage, withRateLimitWaiting } from "./providers/tiger.js";
 import {
@@ -1155,9 +1155,12 @@ app.get("/api/health", (_request, response) => {
 const researchStore = createResearchStore();
 const researchService = createResearchService(researchStore);
 registerResearchRoutes(app, researchStore, researchService);
+// One loader for the Polymarket panel, the page and the scans, so they share its one-minute answers.
+const loadPolymarketBets = createPolymarketBetsLoader();
 const builderService = registerBuilderRoutes(app, {
   researchService,
   captureChainOnScan: true,
+  loadPolymarketBets,
   // Scan each user's monitored stocks once an hour, one after another (BUILDER_AUTO_SCAN=off turns it off).
   // Only the web process does it: manual scans run there too, so both share one queue (the scanner role loads
   // these routes as well and must not start a second round).
@@ -1169,7 +1172,7 @@ const builderService = registerBuilderRoutes(app, {
 });
 registerPageSnapshotRoutes(app);
 // Polymarket bets about one stock, for the Polymarket panel and page (server/builder/polymarketBets.js).
-registerPolymarketBetsRoutes(app);
+registerPolymarketBetsRoutes(app, { load: loadPolymarketBets });
 // Market-wide scan (server/builder/marketScan.js). With Tiger as the data provider the web process scans on the hour
 // of the US session (MARKET_SCAN=off turns scanning off); without Tiger the page only reads what is stored. Only the
 // process that serves HTTP opens the scan's data file: two processes creating it at the same moment crash one of them.

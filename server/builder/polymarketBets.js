@@ -4,8 +4,8 @@
 //   1. every open event Polymarket files under the ticker's own tag (nvda, tsla, ...);
 //   2. events filed under the company's name (nvidia, tesla, ...) that name the company or the ticker in their own
 //      words. The company's name is read from the titles of the events found in step 1.
-// Nothing is stored. An answer is kept for a minute, and the last good answer is served, marked stale, when
-// Polymarket cannot be reached.
+// An answer is kept for a minute, and the last good answer is served, marked stale, when Polymarket cannot be
+// reached. Nothing is stored here; each Builder scan saves the answer of its moment with the scan (service.js).
 import { fetchPolymarketEventsByTag } from "../providers/polymarket.js";
 import { fetchQuotes } from "../providers/marketData.js";
 import { betCards, betCounts, cleanBetSymbol, companyName, mentions, priceOutlook, tickerTag } from "../../shared/polymarketBets.js";

@@ -120,6 +120,7 @@ const PANEL_PLAYBACK = {
   "tail-risk": { parts: "scan,distribution", needs: "scan" },
   options: { parts: "scan,research", needs: "scan" },
   hedges: { parts: "scan,hedges", needs: "hedges" },
+  polymarket: { parts: "scan,research,polymarket", needs: "polymarket" },
   past: { parts: "events", needs: "events:past" },
   future: { parts: "events", needs: "events:future" },
 };
@@ -887,6 +888,9 @@ function snapshotLabel(s) {
   });
   return `${when} · ${s.rows} result${s.rows === 1 ? "" : "s"}${s.parts.includes("distribution") ? "" : " · no option chain"}`;
 }
+// The stock's implied volatility: its own where the research has one, else the trade's quoted one.
+const underlyingIv = (research, row) =>
+  research?.volatility?.history?.at(-1)?.iv ?? research?.volatility?.iv ?? (row?.modeled ? null : row?.iv);
 // Short label for the playback bar: day, date and local time of the scan.
 function playbackLabel(s) {
   if (!s) return "";
@@ -1405,7 +1409,7 @@ function Workspace({ demo, user, logout, presentation }) {
       resistance: tech.resistance,
       hv: tech.hv,
       emaAverage: emaAverage(dataset?.bars ?? []),
-      iv: research?.volatility?.history?.at(-1)?.iv ?? research?.volatility?.iv ?? (row?.modeled ? null : row?.iv),
+      iv: underlyingIv(research, row),
       ivRank: research?.volatility?.historical?.rank,
     }),
     [tech, dataset, research, row],
@@ -3807,18 +3811,21 @@ function Workspace({ demo, user, logout, presentation }) {
             }}
           />
         );
-      case "polymarket":
+      case "polymarket": {
+        // A saved scan on screen (this panel's own, or the whole page's) brings the odds, target and volatility it had.
+        const scan = v.frame ?? history;
         return (
           <PolymarketPanel
             demo={demo}
             symbol={symbol}
             spot={dataset?.spot ?? null}
-            target={valuation?.priceTarget ?? null}
-            iv={summaryStats.iv ?? null}
-            paused={Boolean(history)}
+            target={(scan ? scan.scan?.valuation : valuation)?.priceTarget ?? null}
+            iv={underlyingIv(research, row) ?? null}
+            {...(scan ? { saved: scan.polymarket ?? null } : {})}
             onViewAll={openPolymarket}
           />
         );
+      }
       case "past":
         return eventsPanel("past", events);
       case "future":
@@ -5006,9 +5013,15 @@ function Workspace({ demo, user, logout, presentation }) {
                     onSymbol={setPmSymbol}
                     {...(pmSymbol && pmSymbol !== selectedMonitoredStock
                       ? { spot: datasets[pmSymbol]?.spot ?? null }
-                      : selectedMonitoredStock
-                        ? { spot: dataset?.spot ?? null, target: valuation?.priceTarget ?? null, iv: summaryStats.iv ?? null }
-                        : {})}
+                      : !selectedMonitoredStock
+                        ? {}
+                        : history
+                          ? // The page lists live bets even while a saved scan is on screen, so it gets the live price and target.
+                            {
+                              spot: liveDatasets[selectedMonitoredStock]?.spot ?? null,
+                              target: agentResult(agent, selectedMonitoredStock)?.priceTarget ?? null,
+                            }
+                          : { spot: dataset?.spot ?? null, target: valuation?.priceTarget ?? null, iv: summaryStats.iv ?? null })}
                   />
                 </Suspense>
               ) : view === "stock-analysis" ? (

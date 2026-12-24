@@ -248,7 +248,7 @@
 }
 .pm-touch li {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) 40px;
+  grid-template-columns: 76px minmax(0, 1fr) 44px 52px;
   align-items: center;
   gap: 8px;
   font-size: 12px;
@@ -256,6 +256,17 @@
 }
 .pm-touch li b {
   font-weight: 600;
+  text-align: right;
+}
+.pm-touch .pm-volume {
+  text-align: right;
+  color: var(--s-muted);
+}
+.pm-touch li.pm-cols {
+  color: var(--s-muted);
+  font-size: 11px;
+}
+.pm-touch li.pm-cols span:nth-child(n + 3) {
   text-align: right;
 }
 .pm-touch li.pm-now {

@@ -200,6 +200,18 @@ test("the chance of a touch gives the even-odds levels and what was touched alre
   // From certain at $136 to 40% at $144: one half is 136 + 8 × 0.5/0.6. Below: 136 − 8 × 0.5/0.7.
   assert.equal(Number(touch.evenHigh.toFixed(3)), 142.667);
   assert.equal(Number(touch.evenLow.toFixed(3)), 130.286);
+  // Each level carries what was traded on its own market; one that was paid out and listed again starts afresh.
+  const volumes = { "↑ $144": [406.5, 179], "↑ $152": [6238, 300], "↓ $128": [5924, 196], "↓ $120": [0, 0] };
+  const traded = {
+    ...hit,
+    markets: hit.markets.map((m) => {
+      const [volumeNum, volume24hr] = volumes[m.groupItemTitle] ?? [99999, 99999];
+      return { ...m, volumeNum, volume24hr };
+    }),
+  };
+  const [busy] = priceOutlook(betCards([traded], { now: NOW }), { spot: 136 }).touch;
+  assert.deepEqual(busy.up.map((l) => [l.strike, l.volume, l.volume24h]), [[144, 406.5, 179], [152, 6238, 300]]);
+  assert.deepEqual(busy.down.map((l) => [l.strike, l.volume, l.volume24h]), [[128, 5924, 196], [120, 0, 0]]);
   // Without today's price there is nowhere to measure from.
   const [blind] = priceOutlook(betCards([hit], { now: NOW })).touch;
   assert.deepEqual([blind.evenLow, blind.evenHigh], [null, null]);

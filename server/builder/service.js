@@ -220,6 +220,9 @@ export function registerBuilderRoutes(
     loadPaperOrders = (owner) => listPaperOrders(null, owner),
     // Fetch the full option chain as part of a single-stock scan, so its snapshot does not depend on the browser.
     captureChainOnScan = false,
+    // The open Polymarket bets about one stock (server/builder/polymarketBets.js), saved with every scan. Off unless
+    // given, so no test reads Polymarket.
+    loadPolymarketBets = null,
     // Hourly rotating scan of each user's monitored stocks: { hedgeScan?(body), intervalMs?, firstRoundMs?,
     // monitored?(owner) }. Off unless given (tests and scripts never scan on their own).
     autoScan = null,
@@ -885,6 +888,26 @@ export function registerBuilderRoutes(
         .then((data) => saveDistribution(owner, symbol, 365, data))
         .catch(() => {});
     }
+    if (loadPolymarketBets) void savePolymarketOdds(owner, Object.keys(datasets));
+  }
+  // Polymarket's odds join each scan's snapshot, hourly and manual alike, so a saved scan shows the odds of its own
+  // time. One stock after another, beside the scan: a slow or unreachable Polymarket never holds a scan up.
+  async function savePolymarketOdds(owner, symbols) {
+    for (const symbol of symbols)
+      try {
+        const data = await loadPolymarketBets(symbol);
+        // The last good answer from before an outage is not this scan's odds.
+        if (data.stale) throw new Error("Polymarket could not be reached");
+        capture(() =>
+          snapshots.attach(owner, symbol, "polymarket", data, {
+            meta: { asOf: data.asOf, bets: data.counts?.events ?? 0 },
+            // A rescan that came back empty keeps the earlier scan, which keeps the odds it was saved with.
+            unless: () => true,
+          }),
+        );
+      } catch (e) {
+        console.warn(`[builder] Polymarket odds not saved for ${symbol}: ${e.message}`);
+      }
   }
   // Hedge-choice scans (Polymarket and the like) run beside the Builder scan; their results join the snapshot.
   function attachHedgeScan(owner, symbols, result) {
@@ -903,7 +926,7 @@ export function registerBuilderRoutes(
         }),
       );
   }
-  const SNAPSHOT_PART_GROUPS = new Set(["scan", "distribution", "stockVolume", "research", "events", "hedges"]);
+  const SNAPSHOT_PART_GROUPS = new Set(["scan", "distribution", "stockVolume", "research", "events", "hedges", "polymarket"]);
   const snapshotView = (s) => {
     const part = (name) => s.parts[name]?.data ?? null;
     return {
@@ -919,6 +942,7 @@ export function registerBuilderRoutes(
       research: part("research"),
       events: { past: part("events:past"), future: part("events:future") },
       hedges: part("hedges"),
+      polymarket: part("polymarket"),
       savedAt: Object.fromEntries(Object.entries(s.parts).map(([name, p]) => [name, p.capturedAt])),
     };
   };

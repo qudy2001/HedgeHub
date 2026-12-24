@@ -2,7 +2,8 @@
 // with it. The server lists the open Polymarket bets about one stock (server/builder/polymarketBets.js) and
 // shared/polymarketBets.js reads the price bets into odds by price level: the chance the stock closes above each
 // price on a date, and the chance each price is touched before then. These are prices people are trading at, not
-// a forecast by HedgeHub. Nothing here is stored; a saved scan shows no Polymarket odds.
+// a forecast by HedgeHub. Each Builder scan saves the odds of its moment, and the panel shows those when a saved
+// scan is on screen.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { chanceAbove, optionChanceAbove, priceOutlook, samplePolymarketBets } from "../../shared/polymarketBets.js";
 import { volFraction } from "../../shared/optionSummary.js";
@@ -94,7 +95,7 @@ function useWidth() {
 }
 
 const horizonName = (horizon) => `${dayLabel(horizon.resolvesOn)}${PERIOD[horizon.cadence] ? ` · ${PERIOD[horizon.cadence]}` : ""}`;
-const daysUntil = (endDate) => Math.max((Date.parse(endDate) - Date.now()) / 86_400_000, 0);
+const daysUntil = (endDate, from) => Math.max((Date.parse(endDate) - from) / 86_400_000, 0);
 
 // The part of a ladder worth drawing: from the last price the stock is all but sure to close above to the first it
 // is all but sure to close below, always wide enough to hold today's price.
@@ -108,11 +109,12 @@ function drawnLadder(ladder, spot) {
 
 // The chance of closing above each price on one date: Polymarket's ladder as a line with a dot per market, the
 // same chance from option prices as a second line, and today's price and the agent's target as dashed markers.
-function CloseAboveChart({ horizon, spot, target, iv, symbol }) {
+// `savedAt` is when saved odds were read (ms); null for live ones.
+function CloseAboveChart({ horizon, spot, target, iv, symbol, savedAt = null }) {
   const [wrapRef, width] = useWidth();
   const [hover, setHover] = useState(null);
   const points = useMemo(() => drawnLadder(horizon.ladder, spot), [horizon, spot]);
-  const days = daysUntil(horizon.endDate);
+  const days = daysUntil(horizon.endDate, savedAt ?? Date.now());
   const optionAt = (strike) => (iv > 0 && spot > 0 && days > 0 ? optionChanceAbove({ spot, strike, volatility: iv, days }) : null);
   const hasOptions = optionAt(points[0].strike) != null;
 
@@ -137,7 +139,7 @@ function CloseAboveChart({ horizon, spot, target, iv, symbol }) {
   // Price labels under the axis: as many of the ladder's own prices as fit without touching.
   const every = Math.max(Math.ceil((points.length * 52) / (W - pad.left - pad.right)), 1);
   const markers = [
-    spot > 0 ? { price: spot, text: `Now ${usd(spot)}` } : null,
+    spot > 0 ? { price: spot, text: `${savedAt ? "Then" : "Now"} ${usd(spot)}` } : null,
     targetShown ? { price: target, text: `Agent target ${usd(target, 0)}` } : null,
   ].filter(Boolean);
   // Two marker labels close together would overlap: the second drops to a lower line.
@@ -277,13 +279,13 @@ function CloseAboveChart({ horizon, spot, target, iv, symbol }) {
 }
 
 // The chance each price is touched before the period ends: prices above today's on top, below it underneath.
-function TouchLadder({ touch, spot }) {
+function TouchLadder({ touch, spot, savedAt = null }) {
   // The nearest levels each way, and any further one that still has a real chance.
   const keep = (levels) => levels.filter((entry, index) => index < 4 || entry.prob >= 0.03).slice(0, 6);
   const ups = keep(touch.up.filter((entry) => !(spot > 0) || entry.strike > spot)).reverse();
   const downs = keep(touch.down.filter((entry) => !(spot > 0) || entry.strike < spot));
   const row = (entry, arrow) => (
-    <li key={`${arrow}${entry.strike}`} className={entry.wide ? "wide" : ""} title={`${arrow === "↑" ? "Trades at or above" : "Trades at or below"} ${level(entry.strike)} by ${dayLabel(touch.resolvesOn)}: ${chance(entry.prob)}${entry.bid != null && entry.ask != null ? ` (bid ${chance(entry.bid)}, ask ${chance(entry.ask)})` : ""}`}>
+    <li key={`${arrow}${entry.strike}`} className={entry.wide ? "wide" : ""} title={`${arrow === "↑" ? "Trades at or above" : "Trades at or below"} ${level(entry.strike)} by ${dayLabel(touch.resolvesOn)}: ${chance(entry.prob)}${entry.bid != null && entry.ask != null ? ` (bid ${chance(entry.bid)}, ask ${chance(entry.ask)})` : ""}${entry.volume != null ? `. ${compactUsd(entry.volume)} traded in all, ${compactUsd(entry.volume24h)} in the last 24 hours` : ""}`}>
       <span>
         {arrow} {level(entry.strike)}
       </span>
@@ -291,6 +293,7 @@ function TouchLadder({ touch, spot }) {
         <i style={{ width: `${Math.max(entry.prob * 100, 0.5)}%` }} />
       </div>
       <b>{chance(entry.prob)}</b>
+      <span className="pm-volume">{compactUsd(entry.volume)}</span>
     </li>
   );
   return (
@@ -302,10 +305,18 @@ function TouchLadder({ touch, spot }) {
         </a>
       </h3>
       <ul>
+        <li className="pm-cols">
+          <span>Price</span>
+          <span />
+          <span>Chance</span>
+          <span title="Dollars traded on this price level since its bet opened">Volume</span>
+        </li>
         {ups.map((entry) => row(entry, "↑"))}
         {spot > 0 && (
           <li className="pm-now">
-            <span>Now {usd(spot)}</span>
+            <span>
+              {savedAt ? "Then" : "Now"} {usd(spot)}
+            </span>
           </li>
         )}
         {downs.map((entry) => row(entry, "↓"))}
@@ -336,8 +347,9 @@ function Tile({ label, value, note, tone = "" }) {
 }
 
 // What Polymarket's price bets say about one stock: the headline numbers for one date, the curve behind them and
-// the chance of touching each price. `target` (the agent's price target) and `iv` are optional extras.
-export function PriceOutlook({ outlook, symbol, target = null, iv: rawIv = null }) {
+// the chance of touching each price. `target` (the agent's price target) and `iv` are optional extras. `savedAt`
+// (ms) is given for odds saved with a scan: the labels then speak of the price at that time.
+export function PriceOutlook({ outlook, symbol, target = null, iv: rawIv = null, savedAt = null }) {
   const [picked, setPicked] = useState(null);
   const iv = volFraction(rawIv);
   const horizons = outlook?.horizons ?? [];
@@ -378,7 +390,7 @@ export function PriceOutlook({ outlook, symbol, target = null, iv: rawIv = null 
             <Tile
               label={`Median close · ${dayLabel(horizon.resolvesOn)}`}
               value={median}
-              note={horizon.median != null && spot ? `${signedPct(horizon.median / spot - 1)} versus ${usd(spot)} now` : "Even odds of closing above or below"}
+              note={horizon.median != null && spot ? `${signedPct(horizon.median / spot - 1)} versus ${usd(spot)} ${savedAt ? "then" : "now"}` : "Even odds of closing above or below"}
             />
             <Tile
               label="10%–90% range"
@@ -386,7 +398,7 @@ export function PriceOutlook({ outlook, symbol, target = null, iv: rawIv = null 
               note={horizon.low != null && horizon.high != null ? "4 in 5 odds of closing inside it" : "The quoted prices do not reach both ends"}
             />
             {spot ? (
-              <Tile label="Closes above today's price" value={chance(horizon.aboveSpot)} note={horizon.aboveSpot == null ? "Today's price is outside the quoted prices" : `Above ${usd(spot)} on ${dayLabel(horizon.resolvesOn)}`} />
+              <Tile label={savedAt ? "Closes above the price then" : "Closes above today's price"} value={chance(horizon.aboveSpot)} note={horizon.aboveSpot == null ? `${savedAt ? "That" : "Today's"} price is outside the quoted prices` : `Above ${usd(spot)} on ${dayLabel(horizon.resolvesOn)}`} />
             ) : null}
             {target > 0 ? (
               <Tile
@@ -408,42 +420,49 @@ export function PriceOutlook({ outlook, symbol, target = null, iv: rawIv = null 
                 Polymarket ↗
               </a>
             </h3>
-            <CloseAboveChart horizon={horizon} spot={spot} target={target} iv={iv} symbol={symbol} />
+            <CloseAboveChart horizon={horizon} spot={spot} target={target} iv={iv} symbol={symbol} savedAt={savedAt} />
           </div>
         )}
-        {touch && <TouchLadder touch={touch} spot={spot} />}
+        {touch && <TouchLadder touch={touch} spot={spot} savedAt={savedAt} />}
       </div>
     </div>
   );
 }
 
-// The Polymarket odds panel on a stock's page.
-export default function PolymarketPanel({ demo, symbol, spot = null, target = null, iv = null, paused = false, onViewAll }) {
-  const { loading, error, data } = usePolymarketBets({ demo, symbol, spot, paused });
+// The Polymarket odds panel on a stock's page. `saved` holds the odds kept with the saved scan on screen (null for a
+// scan from before odds were saved); left out, the panel loads the live ones.
+export default function PolymarketPanel({ demo, symbol, spot = null, target = null, iv = null, saved = undefined, onViewAll }) {
+  const isSaved = saved !== undefined;
+  const live = usePolymarketBets({ demo, symbol, spot, paused: isSaved });
+  const { loading, error, data } = isSaved ? { loading: false, error: "", data: saved } : live;
   const outlook = useOutlook(data, spot);
+  const savedAt = isSaved ? Date.parse(data?.asOf ?? "") || null : null;
   if (!symbol) return null;
-  if (paused) return <p className="subtle">Polymarket odds are live only: they are not kept with a saved scan.</p>;
+  if (isSaved && !data) return <p className="subtle">Polymarket odds were not saved with this scan.</p>;
   if (!data) return <p className="subtle">{error ? `Polymarket bets could not be loaded: ${error}` : loading ? "Loading Polymarket odds…" : ""}</p>;
   const total = data.counts.events;
   const hasPrice = outlook.horizons.length > 0 || outlook.touch.length > 0 || outlook.today;
   return (
     <div className={`pm-panel${loading ? " is-loading" : ""}`}>
       {hasPrice ? (
-        <PriceOutlook outlook={outlook} symbol={symbol} target={target} iv={iv} />
+        <PriceOutlook outlook={outlook} symbol={symbol} target={target} iv={iv} savedAt={savedAt} />
       ) : (
         <p className="subtle">
-          {total ? `Polymarket has no open bets on the ${symbol} share price right now.` : `Polymarket has no open bets filed under ${symbol} right now.`}
+          {`Polymarket ${isSaved ? "had" : "has"} no open bets ${total ? `on the ${symbol} share price` : `filed under ${symbol}`} ${isSaved ? "when this was saved" : "right now"}.`}
         </p>
       )}
       <p className="pm-source">
         <span>
-          Prices people are trading at on Polymarket (middle of bid and ask), not a forecast by HedgeHub. Thinly traded prices read a little high.
+          {savedAt
+            ? `Odds as they stood on ${new Date(savedAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. `
+            : ""}
+          Prices people {isSaved ? "were" : "are"} trading at on Polymarket (middle of bid and ask), not a forecast by HedgeHub. Thinly traded prices read a little high.
           {error ? ` Last reload failed: ${error}.` : ""}
           {data.stale ? " Polymarket could not be reached: these are the last odds loaded." : ""}
         </span>
         {total > 0 && (
           <button className="text-button" onClick={() => onViewAll?.(symbol)}>
-            View all {total} {symbol} {total === 1 ? "bet" : "bets"} →
+            {isSaved ? `View the live ${symbol} bets →` : `View all ${total} ${symbol} ${total === 1 ? "bet" : "bets"} →`}
           </button>
         )}
       </p>
