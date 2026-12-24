@@ -25,7 +25,7 @@
 - **Runs an AI research desk.** Four AI platforms each own a research lane and write market topics back through an MCP server. A 12-role TradingAgents workflow produces a rating, a price target and the evidence behind it.
 - **Follows topics over time.** Social & News keeps a structured AI analysis snapshot of each social-media and news topic per run, and draws attention, sentiment, links between topics and tickers, and each topic's version history.
 - **Reads your subscription research.** Alert emails from a Seeking Alpha subscription are pushed in as they arrive. Twice a day an AI files a brief of them, and the page adds charts, a searchable inbox and the three Seeking Alpha ratings per stock.
-- **Compares option prices with event odds.** Polymarket markets are matched to a stock's price thresholds for threshold hedges and probability-mismatch checks.
+- **Compares option prices with event odds.** Polymarket markets are matched to a stock's price thresholds for threshold hedges and probability-mismatch checks. Each stock's page shows the odds Polymarket gives its price by date, and a Polymarket page lists every open bet about the stock.
 - **Lets a person review and edit.** Anything an AI writes can be reviewed and edited by a person. Only then is it passed to the other AI workflows as evidence for their analysis.
 
 Try it without any account or data feed: start the app and open `/builder?demo=1`.
@@ -169,6 +169,12 @@ How much attention each social-media and news topic holds, which way sentiment l
 A read of your Seeking Alpha alert emails, written by an AI before the open and after the close: the mood of the emails, the themes they share, what they say about your stocks and the headlines that are easy to miss. Three more tabs hold charts counted from the AI's tags, every email, and the Quant, SA Analysts and Wall Street ratings. The brief is a summary of email text and does not feed position scoring. The screenshot shows the built-in sample data. [What each tab shows →](docs/topology/08-seeking-alpha/README.md#the-page)
 
 <img src="docs/images/product/main-seeking-alpha.png" alt="Seeking Alpha page on the Brief tab, in demo mode with sample data" width="100%">
+
+### Polymarket
+
+What Polymarket's bets say about a stock's price: the chance it closes above each price on a date, with the median close and the 10%–90% range read off that curve, and the chance each price is touched before then. A line from option prices at one flat implied volatility is drawn beside it as a yardstick. The same panel sits on each stock's page; the Polymarket page adds every open bet about the stock, sorted into price, earnings and company bets. Odds are prices people are trading at, not a forecast, and do not feed position scoring. The screenshot shows the built-in sample data. [Which bets are read, and how →](docs/topology/01-data-sources/README.md#prediction-markets)
+
+<img src="docs/images/product/main-polymarket.png" alt="Polymarket page with the price outlook and the open bets about a stock, in demo mode with sample data" width="100%">
 
 ### Flex interface
 

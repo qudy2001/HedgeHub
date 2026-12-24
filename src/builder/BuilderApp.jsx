@@ -18,7 +18,9 @@ const SnapshotsPage = lazy(() => import("./snapshots/SnapshotsPage.jsx"));
 const PaperPage = lazy(() => import("./PaperPage.jsx"));
 const MarketScan = lazy(() => import("./MarketScan.jsx"));
 const ProbabilityLog = lazy(() => import("./ProbabilityLog.jsx"));
+const PolymarketPage = lazy(() => import("./PolymarketPage.jsx"));
 import SeekingAlphaPanel, { SeekingAlphaStrip } from "./SeekingAlphaPanel.jsx";
+import PolymarketPanel from "./Polymarket.jsx";
 import MonitoredStocksPanel from "../components/MonitoredStocksPanel.jsx";
 import MonitoredStocksTileGrid from "../components/MonitoredStocksTileGrid.jsx";
 import AuthScreen from "../components/AuthScreen.jsx";
@@ -98,6 +100,7 @@ const PANELS = [
   ["portfolio-risk", "Portfolio risk", "shield"],
   ["valuation", "Agent valuation & options", "bulb"],
   ["seeking-alpha", "Seeking Alpha", "news"],
+  ["polymarket", "Polymarket odds", "odds"],
   ["oi-distribution", "Open interest distribution", "chart"],
   ["volume-distribution", "Volume distribution", "chart"],
   ["past", "Past events", "calendar"],
@@ -132,6 +135,7 @@ const PAGE_LABELS = {
   probabilities: "Probabilities",
   radar: "Social & News",
   "seeking-alpha": "Seeking Alpha",
+  polymarket: "Polymarket",
   "stock-analysis": "AI Stock Analysis",
   portfolio: "Portfolio",
 };
@@ -140,6 +144,7 @@ const DEFAULT_LAYOUT = {
     "tracking",
     "valuation",
     "seeking-alpha",
+    "polymarket",
     "oi-distribution",
     "volume-distribution",
     "technicals",
@@ -154,7 +159,7 @@ const DEFAULT_LAYOUT = {
     "strategy-score",
     "results",
   ],
-  layoutVersion: 8,
+  layoutVersion: 9,
   hidden: [],
   collapsed: [],
   metrics: {},
@@ -199,6 +204,12 @@ function restoreLayout(saved = {}) {
     const at = order.indexOf("risk-split");
     order = [...order];
     order.splice(at < 0 ? order.length : at + 1, 0, "tail-risk");
+  }
+  // v9: the Polymarket odds panel goes under Seeking Alpha (under the agent valuation where that panel is gone).
+  if ((saved.layoutVersion || 1) < 9 && !order.includes("polymarket")) {
+    const at = Math.max(order.indexOf("seeking-alpha"), order.indexOf("valuation"));
+    order = [...order];
+    order.splice(at < 0 ? order.length : at + 1, 0, "polymarket");
   }
   return {
     ...DEFAULT_LAYOUT,
@@ -348,6 +359,7 @@ function Icon({ name = "chart", size = 18 }) {
     camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 110 7 3.5 3.5 0 010-7",
     wallet: "M4 7h15v12H4zM4 7l11-3v3M15 12h4v3h-4z",
     pulse: "M3 12h4l3-8 4 16 3-8h4",
+    odds: "M19 5L5 19M7.5 5a2.5 2.5 0 110 5 2.5 2.5 0 010-5M16.5 14a2.5 2.5 0 110 5 2.5 2.5 0 010-5",
   };
   return (
     <svg
@@ -996,7 +1008,7 @@ function Workspace({ demo, user, logout, presentation }) {
           "snapshots",
           "portfolio",
         ]
-      : ["tracker", "backtests", "economy", "market-scan", "probabilities", "radar", "seeking-alpha", "stock-analysis", "snapshots", "portfolio"]
+      : ["tracker", "backtests", "economy", "market-scan", "probabilities", "radar", "seeking-alpha", "polymarket", "stock-analysis", "snapshots", "portfolio"]
     ).includes(tail === "paper" ? "portfolio" : tail)
       ? tail === "paper" ? "portfolio" : tail
       : "workspace";
@@ -1082,6 +1094,13 @@ function Workspace({ demo, user, logout, presentation }) {
     navigate("seeking-alpha");
     window.scrollTo({ top: 0 });
   };
+  // The stock the Polymarket page shows when a ticker was looked up there ("" = the selected stock).
+  const [pmSymbol, setPmSymbol] = useState("");
+  const openPolymarket = () => {
+    setPmSymbol("");
+    navigate("polymarket");
+    window.scrollTo({ top: 0 });
+  };
   // Phones and portrait tablets: the sidebar is a drawer opened from the header (see the 1023px rules in builder.css).
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => {
@@ -1126,6 +1145,7 @@ function Workspace({ demo, user, logout, presentation }) {
   // The ticker bar on AI tracking, AI Stock Analysis, Social & News and Seeking Alpha: on by default, back on whenever another stock is picked.
   const [tickerFilterOn, setTickerFilterOn] = useState(true);
   useEffect(() => setTickerFilterOn(true), [selectedMonitoredStock]);
+  useEffect(() => setPmSymbol(""), [selectedMonitoredStock]);
   const pageTicker = tickerFilterOn ? selectedMonitoredStock : null;
   // The ticker the bar names: Seeking Alpha may narrow to a stock picked on its own page.
   const barTicker = view === "seeking-alpha" ? saSymbol || pageTicker : pageTicker;
@@ -1813,6 +1833,8 @@ function Workspace({ demo, user, logout, presentation }) {
     const sym =
       (view === "seeking-alpha"
         ? saSymbol || pageTicker
+        : view === "polymarket"
+          ? pmSymbol || selectedMonitoredStock
         : view === "workspace"
           ? selectedMonitoredStock
           : TICKER_FILTER_PAGES.has(view)
@@ -3785,6 +3807,18 @@ function Workspace({ demo, user, logout, presentation }) {
             }}
           />
         );
+      case "polymarket":
+        return (
+          <PolymarketPanel
+            demo={demo}
+            symbol={symbol}
+            spot={dataset?.spot ?? null}
+            target={valuation?.priceTarget ?? null}
+            iv={summaryStats.iv ?? null}
+            paused={Boolean(history)}
+            onViewAll={openPolymarket}
+          />
+        );
       case "past":
         return eventsPanel("past", events);
       case "future":
@@ -4599,6 +4633,14 @@ function Workspace({ demo, user, logout, presentation }) {
                 Seeking Alpha
               </button>
               <button
+                className={view === "polymarket" ? "active" : ""}
+                onClick={openPolymarket}
+                title={selectedMonitoredStock ? `Every Polymarket bet about ${selectedMonitoredStock}` : "Every Polymarket bet about one stock"}
+              >
+                <Icon name="odds" />
+                Polymarket
+              </button>
+              <button
                 className={view === "snapshots" ? "active" : ""}
                 onClick={() => {
                   setSnapOpenId("");
@@ -4954,6 +4996,19 @@ function Workspace({ demo, user, logout, presentation }) {
                       navigate("workspace");
                       window.scrollTo({ top: 0 });
                     }}
+                  />
+                </Suspense>
+              ) : view === "polymarket" ? (
+                <Suspense fallback={<div className="studio-loading">Loading Polymarket…</div>}>
+                  <PolymarketPage
+                    demo={demo}
+                    symbol={pmSymbol || selectedMonitoredStock || ""}
+                    onSymbol={setPmSymbol}
+                    {...(pmSymbol && pmSymbol !== selectedMonitoredStock
+                      ? { spot: datasets[pmSymbol]?.spot ?? null }
+                      : selectedMonitoredStock
+                        ? { spot: dataset?.spot ?? null, target: valuation?.priceTarget ?? null, iv: summaryStats.iv ?? null }
+                        : {})}
                   />
                 </Suspense>
               ) : view === "stock-analysis" ? (

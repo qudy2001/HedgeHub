@@ -64,9 +64,9 @@ export function hasPublicPolymarketEvent(market) {
   return Boolean(getPolymarketEventUrl(market));
 }
 
-async function fetchWithTimeout(url) {
+async function fetchWithTimeout(url, timeoutMs = 8000) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(url, {
@@ -86,8 +86,8 @@ async function fetchWithTimeout(url) {
   }
 }
 
-async function fetchJson(url) {
-  const response = await fetchWithTimeout(url);
+async function fetchJson(url, timeoutMs) {
+  const response = await fetchWithTimeout(url, timeoutMs);
   return await response.json();
 }
 
@@ -279,6 +279,36 @@ export async function fetchPolymarketEventBySlug(slug) {
 
   const payload = await fetchJson(`${GAMMA_ORIGIN}/events?slug=${encodeURIComponent(normalizedSlug)}`);
   return (Array.isArray(payload) ? payload : []).find((event) => event?.slug === normalizedSlug) ?? null;
+}
+
+// Every open event Polymarket files under one tag (a ticker such as "nvda", or a company name), as the Gamma API
+// returns them. Read a page at a time; `maxPages` bounds a tag that holds hundreds of events.
+export async function fetchPolymarketEventsByTag(tagSlug, { pageSize = 50, maxPages = 4 } = {}) {
+  const tag = String(tagSlug ?? "").trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(tag)) {
+    return [];
+  }
+
+  const events = [];
+  for (let page = 0; page < maxPages; page += 1) {
+    const params = new URLSearchParams({
+      tag_slug: tag,
+      closed: "false",
+      limit: String(pageSize),
+      offset: String(page * pageSize),
+      order: "volume24hr",
+      ascending: "false"
+    });
+    // A page of 50 events is a few megabytes, so it gets longer than a single event does.
+    const payload = await fetchJson(`${GAMMA_ORIGIN}/events?${params.toString()}`, 20_000);
+    const batch = Array.isArray(payload) ? payload : [];
+    events.push(...batch);
+    if (batch.length < pageSize) {
+      break;
+    }
+  }
+
+  return events;
 }
 
 // `now` is the moment "tradable" is judged at (a market past its end date is not); it defaults to the present.

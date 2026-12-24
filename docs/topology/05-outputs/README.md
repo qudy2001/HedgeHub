@@ -21,7 +21,7 @@ Switch between Main, Flex and Legacy with the control at the top right. All thre
 
 ## Main
 
-Payoff heatmap, ranked results and a broker-style option chain. Open interest and volume distributions with unusual-volume marks. A tracker with pinned AI topics, backtests and the agent report. The [Social & News](../07-topic-radar/README.md) page shows how social-media and news topics develop over time. The [Seeking Alpha](../08-seeking-alpha/README.md) page holds the AI brief of your alert emails, charts, the inbox and ratings, and adds a ratings strip and a panel to each stock's page.
+Payoff heatmap, ranked results and a broker-style option chain. Open interest and volume distributions with unusual-volume marks. A tracker with pinned AI topics, backtests and the agent report. The [Social & News](../07-topic-radar/README.md) page shows how social-media and news topics develop over time. The [Seeking Alpha](../08-seeking-alpha/README.md) page holds the AI brief of your alert emails, charts, the inbox and ratings, and adds a ratings strip and a panel to each stock's page. The Polymarket page lists every open Polymarket bet about a stock, and the Polymarket odds panel on each stock's page shows what the price bets say: see [Bets about one stock](../01-data-sources/README.md#bets-about-one-stock).
 
 <img src="../../images/product/main-workspace.png" alt="Main workspace" width="100%">
 
