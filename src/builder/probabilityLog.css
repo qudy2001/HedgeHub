@@ -55,6 +55,13 @@
   margin: 0 0 10px;
   font-size: 13px;
 }
+.studio .pl-live {
+  margin: 0 0 4px;
+}
+.pl-live .panel-head .muted {
+  font-size: 12px;
+  color: var(--s-muted);
+}
 .pl-title {
   margin: 20px 0 8px;
   font-size: 15px;

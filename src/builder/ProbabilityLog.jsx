@@ -2,8 +2,10 @@
 // for every stock on the list, what Polymarket, the option chain and HedgeHub's own model say about each question
 // on the stock's price (shared/platformProbability.js, server/probabilityLog.js), and later adds what really
 // happened. This page shows the newest record side by side and how each source has done so far. It records and
-// compares: nothing on it is a suggestion to trade.
+// compares: nothing on it is a suggestion to trade. Above the picked stock's record, the page draws the same live
+// Polymarket charts as the stock's own page (Polymarket.jsx).
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { PriceOutlook, useOutlook, usePolymarketBets } from "./Polymarket.jsx";
 import "./probabilityLog.css";
 
 const pc = (v, digits = 1) => (v == null ? "–" : `${(v * 100).toFixed(digits)}%`);
@@ -63,6 +65,46 @@ function sampleLog() {
       },
     ],
   };
+}
+
+// One yearly volatility from the record's usual five-day move, for the option line beside Polymarket's curve. None
+// where the record had no usable option chain or stale quotes.
+function recordedVolatility(stock) {
+  if (!(stock.sd5 > 0) || stock.smile?.usable === false || Math.abs(stock.smile?.forwardGap ?? 0) > 0.5) return null;
+  return stock.sd5 * Math.sqrt(252 / 5);
+}
+
+// What Polymarket's price bets on the picked stock say right now. The record under it is from its own time.
+function LiveOdds({ demo, stock }) {
+  const { symbol } = stock;
+  const { loading, error, data, reload } = usePolymarketBets({ demo, symbol, spot: stock.spot });
+  // Without a live price the charts go without one: the recorded price may be a day old.
+  const outlook = useOutlook(data, null);
+  const drawn = outlook && (outlook.horizons.length > 0 || outlook.touch.length > 0 || outlook.today);
+  return (
+    <section className="panel pm-outlook-panel pl-live" aria-label={`Live Polymarket odds on ${symbol}`}>
+      <header className="panel-head">
+        <h2>Polymarket now · {symbol}</h2>
+        {data && (
+          <div>
+            <span className="muted">As of {new Date(data.asOf).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</span>
+            {!demo && (
+              <button className="quiet" onClick={reload} disabled={loading} title="Odds are kept for a minute; this loads them again now">
+                {loading ? "Loading…" : "Reload"}
+              </button>
+            )}
+          </div>
+        )}
+      </header>
+      {error && <p className="pl-error">Polymarket bets could not be loaded: {error}</p>}
+      {(data?.notes ?? []).map((note) => (
+        <p key={note} className="pl-notice">{note}</p>
+      ))}
+      {!data && loading && <p className="pl-notice">Loading Polymarket odds…</p>}
+      {data && !drawn && !data.notes?.length && <p className="pl-notice">Polymarket has no open bets on the {symbol} share price right now.</p>}
+      {drawn ? <PriceOutlook key={symbol} outlook={outlook} symbol={symbol} iv={recordedVolatility(stock)} /> : null}
+    </section>
+  );
 }
 
 export default function ProbabilityLog({ demo = false, isAdmin = false }) {
@@ -176,7 +218,7 @@ export default function ProbabilityLog({ demo = false, isAdmin = false }) {
         {accuracy?.aiUpCalls?.n > 0 && ` The AI's own five-day calls: ${accuracy.aiUpCalls.n} answered, error ${accuracy.aiUpCalls.brier.toFixed(4)}.`}
         {accuracy?.events?.ai?.n > 0 && ` Events with a Polymarket market: ${accuracy.events.ai.n} answered, AI error ${accuracy.events.ai.brier.toFixed(4)}, Polymarket error ${accuracy.events.market.brier.toFixed(4)}.`}
       </p>
-      <h3 className="pl-title">The newest record</h3>
+      <h3 className="pl-title">By stock: live odds and the newest record</h3>
       {!stock ? (
         <p className="pl-empty">Nothing recorded yet. Records are written at 10:00 and half an hour before the close, New York time, on trading days.</p>
       ) : (
@@ -189,6 +231,8 @@ export default function ProbabilityLog({ demo = false, isAdmin = false }) {
               </button>
             ))}
           </div>
+          <LiveOdds demo={demo} stock={stock} />
+          <h4 className="pl-title">Recorded {nyTime(stock.at ?? latest.finishedAt)} New York</h4>
           <div className="pl-stock">
             <div><span>{stock.name && stock.name !== stock.symbol ? stock.name : stock.symbol}</span><b>{usd(stock.spot)}</b></div>
             <div><span>Previous close</span><b>{usd(stock.prevClose)}</b></div>
