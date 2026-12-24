@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { validateStockProfile, STOCK_INTERVAL_LABELS } from "../../shared/stockVolumeProfile.js";
 async function request(path, body) {
   const r = await fetch("/api/builder/stock-volume" + path, {
@@ -38,7 +38,9 @@ export default function useStockVolumeProfile({
         highStrike: b.highStrike,
       })),
     ),
-    key = JSON.stringify([symbol, bucketKey, interval, days, demo, refresh]);
+    // A result stays on screen while a newer one for the same settings loads.
+    key = JSON.stringify([symbol, bucketKey, interval, days, demo]),
+    refreshSeen = useRef(refresh);
   useEffect(() => {
     if (saved || !active || !symbol || !buckets.length) {
       setState({});
@@ -51,7 +53,9 @@ export default function useStockVolumeProfile({
     const update = (patch) => {
       if (!disposed) setState((s) => ({ ...s, ...patch, key }));
     };
-    setState({ key, loading: true, progress: 0 });
+    const force = refresh !== refreshSeen.current;
+    refreshSeen.current = refresh;
+    setState((s) => ({ key, loading: true, progress: 0, result: s.key === key ? s.result : undefined }));
     const cancel = () => {
       if (jobId) request("/" + jobId + "/cancel", {}).catch(() => {});
     };
@@ -112,8 +116,16 @@ export default function useStockVolumeProfile({
             update({ loading: false, error: e.message });
           }
         };
-        request("", settings)
+        // The server answers with the prebuilt result when it has one; if that is out of date, show it and ask again.
+        const begin = async (fresh) => {
+          const j = await request("", { ...settings, refresh: fresh });
+          if (j.status !== "completed") return j;
+          update({ result: j.result, loading: Boolean(j.stale) });
+          return j.stale ? begin(true) : null;
+        };
+        begin(force)
           .then((j) => {
+            if (!j) return;
             jobId = j.id;
             if (disposed) {
               cancel();

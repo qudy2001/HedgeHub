@@ -45,6 +45,9 @@ export default function OptionDistribution({
   error,
   days,
   onDays,
+  // The chain on screen is being replaced by a newer one (busy), or could not be (error). onRefresh: null when saved.
+  update = null,
+  onRefresh = null,
   stockSymbol,
   stockBars,
   demo,
@@ -217,6 +220,16 @@ export default function OptionDistribution({
             <option value={730}>2 years</option>
           </select>
         </label>
+        {!locked && onRefresh && data && (
+          <button
+            type="button"
+            disabled={loading || update?.busy}
+            title="Load the option chain again now. It is prepared about once an hour."
+            onClick={onRefresh}
+          >
+            {update?.busy ? "Updating…" : "Refresh chain"}
+          </button>
+        )}
         <span className="distribution-legend">
           <i />
           Calls <i />
@@ -343,6 +356,11 @@ export default function OptionDistribution({
             </>
           )}
         </div>
+      )}
+      {!locked && !loading && update?.error && (
+        <p className="subtle" role="status">
+          Not updated: {update.error}. Showing the chain from {data?.asOf?.slice(0, 16).replace("T", " ")} UTC.
+        </p>
       )}
       {!locked && stockVisible && stock.loading && (
         <div className="stock-volume-status" role="status">
