@@ -50,7 +50,8 @@ function parseFredCsv(text) {
     .slice(1)
     .map((line) => {
       const [date, raw] = line.split(",");
-      return { date, value: Number(raw) };
+      // FRED leaves market holidays blank; Number("") would turn one into a rate of 0.
+      return { date, value: raw?.trim() ? Number(raw) : NaN };
     })
     .filter((row) => row.date && Number.isFinite(row.value));
 }
