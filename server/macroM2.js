@@ -3,7 +3,11 @@
 //   US     FRED M2SL (Federal Reserve), monthly, USD billions
 //   Euro   ECB BSI M2 outstanding via DBnomics, monthly, EUR millions
 //   Japan  Bank of Japan time-series API (MD02 M2 average), monthly, 100 million yen
-//   China  PBoC M2 via NBS on DBnomics, monthly, 100 million yuan (the mirror keeps ~13 months)
+//   China  People's Bank of China "Money Supply" tables, one per year, month-end, 100 million yuan.
+//          The DBnomics copy of the NBS series (NBS/M_A0D01) was used until 2026-12; it stopped at 2026-02
+//          and only ever held 13 months. The IMF, OECD and Bank of Korea have no current China figure, the FRED
+//          copies ended in 2018-2019 and the NBS site refuses automated requests.
+//          pbc.gov.cn's robots.txt asks automated visitors to stay out: 15 pages are read at start-up, then about 8 a day.
 //   UK     Bank of England LPMVWYH, the UK estimate of the euro-area M2 definition, monthly, GBP millions
 //          (the UK's own headline measure is M4; this series is the one comparable with the Euro tile)
 //   India  IMF depository corporations survey broad money (compiled from RBI returns), monthly, rupees.
@@ -441,6 +445,120 @@ function finish(id, source, monthly, detail) {
   return { id, source, asOf: monthly.at(-1).ym, valueUsd: monthly.at(-1).usd, monthly, ...(detail ? { detail } : {}) };
 }
 
+const PBOC_ORIGIN = "https://www.pbc.gov.cn";
+const PBOC_INDEX_PATH = "/diaochatongjisi/116219/116319/index.html";
+const PBOC_FIRST_YEAR = Number(HISTORY_START.slice(0, 4));
+
+const cellText = (html) =>
+  html
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+// The statistics index lists every year ("2026年统计数据") and, inside each year's folder, its
+// "货币统计概览" (money and banking overview) page. Returns [{ year, path }], oldest first;
+// path is null when the year is listed without an overview page.
+export function parsePbocIndex(html) {
+  const links = [...html.matchAll(/<a\b[^>]*?href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)].map((match) => ({
+    path: match[1],
+    label: cellText(match[2])
+  }));
+  const years = new Map();
+
+  for (const link of links) {
+    const year = Number(/^(\d{4})年统计数据$/.exec(link.label)?.[1]);
+
+    if (year >= PBOC_FIRST_YEAR) {
+      const folder = link.path.replace(/index\.html$/, "");
+      const overview = links.find((item) => item.label === "货币统计概览" && item.path.startsWith(folder));
+      years.set(year, { year, path: overview?.path ?? null });
+    }
+  }
+
+  return [...years.values()].sort((a, b) => a.year - b.year);
+}
+
+// Path of the "货币供应量 / Money Supply" web table on a year's overview page, or null.
+export function parsePbocOverview(html) {
+  const row = [...html.matchAll(/<tr\b[\s\S]*?<\/tr>/gi)].find((match) => /^货币供应量\s*Money Supply\b/.test(cellText(match[0])));
+  return /href=["']([^"']+\.htm)["']/i.exec(row?.[0] ?? "")?.[1] ?? null;
+}
+
+// One year's table: a header row of months (2026.01 ...) and an M2 row in 100 million yuan, blank for
+// months to come. Some years are saved as GB2312 and some as UTF-8, so only their plain ASCII parts
+// (the months, "M2", the figures and the English unit) are relied on.
+export function parsePbocMoneyTable(html, year) {
+  const rows = [...html.matchAll(/<tr\b[\s\S]*?<\/tr>/gi)].map((row) =>
+    [...row[0].matchAll(/<td\b[\s\S]*?<\/td>/gi)].map((cell) => cellText(cell[0]))
+  );
+  const headerIndex = rows.findIndex((cells) => cells.includes(`${year}.01`) && cells.includes(`${year}.12`));
+  const header = rows[headerIndex];
+  const m2 = headerIndex < 0 ? undefined : rows.slice(headerIndex + 1).find((cells) => cells[0]?.includes("M2"));
+
+  if (!m2 || m2.length !== header.length) {
+    throw new Error(`PBoC money supply table for ${year} has no readable M2 row`);
+  }
+
+  if (!rows.slice(0, headerIndex).some((cells) => cells.some((cell) => /100 Million Yuan/i.test(cell)))) {
+    throw new Error(`PBoC money supply table for ${year} is not in 100 million yuan`);
+  }
+
+  return header
+    .map((month, index) => ({ ym: month.replace(".", "-"), value: Number(m2[index].replace(/,/g, "")) }))
+    .filter((row) => /^\d{4}-\d{2}$/.test(row.ym) && Number.isFinite(row.value) && row.value > 0);
+}
+
+// Joins the yearly tables. Period changes count back by position, so a missing month is an error.
+// Only the current year may still be empty, until its January figure comes out in February.
+export function joinPbocYears(years, now = new Date()) {
+  for (const { year, rows } of years) {
+    if (!rows.length && !(year === now.getUTCFullYear() && now.getUTCMonth() < 2)) {
+      throw new Error(`PBoC money supply for ${year} is missing`);
+    }
+  }
+
+  const levels = years.flatMap(({ rows }) => rows).filter((row) => row.ym >= HISTORY_START.slice(0, 7));
+
+  levels.slice(1).forEach((row, index) => {
+    if (row.ym !== nextMonth(levels[index].ym)) {
+      throw new Error(`PBoC money supply jumps from ${levels[index].ym} to ${row.ym}`);
+    }
+  });
+
+  return levels;
+}
+
+// A table's address carries its publication time and a revision gets a new one, so a table that
+// has been read once is not requested again.
+const pbocTables = new Map();
+
+async function fetchPbocM2() {
+  const years = parsePbocIndex(await getText(`${PBOC_ORIGIN}${PBOC_INDEX_PATH}`));
+
+  if (!years.length) {
+    throw new Error("PBoC statistics index lists no years");
+  }
+
+  return joinPbocYears(
+    await Promise.all(
+      years.map(async ({ year, path }) => {
+        const table = path && parsePbocOverview(await getText(new URL(path, PBOC_ORIGIN).href));
+
+        if (!table) {
+          return { year, rows: [] };
+        }
+
+        if (!pbocTables.has(table)) {
+          pbocTables.set(table, parsePbocMoneyTable(await getText(new URL(table, PBOC_ORIGIN).href), year));
+        }
+
+        return { year, rows: pbocTables.get(table) };
+      })
+    )
+  );
+}
+
 const loaders = {
   "m2-us": async () => {
     const rows = await fetchFredSeries("M2SL");
@@ -459,8 +577,8 @@ const loaders = {
     return finish("m2-japan", "Bank of Japan M2, FX FRED", buildUsdMonthly(levels, fx, (hundredMillionYen, jpyPerUsd) => (hundredMillionYen * 1e8) / jpyPerUsd));
   },
   "m2-china": async () => {
-    const [levels, fx] = await Promise.all([fetchDbnomicsSeries("NBS/M_A0D01/A0D0101"), fetchDailyFx("DEXCHUS")]);
-    return finish("m2-china", "PBoC M2 via NBS, FX FRED", buildUsdMonthly(levels, fx, (hundredMillionCny, cnyPerUsd) => (hundredMillionCny * 1e8) / cnyPerUsd));
+    const [levels, fx] = await Promise.all([fetchPbocM2(), fetchDailyFx("DEXCHUS")]);
+    return finish("m2-china", "People's Bank of China M2, FX FRED", buildUsdMonthly(levels, fx, (hundredMillionCny, cnyPerUsd) => (hundredMillionCny * 1e8) / cnyPerUsd));
   },
   "m2-uk": async () => {
     const [levels, fx] = await Promise.all([fetchBoeSeries("LPMVWYH"), fetchDailyFx("DEXUSUK")]);
@@ -560,7 +678,7 @@ export async function fetchLiveM2(ids = LIVE_M2_TILE_IDS) {
 }
 
 // Months of history each display range needs; a range is only offered when the
-// series is long enough, so short sources (China) show n/a rather than a guess.
+// series is long enough, so a short source shows n/a rather than a guess.
 // Folds a retry of the failed tiles into the previous result: tiles the retry got replace
 // the old ones, tiles it did not get keep their previous live figure, and an error is only
 // kept for a tile that still has no figure at all.
