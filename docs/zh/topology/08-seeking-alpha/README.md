@@ -11,7 +11,7 @@
 > **注意。**
 > - 需要你自己的 Seeking Alpha 订阅。HedgeHub 只处理这份订阅本来就会发给你的邮件，从不登录、读取或抓取 Seeking Alpha 网站。
 > - 下面的截图使用内置的**示例数据**：其中的标题、作者、数字和评级全部是虚构的。线上页面在显示示例数据时会带同样的标记。
-> - 简报是 AI 对邮件文字的归纳，没有对照文章原文核对，也不构成投资建议。页面上的任何数据都不参与持仓评分。
+> - 简报是 AI 对邮件文字的归纳，没有对照文章原文核对，也不构成投资建议。评级、评级变动，以及点名某只股票的简报，会计入该股票 [Builder 评分](../../builder-score.md)的信号部分。
 > - 有一件事尚未完成：逐条读取新闻简报类邮件。评级变动已经能从工作日的组合汇总邮件中读出，但目前只有一封样本，Wall Street 评级的变动还没有出现过。真实的组合导出文件已经导入过，三项评级列都能识别，但测试里还没有加入真实导出文件的表头行。见[后续安排](ROADMAP.md)。
 
 界面文字为英文，下文在首次出现时附中文说明。
@@ -215,7 +215,7 @@ Seeking Alpha 的 Quant、SA Analysts 和 Wall Street 三项评级，每项是 1
 1. **Cloudflare。** 在已启用 Email Routing 的域名上，用 `deploy/cloudflare/seeking-alpha-email-worker.js` 创建一个邮件 Worker，为它设置 `HEDGEHUB_INBOUND_URL`（`https://<你的 MCP 域名>/inbound/email`）和 `INBOUND_EMAIL_SECRET`，并把一个地址路由到这个 Worker。
 2. **HedgeHub。** 把同一个 `INBOUND_EMAIL_SECRET` 写入 `.env`，并启动 MCP 服务（可选的 Compose profile，见[部署说明](../../deployment.md#可选组件)和 `mcp-server/README.md`）。
 3. **邮箱。** 在 Seeking Alpha 账户使用的邮箱里添加一条规则，把来自 seekingalpha.com 的邮件转发到 Worker 的地址。账户登记的邮箱不需要更改。
-4. **简报。** 在 AI 平台上刷新连接器，确认它列出全部八个工具。在**后台 → Analysis tasks** 打开 **Seeking Alpha** 分组，选择时段、平台和语言，把提示词复制到 AI 平台。先手动运行一次，在 Brief 标签查看结果，再设为每天两次的定时任务。
+4. **简报。** 在 AI 平台上刷新连接器，确认它列出全部十个工具。在**后台 → Analysis tasks** 打开 **Seeking Alpha** 分组，选择时段、平台和语言，把提示词复制到 AI 平台。先手动运行一次，在 Brief 标签查看结果，再设为每天两次的定时任务。
 5. **评级。** 在 Ratings 标签导入组合导出文件，或粘贴表格。需要更新分数，或有评级被标为 Outdated 时，再导入一次。
 
 这项功能需要 PostgreSQL 后端。使用 SQLite 时，页面会给出说明并保持为空。

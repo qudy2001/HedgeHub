@@ -20,7 +20,9 @@ const symbolList = (value) =>
 // The stocks to assess and the assessments of the last 14 days, newest first, so the AI can see what it said before
 // and what is still counted. With symbols named, those stocks. Without, the next `batch` stocks due for `platform`
 // on the admin's list (rotationOrder): the scheduled task works through the list in turn.
-export function assessmentsForAi({ symbols = null, platform = "other", batch = ROTATION.batch, now = Date.now() } = {}) {
+// `candidates(symbols)` gives the Polymarket markets on record for those stocks (titles and links, no prices), for
+// the optional probability fields.
+export function assessmentsForAi({ symbols = null, platform = "other", batch = ROTATION.batch, now = Date.now(), candidates = null } = {}) {
   if (!RISK_PLATFORMS.includes(platform)) throw new RiskInputError(`platform must be one of: ${RISK_PLATFORMS.join(", ")}`);
   let wanted;
   let rotation = null;
@@ -42,7 +44,22 @@ export function assessmentsForAi({ symbols = null, platform = "other", batch = R
       })
     ),
     rules: `An assessment counts in full for ${FRESH_DAYS} days, at half weight until day ${MAX_AGE_DAYS}, then not at all. Only the newest assessment per platform and stock counts.`,
-    recent: recent.map((a) => ({ id: a.id, recordedAt: a.recordedAt, platform: a.platform, symbol: a.symbol, tailRisk: a.tailRisk, conviction: a.conviction, reason: a.reason, events: a.detail?.events ?? [] }))
+    polymarket: polymarketFor(candidates, wanted),
+    recent: recent.map((a) => ({ id: a.id, recordedAt: a.recordedAt, platform: a.platform, symbol: a.symbol, tailRisk: a.tailRisk, conviction: a.conviction, reason: a.reason, upProbability: a.detail?.upProbability ?? null, events: a.detail?.events ?? [] }))
+  };
+}
+
+// Polymarket markets on record for the stocks, by ticker. A failure to read them never fails the listing.
+function polymarketFor(candidates, symbols) {
+  let markets = {};
+  try {
+    markets = (symbols.length && candidates?.(symbols)) || {};
+  } catch {
+    markets = {};
+  }
+  return {
+    note: 'Optional. When an event you file is the same question as one of these markets, put that market\'s "market" value in the event\'s market field. Prices are left out on purpose: give your own probability first and do not look the price up.',
+    markets
   };
 }
 

@@ -3,7 +3,9 @@ import { registerBuilderRoutes } from "./builder/service.js";
 import { PAGE_SNAPSHOT_PATH, registerPageSnapshotRoutes } from "./builder/pageSnapshots.js";
 import { createCapitalFlow } from "./builder/capitalFlow.js";
 import { createMarketScanStore, createMarketScanner, registerMarketScanRoutes } from "./builder/marketScan.js";
+import { createProbabilityRecorder, createProbabilityStore, createStockLoader, registerProbabilityLogRoutes } from "./probabilityLog.js";
 import { scanPolymarketHedgeForSymbol } from "./polymarketScan.js";
+import { createPolymarketBetsLoader, registerPolymarketBetsRoutes } from "./builder/polymarketBets.js";
 import { createJobStore } from "./asyncJobs.js";
 import { getTigerRateLimitState, tigerMarketStatus, tigerScannerPage, withRateLimitWaiting } from "./providers/tiger.js";
 import {
@@ -130,7 +132,7 @@ import {
   removeMonitoredStock,
   getUserMonitoredStockLimit
 } from "./monitoredStocksApi.js";
-import { setMaxMonitoredStocks, getMaxMonitoredStocks } from "./db.js";
+import { setMaxMonitoredStocks, getMaxMonitoredStocks, listRiskAssessmentStocks, listMonitoredSymbolCounts } from "./db.js";
 import {
   canonicalPolymarketEventUrl,
   fetchPolymarketMarketsFromEventPage,
@@ -1153,9 +1155,12 @@ app.get("/api/health", (_request, response) => {
 const researchStore = createResearchStore();
 const researchService = createResearchService(researchStore);
 registerResearchRoutes(app, researchStore, researchService);
+// One loader for the Polymarket panel, the page and the scans, so they share its one-minute answers.
+const loadPolymarketBets = createPolymarketBetsLoader();
 const builderService = registerBuilderRoutes(app, {
   researchService,
   captureChainOnScan: true,
+  loadPolymarketBets,
   // Scan each user's monitored stocks once an hour, one after another (BUILDER_AUTO_SCAN=off turns it off).
   // Only the web process does it: manual scans run there too, so both share one queue (the scanner role loads
   // these routes as well and must not start a second round).
@@ -1166,6 +1171,8 @@ const builderService = registerBuilderRoutes(app, {
   capitalFlow: tigerEnabled() ? createCapitalFlow : null,
 });
 registerPageSnapshotRoutes(app);
+// Polymarket bets about one stock, for the Polymarket panel and page (server/builder/polymarketBets.js).
+registerPolymarketBetsRoutes(app, { load: loadPolymarketBets });
 // Market-wide scan (server/builder/marketScan.js). With Tiger as the data provider the web process scans on the hour
 // of the US session (MARKET_SCAN=off turns scanning off); without Tiger the page only reads what is stored. Only the
 // process that serves HTTP opens the scan's data file: two processes creating it at the same moment crash one of them.
@@ -1183,6 +1190,44 @@ if (runtimeConfig.enableHttp) {
             log: (message) => logInfo(`[market-scan] ${message}`),
           })
         : null,
+    schedule: true,
+  });
+}
+// Probability log (server/probabilityLog.js): twice each trading day the web process writes down what Polymarket,
+// the option chain and HedgeHub's model say about every price question of the stocks users monitor and of the risk
+// assessment list, and later adds the answers (PROBABILITY_LOG=off turns recording off). Like the market scan, only
+// the process that serves HTTP opens the data file.
+let probabilityStore = null;
+if (runtimeConfig.enableHttp) {
+  probabilityStore = createProbabilityStore();
+  const listedSymbols = () => {
+    const read = (fn) => {
+      try {
+        return fn();
+      } catch {
+        return []; // no Postgres: nothing is listed, so nothing is recorded
+      }
+    };
+    return [...read(() => listRiskAssessmentStocks().map((s) => s.symbol)), ...read(() => listMonitoredSymbolCounts().map((m) => String(m.symbol).toUpperCase()))];
+  };
+  registerProbabilityLogRoutes(app, {
+    store: probabilityStore,
+    recorder:
+      process.env.PROBABILITY_LOG === "off"
+        ? null
+        : createProbabilityRecorder({
+            store: probabilityStore,
+            symbols: async () => listedSymbols(),
+            loadStock: createStockLoader({
+              fetchQuotes,
+              fetchHistory: fetchStockDailyOhlcHistory,
+              fetchBackupHistory: fetchPublicDailyOhlcHistory,
+              fetchChain: (args) => withRateLimitWaiting(() => fetchOptionChain(args)),
+            }),
+            inputsFor: async (symbol, snapshot) => (builderService.scoreInputs ? builderService.scoreInputs(symbol, snapshot) : {}),
+            pause: () => new Promise((resolve) => setTimeout(resolve, 1500)),
+            log: (message) => logInfo(`[probability-log] ${message}`),
+          }),
     schedule: true,
   });
 }
@@ -6334,7 +6379,12 @@ app.post("/api/gpt/seeking-alpha/brief", requireApiKey, (request, response) => {
 // ---- AI risk assessments (server/riskAssessment.js) for the Builder score ------------------------------------
 app.get("/api/gpt/risk-assessments", requireApiKey, (request, response) => {
   answerBriefRequest(request, response, 200, () =>
-    assessmentsForAi({ symbols: request.query.symbols, platform: request.query.platform || "other", batch: request.query.batch })
+    assessmentsForAi({
+      symbols: request.query.symbols,
+      platform: request.query.platform || "other",
+      batch: request.query.batch,
+      candidates: (symbols) => probabilityStore?.candidates(symbols) ?? {}
+    })
   );
 });
 

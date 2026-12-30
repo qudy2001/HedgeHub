@@ -1,6 +1,6 @@
 import useStockVolumeProfile from "./useStockVolumeProfile.js";
 import { STOCK_INTERVAL_LABELS } from "../../shared/stockVolumeProfile.js";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useSnapshotChart } from "./snapshots/capture.js";
 import { distribution } from "../../shared/optionDistribution.js";
 const compact = (n) =>
@@ -28,6 +28,16 @@ const dateLabel = (date, group) =>
         timeZone: "UTC",
       })
     : `${group === "week" ? "Week of " : ""}${new Date(date + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit", timeZone: "UTC" })}`;
+// The scale only grows under one key, and starts again from this chart's own when the key changes or is cleared.
+function heldMax(ref, key, own) {
+  if (!key) {
+    ref.current = { key: null, max: 0 };
+    return own;
+  }
+  if (ref.current.key !== key) ref.current = { key, max: 0 };
+  ref.current.max = Math.max(ref.current.max, own);
+  return ref.current.max;
+}
 export default function OptionDistribution({
   data,
   metric,
@@ -35,12 +45,18 @@ export default function OptionDistribution({
   error,
   days,
   onDays,
+  // The chain on screen is being replaced by a newer one (busy), or could not be (error). onRefresh: null when saved.
+  update = null,
+  onRefresh = null,
   stockSymbol,
   stockBars,
   demo,
   stockSettings = { visible: true, interval: "60min", days: 30, preset: "30" },
   onStockSettings = () => {},
   savedStock = null,
+  // While stepping through saved scans: a key (symbol and horizon) under which the chart keeps the largest scale it
+  // has drawn, so bars grow and shrink between scans instead of the axis rescaling. null draws each scan on its own.
+  holdScale = null,
   // A page snapshot's copy (see snapshots/capture.js): the computed bars and stock layer as they were shown, with
   // every control locked. { model, axis, grouping, stockSettings, stockResult, data } with data minus the chain.
   frozen = null,
@@ -114,10 +130,11 @@ export default function OptionDistribution({
             max: Math.max(...flow.bins.map((b) => Math.abs(lane.value(b)))),
           }))
       : [];
+  const held = useRef({ key: null, max: 0 });
   const selected = model.bars.find((b) => b.key === hover),
     // On the OI chart the unusual volume is drawn against the same contract
     // scale and can be taller than the OI bar it sits in.
-    max = Math.max(
+    ownMax = Math.max(
       1,
       ...model.bars.flatMap((b) => [
         b.call,
@@ -125,6 +142,7 @@ export default function OptionDistribution({
         ...(metric === "openInterest" ? [b.unusualCall, b.unusualPut] : []),
       ]),
     ),
+    max = heldMax(held, holdScale && !locked ? `${holdScale}|${metric}|${axis}|${grouping}` : null, ownMax),
     width = 720,
     left = 52,
     right = stockVisible && stockResult ? 62 : 12,
@@ -202,6 +220,16 @@ export default function OptionDistribution({
             <option value={730}>2 years</option>
           </select>
         </label>
+        {!locked && onRefresh && data && (
+          <button
+            type="button"
+            disabled={loading || update?.busy}
+            title="Load the option chain again now. It is prepared about once an hour."
+            onClick={onRefresh}
+          >
+            {update?.busy ? "Updating…" : "Refresh chain"}
+          </button>
+        )}
         <span className="distribution-legend">
           <i />
           Calls <i />
@@ -328,6 +356,11 @@ export default function OptionDistribution({
             </>
           )}
         </div>
+      )}
+      {!locked && !loading && update?.error && (
+        <p className="subtle" role="status">
+          Not updated: {update.error}. Showing the chain from {data?.asOf?.slice(0, 16).replace("T", " ")} UTC.
+        </p>
       )}
       {!locked && stockVisible && stock.loading && (
         <div className="stock-volume-status" role="status">

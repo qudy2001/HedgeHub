@@ -120,6 +120,17 @@ test("a Builder scan saves a snapshot that the API lists and reopens with its pa
     assert.deepEqual(snap.stockVolume, []);
     assert.equal(distributionCalls.length, before, "reading a snapshot never loads live data");
 
+    // A panel playing saved scans on its own asks only for its parts; unknown names are ignored.
+    const part = (await call(`/snapshots/${listed.snapshots[0].id}?parts=scan,hedges,bogus`)).body;
+    assert.deepEqual(part.scan.rows, done.result.rows);
+    assert.deepEqual(part.hedges.results.polymarket_hedge.rows, [{ symbol: "AAPL", id: 1 }]);
+    assert.equal(part.distribution, null);
+    assert.equal(part.research, null);
+    assert.deepEqual(Object.keys(part.savedAt).sort(), ["hedges", "scan"]);
+    const chainOnly = (await call(`/snapshots/${listed.snapshots[0].id}?parts=distribution`)).body;
+    assert.equal(chainOnly.scan, null);
+    assert.equal(chainOnly.distribution.contracts.length, 2);
+
     // A second day's scan is a second snapshot; a month later both are gone.
     await runScan();
     assert.equal((await call("/snapshots?symbol=AAPL")).body.snapshots.length, 2);
@@ -173,6 +184,65 @@ test("a reopened snapshot carries each contract's open interest from the next sa
       [940, null, 3],
     );
     assert.equal((await read(second.id)).distribution.nextSession, undefined);
+  } finally {
+    await new Promise((r) => server.close(r));
+    service.close();
+  }
+});
+
+test("a large snapshot is sent gzipped to a client that accepts it, and plain otherwise", async () => {
+  const store = createBuilderStore(":memory:"),
+    time = clock(),
+    snapshots = createSnapshotStore(":memory:", { now: time.now }),
+    app = express();
+  app.use((req, res, next) => {
+    req.user = { id: "a" };
+    next();
+  });
+  const service = registerBuilderRoutes(app, { store, snapshots });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const url = (id) => `http://127.0.0.1:${server.address().port}/api/builder/snapshots/${id}`;
+  // Raw HTTP, so the encoding header is seen as sent (fetch would decode it silently).
+  const { request } = await import("node:http");
+  const { gunzipSync } = await import("node:zlib");
+  const raw = (id, encoding) =>
+    new Promise((resolve, reject) =>
+      request(url(id), { headers: encoding ? { "accept-encoding": encoding } : {} }, (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => resolve({ headers: res.headers, body: Buffer.concat(chunks) }));
+      })
+        .on("error", reject)
+        .end(),
+    );
+  try {
+    const small = snapshots.saveScan("a", "MSFT", { rows: [] });
+    const big = snapshots.saveScan("a", "AAPL", { rows: [] });
+    const contracts = Array.from({ length: 1500 }, (_, i) => ({
+      contractSymbol: `AAPL${i}`,
+      optionType: i % 2 ? "put" : "call",
+      strike: 100 + i,
+      expiration: "2026-12-18",
+      openInterest: i,
+      volume: i * 2,
+    }));
+    snapshots.attach("a", "AAPL", "distribution", { contracts });
+
+    const zipped = await raw(big.id, "gzip, deflate, br");
+    assert.equal(zipped.headers["content-encoding"], "gzip");
+    assert.match(zipped.headers["content-type"], /application\/json/);
+    const view = JSON.parse(gunzipSync(zipped.body).toString());
+    assert.equal(view.distribution.contracts.length, 1500);
+    assert.ok(zipped.body.length * 4 < JSON.stringify(view).length, "gzip makes it much smaller");
+
+    const plain = await raw(big.id, null);
+    assert.equal(plain.headers["content-encoding"], undefined);
+    assert.equal(JSON.parse(plain.body.toString()).distribution.contracts.length, 1500);
+
+    const tiny = await raw(small.id, "gzip");
+    assert.equal(tiny.headers["content-encoding"], undefined, "small snapshots are not worth compressing");
+    assert.equal(JSON.parse(tiny.body.toString()).symbol, "MSFT");
   } finally {
     await new Promise((r) => server.close(r));
     service.close();

@@ -1,0 +1,181 @@
+/* Probability log page. Colours come from the studio theme (--s-*), so it follows light and dark. */
+.pl-page {
+  max-width: 1400px;
+  margin: auto;
+}
+.pl-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.pl-head h2 {
+  margin: 0 0 2px;
+  font-size: 20px;
+}
+.pl-head p {
+  margin: 0;
+  max-width: 820px;
+}
+.pl-sample {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--s-line);
+  border-radius: 999px;
+  color: var(--s-muted);
+  font-size: 11px;
+  font-weight: 500;
+  vertical-align: middle;
+}
+.pl-last {
+  margin-left: auto;
+  color: var(--s-muted);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+.pl-last b {
+  color: var(--s-text);
+}
+.pl-actions {
+  display: inline-flex;
+  margin-left: 10px;
+}
+.studio .pl-actions button {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.pl-error {
+  color: var(--s-red);
+  margin: 0 0 10px;
+}
+.pl-notice {
+  color: var(--s-muted);
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.studio .pl-live {
+  margin: 0 0 4px;
+}
+.pl-live .panel-head .muted {
+  font-size: 12px;
+  color: var(--s-muted);
+}
+.pl-title {
+  margin: 20px 0 8px;
+  font-size: 15px;
+}
+.pl-summary,
+.pl-stock {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.pl-summary > div,
+.pl-stock > div {
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.pl-summary span,
+.pl-stock span {
+  display: block;
+  color: var(--s-muted);
+  font-size: 12px;
+}
+.pl-summary b,
+.pl-stock b {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.pl-stocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.studio .pl-stocks button {
+  min-height: 30px;
+  padding: 3px 10px;
+  font-size: 13px;
+}
+.studio .pl-stocks button.active {
+  border-color: var(--s-accent, var(--s-text));
+  font-weight: 600;
+}
+.pl-stocks small {
+  margin-left: 6px;
+  color: var(--s-muted);
+  font-weight: 400;
+}
+.pl-empty {
+  color: var(--s-muted);
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  padding: 24px 16px;
+  text-align: center;
+}
+.pl-table-wrap {
+  background: var(--s-panel);
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  overflow-x: auto;
+  margin-bottom: 10px;
+}
+.pl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.pl-table th,
+.pl-table td {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--s-line);
+  text-align: left;
+  vertical-align: top;
+}
+.pl-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.pl-table th {
+  color: var(--s-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pl-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pl-table .pl-day td {
+  color: var(--s-muted);
+  font-size: 12px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--s-line) 35%, transparent);
+}
+.pl-foot {
+  margin: 0 0 4px;
+  font-size: 12px;
+  max-width: 980px;
+}
+@media (max-width: 900px) {
+  .pl-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .pl-last {
+    margin-left: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .pl-summary,
+  .pl-stock {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

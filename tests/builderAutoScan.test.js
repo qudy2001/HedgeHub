@@ -71,6 +71,10 @@ test("hourly auto-scan scans each monitored stock in turn and a manual scan wait
       return { symbol, spot: 100, hv: 0.3, asOf: new Date().toISOString(), bars: [{ date: "2026-11-09", close: 99 }], chain: [], warnings: [], source: "fixture" };
     },
     loadDistribution: async () => ({ contracts: [], warnings: [] }),
+    loadPolymarketBets: async (symbol) => {
+      if (symbol === "BBB") throw new Error("Polymarket could not be reached: timeout");
+      return { symbol, asOf: "2026-11-10T15:00:00.000Z", spot: 100, events: [{ id: `${symbol}-bet` }], counts: { events: 1 }, notes: [], ...(symbol === "ZZZ" ? { stale: true } : {}) };
+    },
     researchService: { earningsCoverage: async () => ({}), research: async () => ({}) },
     autoScan: {
       intervalMs: 3600000,
@@ -145,6 +149,23 @@ test("hourly auto-scan scans each monitored stock in turn and a manual scan wait
     assert.ok(aaa.parts.includes("hedges"), "the auto-scan's hedge results join its snapshot");
     assert.equal((await call("/snapshots?symbol=CCC")).snapshots[0].source, "manual");
     assert.deepEqual(hedgeCalls.map((b) => b.symbols), [["AAA"], ["BBB"]]);
+    // Hourly and manual scans both keep the Polymarket odds of their moment.
+    await tick(20);
+    const latest = async (symbol) => (await call("/snapshots?symbol=" + symbol)).snapshots[0];
+    for (const symbol of ["AAA", "CCC"]) {
+      const saved = await latest(symbol);
+      assert.ok(saved.parts.includes("polymarket"), `${symbol} keeps its odds`);
+      const { polymarket, scan } = await call(`/snapshots/${saved.id}?parts=polymarket`);
+      assert.deepEqual(polymarket.events, [{ id: `${symbol}-bet` }]);
+      assert.equal(scan, null, "a panel can ask for the odds alone");
+    }
+    // Polymarket being down, or answering from before an outage, leaves the scan saved without odds.
+    for (const symbol of ["BBB", "ZZZ"]) {
+      const saved = await latest(symbol);
+      assert.ok(saved.parts.includes("scan"));
+      assert.ok(!saved.parts.includes("polymarket"), `${symbol} has no odds of its own`);
+      assert.equal((await call("/snapshots/" + saved.id)).polymarket, null);
+    }
     // Each hourly pass stores the stock's latest order-size flow; a failed read does not stop the pass.
     assert.deepEqual(flowLoads, ["AAA", "BBB"]);
     // Hourly jobs are not kept in the jobs list (their result is the snapshot).

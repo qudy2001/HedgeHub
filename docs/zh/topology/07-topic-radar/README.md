@@ -11,7 +11,7 @@
 > **注意。**
 > - 拓扑在这一部分展示的内容都已完成。少数设计过但暂无数据来源的补充功能列在[后续安排](ROADMAP.md)里。
 > - 下面的截图使用内置的**示例数据**：其中的话题、账号、数字和来源全部是虚构的。线上页面在显示示例数据时会带同样的标记。
-> - 所有读数都是 AI 的评估。除非这次运行实际统计了帖子或文章数量，热度即为估算值；预测一律标明是预测；页面上的任何数据都不参与持仓评分。
+> - 所有读数都是 AI 的评估。除非这次运行实际统计了帖子或文章数量，热度即为估算值；预测一律标明是预测。点名某只股票的新快照会计入该股票 [Builder 评分](../../builder-score.md)的信号部分。
 
 ## 目录
 
@@ -285,7 +285,7 @@ $$\mathrm{score} = \min\left(1,\ \cos\theta + \mathrm{bonus}\right) \qquad \cos\
 ## 配置
 
 1. 启动 MCP 服务（可选的 Compose profile）并把它接入 AI 平台，见[部署说明](../../deployment.md#可选组件)和 `mcp-server/README.md`。
-2. `MCP_ACCESS_TOKEN` 可以用逗号分隔填入多个密钥，这样每个 AI 平台可以各用一个。升级之后，请在 AI 平台上刷新连接器，确认它列出全部八个工具和最新的字段（`submit_topic_analysis` 新增了 `referenceName` 和 `keepSeparate`）。
+2. `MCP_ACCESS_TOKEN` 可以用逗号分隔填入多个密钥，这样每个 AI 平台可以各用一个。升级之后，请在 AI 平台上刷新连接器，确认它列出全部十个工具和最新的字段（`submit_topic_analysis` 新增了 `referenceName` 和 `keepSeparate`）。
 3. 在**后台 → Analysis tasks** 打开 **Social & News** 分组，选择侧重、平台和语言，把提示词复制到 AI 平台。先手动运行一次并阅读结果，再设为定时任务。
 4. 打开 **Main → Analysis → Social & News**。流图、情绪排行、变动排行和关联视图在第一次运行后即有内容；同一话题累计三次运行后，才会出现模型区间。
 

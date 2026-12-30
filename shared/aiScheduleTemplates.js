@@ -1025,7 +1025,8 @@ const RISK_ASSESSMENT_TEMPLATE = {
     "Add the stocks in the Risk assessment list on this page. Each run takes the next stocks due for its platform: ones it never assessed first, then the one it assessed longest ago.",
     "An assessment counts in full for 3 days and at half weight until day 7: pick Stocks per run so that runs per 3 days x Stocks per run covers the list.",
     "Refresh the HedgeHub connector's tools on the platform first: this prompt needs list_risk_assessments and submit_risk_assessment.",
-    "Several platforms may assess the same stock: HedgeHub averages the newest one of each, weighted by conviction and age."
+    "Several platforms may assess the same stock: HedgeHub averages the newest one of each, weighted by conviction and age.",
+    "Step 4 asks for probabilities. They do not change the score: HedgeHub records them beside Polymarket's and the option market's numbers, to be compared with what happened."
   ],
   variables: [
     num("batch", "Stocks per run", 5, 1, 20, { help: "How many stocks of the list one run assesses." }),
@@ -1058,8 +1059,14 @@ const RISK_ASSESSMENT_TEMPLATE = {
       '- events: up to 8 per stock, in date order. date YYYY-MM-DD; kind "earnings", "macro", "company", "regulatory" or "other"; title (max 160 characters); direction for the stock "bullish", "bearish" or "two-sided" ("two-sided" when it could go either way, as most earnings reports can); size "small", "medium" or "large" compared with a normal day; conviction; reason (max 300 characters); sources: at least one web address where you found the date or the fact.',
       "- An empty events list is fine when nothing dated is known.",
       "",
-      "STEP 4: FILE (submit_risk_assessment, one call for all stocks)",
-      `- platform "${v.platform}", language "en", assessments: one entry per stock with symbol, tailRisk, conviction, reason, events and optional sources.`,
+      "STEP 4: PROBABILITIES (recorded, and judged later against what happened)",
+      "- upProbability for each stock: your probability, from 0.01 to 0.99, that it closes higher five trading days from now than its latest close. Use 0.5 only when you truly have no view.",
+      '- For each event that either happens or does not (a decision, an approval, a deal, a result above a stated level, a named person leaving): word the title as the thing that happens, so it is plain what a yes means, and add probability (0.01 to 0.99, your own estimate that it happens by its date), moveIfYes (the stock\'s move in percent if it happens, for example 6 or -8; it must agree with direction) and role: "company" when the event is about this company itself, "supporting" when it is about something else that matters to the stock (a law, a rate decision, a rival, a customer).',
+      "- market: list_risk_assessments returns polymarket.markets for each stock, without prices. When one of them asks the same question as your event, copy its market value into the event's market field. Settle your probability before you see any market price and do not look the price up: the point is to compare your number with the market's.",
+      "- Leave these fields out for an event that is only a date with an open result (most macro releases, an ordinary earnings date): a probability needs a yes-or-no outcome.",
+      "",
+      "STEP 5: FILE (submit_risk_assessment, one call for all stocks)",
+      `- platform "${v.platform}", language "en", assessments: one entry per stock with symbol, tailRisk, conviction, reason, upProbability, events and optional sources.`,
       "- If the call is rejected, read the message, fix that field and send it again once."
     ].join("\n")
 };

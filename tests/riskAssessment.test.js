@@ -182,3 +182,29 @@ test("rotation: each platform takes never-assessed stocks first, then the oldest
   assert.deepEqual(cleanTickers(" tsla, nvda;brk.b  TSLA"), ["TSLA", "NVDA", "BRK.B"]);
   assert.throws(() => cleanTickers("TSLA, $$$"), /is not a ticker/);
 });
+
+test("the optional probability fields are checked, kept as sent and never required", () => {
+  const body = (eventExtra = {}, extra = {}) => ({ platform: "grok", assessments: [{ symbol: "nvda", tailRisk: 2, conviction: "medium", reason: "Normal", events: [event({ direction: "bullish", ...eventExtra })], ...extra }] });
+  const today = { today: "2026-12-14" };
+  const plain = sanitizeRiskInput(body(), today).assessments[0];
+  assert.equal("upProbability" in plain, false);
+  assert.equal("probability" in plain.events[0], false, "an old-style event is stored exactly as before");
+  const full = sanitizeRiskInput(body({ probability: 0.6004, moveIfYes: 6.127, role: "supporting", market: "https://polymarket.com/event/ndaa-signed-by/ndaa-signed-by-december-31?tid=9" }, { upProbability: "0.58" }), today).assessments[0];
+  assert.equal(full.upProbability, 0.58);
+  assert.deepEqual(
+    (({ probability, moveIfYes, role, market }) => ({ probability, moveIfYes, role, market }))(full.events[0]),
+    { probability: 0.6, moveIfYes: 6.13, role: "supporting", market: "ndaa-signed-by/ndaa-signed-by-december-31" },
+  );
+  assert.equal(sanitizeRiskInput(body({ probability: 0.4, market: "ndaa-signed-by" }), today).assessments[0].events[0].market, "ndaa-signed-by");
+  assert.throws(() => sanitizeRiskInput(body({ probability: 60 }), today), /probability must be a probability from 0.01 to 0.99/);
+  assert.throws(() => sanitizeRiskInput(body({ moveIfYes: 6 }), today), /moveIfYes needs .*probability as well/);
+  assert.throws(() => sanitizeRiskInput(body({ probability: 0.6, moveIfYes: -6 }), today), /contradicts direction "bullish"/);
+  assert.throws(() => sanitizeRiskInput(body({ probability: 0.6, moveIfYes: 0 }), today), /moveIfYes must be/);
+  assert.throws(() => sanitizeRiskInput(body({ probability: 0.6, role: "macro" }), today), /role must be one of: company, supporting/);
+  assert.throws(() => sanitizeRiskInput(body({ probability: 0.6, market: "https://example.com/some page" }), today), /must be a Polymarket market/);
+  assert.throws(() => sanitizeRiskInput(body({}, { upProbability: 1 }), today), /upProbability must be a probability/);
+  assert.equal(sanitizeRiskInput(body({ direction: "two-sided", probability: 0.5, moveIfYes: -4 }), today).assessments[0].events[0].moveIfYes, -4);
+  const view = riskView([stored({ detail: { events: [], sources: [], upProbability: 0.58 } })], { symbol: "TSLA", now: NOW });
+  assert.equal(view.used[0].upProbability, 0.58);
+  assert.equal(riskView([stored()], { symbol: "TSLA", now: NOW }).used[0].upProbability, null);
+});

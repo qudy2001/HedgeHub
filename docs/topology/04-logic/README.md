@@ -24,29 +24,33 @@ The third column of the topology: how raw data becomes ranked hedge candidates. 
 Hourly auto-scan or manual queue → Live chain: buy at ask, sell at bid → Build 7 templates → Score → Snapshot
 ```
 
-The score is the sum of four parts, 0 to 100:
+Four base parts, then adjustments, kept between 0 and 100. This is version `studio-v2`:
 
 ```
-N = spot × lots × 100        worst = lowest payoff at −10%, −20%, −30%
+N = spot × lots × 100        tail = average loss in the worst 5% of cases
 
-protection = 35 × clamp(1 + worst ÷ 0.30N)
+protection = 35 × clamp(1 − tail ÷ (your tail tolerance × N))
 cost       = 25 × clamp(1 − (net debit + fees) ÷ 0.05N)
-upside     = 20 × clamp(payoff at +10% ÷ 0.10N)
+upside     = 20 × clamp(expected gain ÷ gain of the shares alone)
 liquidity  = 20 × clamp(1 − widest spread % ÷ 20%)
 
-+ support/resistance fit of short legs   −10 to +8 (ATR14 cushion)
-+ tracked catalysts                      ±5 each, total capped at ±15
++ signals              36 × lean × share exposure, capped at ±30
++ your catalysts       ±5 each, total capped at ±15
++ support/resistance   −10 to +8
++ calendar risk        −15 to +10, from the AI risk assessment's dated events
 ```
 
 - **Templates:** collar, protective put, covered call, cash-secured put, put credit spread, put debit spread, stock only.
 - **No silent fallback.** No genuine bid/ask and IV means no candidate.
-- **Honest about gaps.** Missing liquidity shows as a 20-point score range and is left out of exact ranking.
+- **Loss numbers.** Beside the max loss, a bad case (1 in 20) and an extreme case (1 in 100), from the stock's own price history scaled to today's volatility.
+- **Signals.** The lean comes from topic snapshots, Seeking Alpha and capital flow. No evidence leaves it at 0.
+- **After hours.** The last real quotes are scored, with liquidity capped at 14 and labelled "Closing quotes".
 
 The score is a heuristic for ranking, not a probability of profit.
 
 <img src="../../images/product/main-results.png" alt="Scanned option results table with strategy, legs and score" width="100%">
 
-More: [scoring-system.md](../../scoring-system.md), [strategy-studio.md](../../strategy-studio.md).
+More: [builder-score.md](../../builder-score.md), [strategy-studio.md](../../strategy-studio.md).
 
 ## Covered income score
 

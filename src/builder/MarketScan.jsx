@@ -10,6 +10,7 @@ import "./marketScan.css";
 const pct = (v, digits = 1) => (v == null ? "–" : `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(digits)}%`);
 const times = (v) => (v == null ? "–" : `${v >= 10 ? v.toFixed(0) : v.toFixed(1)}×`);
 const price = (v) => (v == null ? "–" : v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const cap = (v) => (v == null ? "–" : v >= 1e12 ? `$${(v / 1e12).toFixed(2)}T` : v >= 1e9 ? `$${(v / 1e9).toFixed(v >= 1e11 ? 0 : 1)}B` : `$${(v / 1e6).toFixed(0)}M`);
 const tone = (v) => (v == null || v === 0 ? "" : v > 0 ? "positive" : "negative");
 const nyTime = (ms) => new Date(ms).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const barDay = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -57,6 +58,7 @@ function sampleScan() {
 const COLUMNS = [
   ["symbol", "Stock", (r) => r.symbol],
   ["price", "Price", (r) => r.price],
+  ["marketCap", "Market cap", (r) => r.marketCap],
   ["change", "Today", (r) => r.change],
   ["volumeRatio", "Volume vs normal", (r) => r.volumeRatio],
   ["flow", "Large orders", (r) => flowLean(r)?.share ?? null],
@@ -72,7 +74,43 @@ export default function MarketScan({ demo = false, isAdmin = false }) {
     [kind, setKind] = useState("stocks"),
     [tag, setTag] = useState(""),
     [sort, setSort] = useState({ key: "score", dir: -1 }),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [listed, setListed] = useState(() => new Set()),
+    [adding, setAdding] = useState("");
+
+  // The signed-in user's monitored stocks (the list in the sidebar), so each row can show whether it is already there.
+  const loadListed = useCallback(() => {
+    if (demo) return;
+    fetch("/api/monitored-stocks", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body) => body && setListed(new Set((body.stocks ?? []).map((s) => s.symbol))))
+      .catch(() => {});
+  }, [demo]);
+  useEffect(() => {
+    loadListed();
+    window.addEventListener("monitored-stocks-changed", loadListed);
+    return () => window.removeEventListener("monitored-stocks-changed", loadListed);
+  }, [loadListed]);
+
+  const addToList = (symbol) => {
+    setNotice("");
+    if (demo) {
+      setListed((s) => new Set(s).add(symbol));
+      setNotice(`${symbol} added to your monitored stocks (sample only).`);
+      return;
+    }
+    setAdding(symbol);
+    fetch(`/api/monitored-stocks/${encodeURIComponent(symbol)}`, { method: "POST", credentials: "same-origin" })
+      .then(async (response) => {
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || `Could not add ${symbol} (${response.status})`);
+        setListed(new Set((body.stocks ?? []).map((s) => s.symbol)));
+        setNotice(`${symbol} added to your monitored stocks.`);
+        window.dispatchEvent(new Event("monitored-stocks-changed"));
+      })
+      .catch((failure) => setNotice(failure.message))
+      .finally(() => setAdding(""));
+  };
 
   const load = useCallback(() => {
     if (demo) return setData(sampleScan());
@@ -203,8 +241,16 @@ export default function MarketScan({ demo = false, isAdmin = false }) {
                 const lean = flowLean(r);
                 return (
                   <tr key={r.symbol}>
-                    <td className="ms-symbol">{r.symbol}{r.etf && <span className="ms-etf">ETF</span>}</td>
+                    <td className="ms-symbol">
+                      {listed.has(r.symbol) ? (
+                        <span className="ms-add listed" title="In your monitored stocks">✓</span>
+                      ) : (
+                        <button className="ms-add" disabled={adding === r.symbol} title={`Add ${r.symbol} to your monitored stocks`} aria-label={`Add ${r.symbol} to monitored stocks`} onClick={() => addToList(r.symbol)}>{adding === r.symbol ? "…" : "+"}</button>
+                      )}
+                      {r.symbol}{r.etf && <span className="ms-etf">ETF</span>}
+                    </td>
                     <td className="num">{price(r.price)}</td>
+                    <td className="num">{cap(r.marketCap)}</td>
                     <td className={`num ${tone(r.change)}`}>{pct(r.change, 2)}</td>
                     <td className="num"><span className={`ms-ratio ${r.volumeRatio >= 2 ? "high" : r.volumeRatio <= 0.5 ? "low" : ""}`}>{times(r.volumeRatio)}</span></td>
                     <td className={`num ${lean?.lean === "buying" ? "positive" : lean?.lean === "selling" ? "negative" : "subtle"}`} title="Net large-order money as a share of today's turnover">{lean ? `${lean.lean === "balanced" ? "Balanced" : lean.lean === "buying" ? "Buying" : "Selling"} ${pct(lean.share)}` : "–"}</td>

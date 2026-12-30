@@ -11,7 +11,7 @@ On the topology it sits in the centre column between Social & News and TradingAg
 > **Read this first.**
 > - You need your own Seeking Alpha subscription. HedgeHub only handles the emails that subscription already sends you. It never signs in to, fetches or scrapes the Seeking Alpha site.
 > - The screenshots below use the built-in **sample data**: every headline, author, figure and rating in them is invented. The live page shows the same label whenever sample data is on screen.
-> - A brief is an AI's summary of email text. It is not checked against the articles and it is not investment advice. Nothing on the page feeds position scoring.
+> - A brief is an AI's summary of email text. It is not checked against the articles and it is not investment advice. The ratings, their changes and a brief that names a stock count toward the [signal part](../../builder-score.md#signal-view) of that stock's Builder score.
 > - One thing is not built: reading newsletters and digests item by item. Rating changes are read from the weekday portfolio digest, but from a single sample so far, and a Wall Street change has not been seen yet. Real portfolio exports have been imported and all three rating columns were found, but the tests do not include a real export's header row yet. See the [roadmap](ROADMAP.md).
 
 ## Contents
@@ -213,7 +213,7 @@ The **Seeking Alpha** panel: a tile per rating with its score, label, change sin
 1. **Cloudflare.** On a domain with Email Routing, create an Email Worker with the script in `deploy/cloudflare/seeking-alpha-email-worker.js`. Give it `HEDGEHUB_INBOUND_URL` (`https://<your MCP hostname>/inbound/email`) and `INBOUND_EMAIL_SECRET`, and route one address to the Worker.
 2. **HedgeHub.** Put the same `INBOUND_EMAIL_SECRET` in `.env` and start the MCP server (an optional Compose profile: see the [deployment guide](../../deployment.md#optional-integrations) and `mcp-server/README.md`).
 3. **Mailbox.** In the mailbox your Seeking Alpha account uses, add a rule that forwards mail from seekingalpha.com to the Worker's address. The account's own address does not change.
-4. **Brief.** Refresh the connector on the AI platform so it lists all eight tools. In **Admin → Analysis tasks**, open the **Seeking Alpha** group, choose the session, platform and language, and copy the prompt into the AI platform. Run it once by hand, read the result on the Brief tab, then schedule it twice a day.
+4. **Brief.** Refresh the connector on the AI platform so it lists all ten tools. In **Admin → Analysis tasks**, open the **Seeking Alpha** group, choose the session, platform and language, and copy the prompt into the AI platform. Run it once by hand, read the result on the Brief tab, then schedule it twice a day.
 5. **Ratings.** On the Ratings tab, import the portfolio export or paste the table. Repeat when you want fresh scores, or when a rating is marked Outdated.
 
 The feature needs the PostgreSQL backend. On SQLite the page says so and stays empty.

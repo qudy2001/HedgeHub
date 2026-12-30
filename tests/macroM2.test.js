@@ -3,13 +3,18 @@ import assert from "node:assert/strict";
 import {
   buildLiveSparklines,
   carryForward,
+  fetchLiveM2,
   fxWithLateFill,
+  joinPbocYears,
   mergeLiveM2,
   parseBoeCsv,
   parseCbcM2,
   parseEcbCsv,
   parseEcosRows,
   parseImfCsv,
+  parsePbocIndex,
+  parsePbocMoneyTable,
+  parsePbocOverview,
   parseSingStatSeries,
   parseValetSeries,
   sumCommonMonths,
@@ -317,4 +322,103 @@ test("a live tile can replace the static description with what the figure actual
   assert.equal(rest.quality, "estimate");
 
   setLiveM2(null);
+});
+
+// Trimmed copies of the People's Bank of China pages.
+const PBOC_FOLDER = "/diaochatongjisi/116219/116319";
+const pbocIndex = `
+  <a href="${PBOC_FOLDER}/2026ntjsj/index.html">2026年统计数据</a>
+  <a href="${PBOC_FOLDER}/2026ntjsj/shrzgm/index.html">社会融资规模</a>
+  <a href="${PBOC_FOLDER}/2026ntjsj/hbtjgl/index.html" target="_blank"> 货币统计概览 </a>
+  <a href="${PBOC_FOLDER}/5570903/index.html">2025年统计数据</a>
+  <a href="${PBOC_FOLDER}/5570903/5570886/index.html">货币统计概览</a>
+  <a href="${PBOC_FOLDER}/3750274/index.html">2019年统计数据</a>
+  <a href="${PBOC_FOLDER}/3750274/3750284/index.html">货币统计概览</a>`;
+
+const pbocOverview = (file) => `
+  <table><tr><td><div>其他存款性公司资产负债表 <br> Balance Sheet of Other Depository Corporations</div></td>
+    <td><a href="/attachDir/other.htm">htm</a></td></tr></table>
+  <table><tr><td><div>货币供应量 <br> Money Supply </div></td>
+    <td><a href="/attachDir/${file}.htm" target="_blank">htm</a></td><td><a href="/attachDir/${file}.xlsx">xls</a></td></tr></table>`;
+
+// values: up to twelve M2 levels; the months after them are blank, as in the current year's table.
+function pbocTable(year, values, unit = "Unit:100 Million Yuan") {
+  const months = Array.from({ length: 12 }, (_value, index) => String(index + 1).padStart(2, "0"));
+  const cells = (items) => items.map((item) => `<td class=x>${item}</td>`).join("");
+  return `<table><tr><td>Money Supply</td></tr><tr><td></td><td>${unit}</td></tr>
+    <tr>${cells(["Item", ...months.map((month) => `${year}.${month}<span>&nbsp;</span>`)])}</tr>
+    <tr>${cells(["\ufffd\ufffd(M2)", ...months.map((_month, index) => values[index] ?? "")])}</tr>
+    <tr>${cells(["(M1)", ...months.map(() => 1)])}</tr>
+    <tr>${cells(["M2", ...months.map(() => "8.1%")])}</tr></table>`;
+}
+
+test("the PBoC index gives each year's overview page and the overview its money supply table", () => {
+  assert.deepEqual(parsePbocIndex(pbocIndex), [
+    { year: 2025, path: `${PBOC_FOLDER}/5570903/5570886/index.html` },
+    { year: 2026, path: `${PBOC_FOLDER}/2026ntjsj/hbtjgl/index.html` }
+  ]);
+  assert.deepEqual(parsePbocIndex(`<a href="/x/2027/index.html">2027年统计数据</a>`), [{ year: 2027, path: null }]);
+  assert.equal(parsePbocOverview(pbocOverview("m26")), "/attachDir/m26.htm");
+  assert.equal(parsePbocOverview("<table><tr><td>汇率报表 Exchange Rate</td></tr></table>"), null);
+});
+
+test("a PBoC table is read by its month headers, leaving out the months to come", () => {
+  assert.deepEqual(parsePbocMoneyTable(pbocTable(2026, ["3471860.39", "3,492,159.91"]), 2026), [
+    { ym: "2026-01", value: 3471860.39 },
+    { ym: "2026-02", value: 3492159.91 }
+  ]);
+  assert.throws(() => parsePbocMoneyTable(pbocTable(2025, [1]), 2026), /no readable M2 row/);
+  assert.throws(() => parsePbocMoneyTable(pbocTable(2026, [1], "Unit: Billion Yuan"), 2026), /not in 100 million yuan/);
+});
+
+test("PBoC years join into unbroken months, and only a year that has just begun may be empty", () => {
+  const year = (value, count = 12) => ({
+    year: value,
+    rows: Array.from({ length: count }, (_value, index) => ({ ym: `${value}-${String(index + 1).padStart(2, "0")}`, value: 1 }))
+  });
+
+  const joined = joinPbocYears([year(2020), year(2021, 3)], new Date("2021-04-20"));
+  assert.equal(joined[0].ym, "2020-09");
+  assert.equal(joined.at(-1).ym, "2021-03");
+  assert.equal(joined.length, 7);
+
+  assert.equal(joinPbocYears([year(2025), year(2026), year(2027, 0)], new Date("2027-02-05")).at(-1).ym, "2026-12");
+  assert.throws(() => joinPbocYears([year(2026), year(2027, 0)], new Date("2027-03-01")), /2027 is missing/);
+  assert.throws(() => joinPbocYears([year(2025, 0), year(2026, 2)], new Date("2026-02-20")), /2025 is missing/);
+  assert.throws(() => joinPbocYears([year(2025, 11), year(2026, 2)], new Date("2026-03-20")), /jumps from 2025-11 to 2026-01/);
+});
+
+test("the China tile is priced at each month's own rate, and a failing PBoC page leaves no figure", async () => {
+  const realFetch = globalThis.fetch;
+  const months = Array.from({ length: 12 }, (_value, index) => index + 1);
+  const pages = {
+    [`${PBOC_FOLDER}/index.html`]: pbocIndex,
+    [`${PBOC_FOLDER}/5570903/5570886/index.html`]: pbocOverview("m25"),
+    [`${PBOC_FOLDER}/2026ntjsj/hbtjgl/index.html`]: pbocOverview("m26"),
+    "/attachDir/m25.htm": pbocTable(2025, months.map(() => 3_000_000)),
+    "/attachDir/m26.htm": pbocTable(2026, [3_500_000, 3_600_000])
+  };
+  const rates = ["observation_date,DEXCHUS", ...months.map((month) => `2025-${String(month).padStart(2, "0")}-28,7.5`), "2026-01-30,7", "2026-02-02,9", "2026-02-26,7.2", "2026-02-27,"];
+
+  globalThis.fetch = async (url) => {
+    const { host, pathname } = new URL(url);
+    const body = host === "www.pbc.gov.cn" ? pages[pathname] : host === "fred.stlouisfed.org" ? rates.join("\n") : undefined;
+    return new Response(body ?? "", { status: body === undefined ? 503 : 200 });
+  };
+
+  try {
+    const { tiles, errors } = await fetchLiveM2(["m2-china"]);
+    assert.deepEqual(errors, {});
+    assert.equal(tiles["m2-china"].asOf, "2026-02");
+    assert.equal(tiles["m2-china"].monthly.length, 14);
+    assert.equal(Math.round(tiles["m2-china"].valueUsd / 1e9), 50000);
+    assert.match(tiles["m2-china"].source, /People's Bank of China/);
+
+    delete pages[`${PBOC_FOLDER}/2026ntjsj/hbtjgl/index.html`];
+    const failed = await fetchLiveM2(["m2-china"]);
+    assert.deepEqual(failed.tiles, {});
+    assert.match(failed.errors["m2-china"], /503/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

@@ -13,7 +13,7 @@ Everything shown in this section of the topology is built.
 | [Main](#main) | `/builder` | Hedge scoring workspace. The home page |
 | [Flex](#flex) | `/flex` | The same data in a rail-based layout |
 | [Legacy](#legacy) | `/legacy` | Macro heatmap, original scanners, entry research |
-| [Paper trading](#paper-trading) | in Legacy | Candidate to paper order, IBKR and TWS |
+| [Paper trading](#paper-trading) | in Legacy, and Portfolio in Main | Candidate to paper order |
 | [Admin](#admin) | `/admin/*` | Analysis tasks, catalysts, users |
 | [External interfaces](#external-interfaces) | | MCP tools, strategy query API, CSV export |
 
@@ -21,7 +21,17 @@ Switch between Main, Flex and Legacy with the control at the top right. All thre
 
 ## Main
 
-Payoff heatmap, ranked results and a broker-style option chain. Open interest and volume distributions with unusual-volume marks. A tracker with pinned AI topics, backtests and the agent report. The [Social & News](../07-topic-radar/README.md) page shows how social-media and news topics develop over time. The [Seeking Alpha](../08-seeking-alpha/README.md) page holds the AI brief of your alert emails, charts, the inbox and ratings, and adds a ratings strip and a panel to each stock's page.
+Payoff heatmap, ranked results and a broker-style option chain. Open interest and volume distributions with unusual-volume marks. A tracker with pinned AI topics, backtests and the agent report. The [Social & News](../07-topic-radar/README.md) page shows how social-media and news topics develop over time. The [Seeking Alpha](../08-seeking-alpha/README.md) page holds the AI brief of your alert emails, charts, the inbox and ratings, and adds a ratings strip and a panel to each stock's page. The Polymarket page lists every open Polymarket bet about a stock, and the Polymarket odds panel on each stock's page shows what the price bets say: see [Bets about one stock](../01-data-sources/README.md#bets-about-one-stock).
+
+More pages in the sidebar:
+
+- **Market scan** (`/builder/market-scan`): the whole US market each hour of the session, marked for unusual volume and price behaviour. Live scans need Tiger.
+- **Probabilities** (`/builder/probabilities`): what Polymarket, option prices and HedgeHub's model said about each price question, recorded twice each trading day and later compared with the real answer. Not a signal.
+- **Economy** (`/builder/economy`): the macro heatmap, with live data only.
+- **Portfolio** (`/builder/portfolio`): paper positions and portfolio risk.
+- **Snapshots** (`/builder/snapshots`): pages saved by hand. Saved scans can also be played back, for the whole workspace or one panel.
+
+<img src="../../images/product/main-market-scan.png" alt="Market scan page, in demo mode with sample data" width="100%">
 
 <img src="../../images/product/main-workspace.png" alt="Main workspace" width="100%">
 
@@ -57,11 +67,11 @@ Legacy has no demo mode, so it needs a signed-in session and live data. The scre
 
 ## Paper trading
 
-A scanner candidate can be promoted to a paper trade. The live portfolio streams to the browser, and broker status from IBKR and TWS is synced every 15 seconds.
+A scanner candidate can be promoted to a paper trade. The live portfolio streams to the browser. Syncing with IBKR and TWS is switched off in the current version.
 
 ## Admin
 
-- Analysis tasks with 12 schedule templates, the Daily desk, Social & News and Seeking Alpha brief prompts, and the Daily desk status panel.
+- Analysis tasks with 12 schedule templates, the Daily desk, Social & News, Seeking Alpha brief and Stock risk assessment prompts, the risk assessment list, and the Daily desk status panel.
 - Catalysts calendar and user management.
 
 The Daily desk status panel shows what each AI platform last wrote in its lane and when:
@@ -74,7 +84,7 @@ The schedule templates produce a prompt to paste into a scheduled task on each p
 
 ## External interfaces
 
-- **MCP tools**: eight tools let AI platforms read and write topics, tasks, analysis snapshots and the Seeking Alpha brief. See [AI research](../02-ai-research/README.md#daily-desk-four-ai-platforms), [Social & News](../07-topic-radar/README.md#2--file) and [Seeking Alpha](../08-seeking-alpha/README.md#3--brief).
+- **MCP tools**: ten tools let AI platforms read and write topics, tasks, analysis snapshots, the Seeking Alpha brief and risk assessments. See [AI research](../02-ai-research/README.md#daily-desk-four-ai-platforms), [Social & News](../07-topic-radar/README.md#2--file) and [Seeking Alpha](../08-seeking-alpha/README.md#3--brief).
 - **Strategy query API** with per-user API keys, described in [gpt-strategy-query-openapi.json](../../gpt-strategy-query-openapi.json).
 - **CSV export** from the results table.
 

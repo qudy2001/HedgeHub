@@ -38,6 +38,21 @@ In the product, this is what fills the stock technicals and options analytics pa
 
 Matching markets can be sparse, depending on what is live on Polymarket.
 
+### Bets about one stock
+
+The **Polymarket odds** panel on a stock's page and the **Polymarket** page in Main read a wider set: every open bet about the stock, not only the ones a hedge can be built on.
+
+- Polymarket files each event under tags. The bets about a stock are the open events under its ticker's tag (`nvda`), plus the events under the company's name (`nvidia`) that name the company or the ticker in their own words. The company's name is read from the titles of the ticker's events. Bets on the asset behind an ETF (bitcoin for IBIT, gold for GLD) are not listed.
+- Each event is sorted by what it is a bet on. Price bets come in five kinds: closes above a price on a date, closes inside a price range, a price is touched before a date, an up or down day, and up or down within the day. The rest are earnings and results bets, or company and news bets.
+- The price outlook is read from the price bets. A "closes above" ladder gives the chance of closing above each price; where neighbouring quotes run the wrong way they are averaged, so the chance only falls as the price rises. The median close is where that chance is one half, and the 10%–90% range is where it is 90% and 10%. Closing-range buckets are scaled to add up to 100% first. Where a ladder and a set of buckets are decided on the same day, the more traded one is used.
+- A chance is the middle of the bid and the ask. On a thinly traded market that middle can sit a few points above zero with nobody trading there, so far-out prices read a little high; a bid and ask more than 10 points apart is marked as thinly traded.
+- "Chance to touch" lists each price level with its chance and its volume: the dollars traded on that level since its bet opened, with the last 24 hours in the tooltip. A level that is touched pays out and may be listed again; its volume then starts from zero.
+- The option line beside the curve is the chance a lognormal price gives at one flat implied volatility. It ignores skew: it is a yardstick, not a second market.
+- The panel and the page load live odds when they are opened. An answer is kept for 60 seconds, and the last good answer is shown, marked as such, when Polymarket cannot be reached.
+- Every Builder scan, hourly or manual, also saves the stock's bets as they stand at that moment. Playing back a saved scan, in the whole workspace or in this panel alone, shows those odds with the stock price of that time. They are kept like the rest of a scan: up to five scans per stock per US market day, for 30 days. When Polymarket cannot be reached during a scan, that scan is saved without odds.
+
+<img src="../../images/product/main-polymarket.png" alt="Polymarket page with the price outlook and the open bets about a stock, in demo mode with sample data" width="100%">
+
 ## Strategies and calendars
 
 <img src="../../images/en/topology/source-tradingview.png" alt="Topology card: TradingView strategy finder and calendars" width="640">
@@ -57,7 +72,7 @@ Global M2 is rebuilt from official sources and converted to US dollars:
 | US | FRED `M2SL` | USD billions |
 | Euro area | ECB BSI via DBnomics | EUR millions × USD/EUR |
 | Japan | Bank of Japan | ¥100M ÷ JPY/USD |
-| China | PBoC via NBS | ¥100M ÷ CNY/USD |
+| China | People's Bank of China tables | ¥100M ÷ CNY/USD |
 | UK | Bank of England `LPMVWYH` (M2 on the euro-area definition) | GBP millions × USD/GBP |
 | India | IMF broad money, compiled from Reserve Bank of India returns | INR ÷ INR/USD |
 | Other Asia | Hong Kong (HKMA M2), Taiwan (CBC M2), Korea (Bank of Korea M2), Singapore (MAS M2 via SingStat), Thailand, Malaysia and Indonesia (IMF broad money) | Each converted at its own FX, summed over months all seven have reported |
@@ -81,7 +96,7 @@ Social feeds are built but off by default, because they only run with matching p
 
 - Monitored stocks, saved strategies and hedge choices.
 - A supplemental catalyst calendar kept by an admin, with a source and a review date. Reviews older than 7 days are flagged.
-- Evidence review on the tracker: nothing an AI writes counts until a person verifies it.
+- Evidence review on the tracker: a tracked item counts toward the score only after a person verifies it.
 
 The monitored stocks appear as the rail on the left of every interface:
 

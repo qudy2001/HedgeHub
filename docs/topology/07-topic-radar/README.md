@@ -11,7 +11,7 @@ On the topology it sits in the centre column between the Daily desk and TradingA
 > **Read this first.**
 > - Everything on this page of the topology is built. A few additions that were designed but have no data source yet are in the [roadmap](ROADMAP.md).
 > - The screenshots below use the built-in **sample data**: every topic, account, figure and source in them is invented. The live page shows the same label whenever sample data is on screen.
-> - Every reading is an AI assessment. Attention is an estimate unless a run actually counted posts or articles, projections are labelled as projections, and nothing on the page feeds position scoring.
+> - Every reading is an AI assessment. Attention is an estimate unless a run actually counted posts or articles, and projections are labelled as projections. A fresh snapshot that names a stock counts toward the [signal part](../../builder-score.md#signal-view) of that stock's Builder score.
 
 ## Contents
 
@@ -285,7 +285,7 @@ One lane per topic, oldest first, up to ten lanes. A lane is cut into the versio
 ## Setup
 
 1. Start the MCP server (an optional Compose profile) and connect it to the AI platform: see the [deployment guide](../../deployment.md#optional-integrations) and `mcp-server/README.md`.
-2. `MCP_ACCESS_TOKEN` may hold several tokens separated by commas, so each AI platform can have its own. After an upgrade, refresh the connector on the AI platform so it lists all eight tools with their current fields (`referenceName` and `keepSeparate` were added to `submit_topic_analysis`).
+2. `MCP_ACCESS_TOKEN` may hold several tokens separated by commas, so each AI platform can have its own. After an upgrade, refresh the connector on the AI platform so it lists all ten tools with their current fields (`referenceName` and `keepSeparate` were added to `submit_topic_analysis`).
 3. In **Admin → Analysis tasks**, open the **Social & News** group, choose the focus, platform and language, and copy the prompt into the AI platform. Run it once by hand, read the report, then schedule it.
 4. Open **Main → Analysis → Social & News**. The stream, the ladder, the movers and the link views fill in after the first run; the model range appears once a topic has three runs.
 

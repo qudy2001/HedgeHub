@@ -42,6 +42,14 @@ export default function MonitoredStocksPanel({ selectedStock, onSelectStock, dem
     };
   }, [demo]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Other pages (the Market scan) add stocks too: they fire this event so the list updates without waiting for the poll.
+  useEffect(() => {
+    if (demo) return undefined;
+    const reload = () => loadMonitoredStocks();
+    window.addEventListener('monitored-stocks-changed', reload);
+    return () => window.removeEventListener('monitored-stocks-changed', reload);
+  }, [demo]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Restore UI state once on mount
   useEffect(() => {
     const savedExpanded = localStorage.getItem('monitoredStocksExpanded');
@@ -157,6 +165,7 @@ export default function MonitoredStocksPanel({ selectedStock, onSelectStock, dem
         setStocks(data.stocks || []);
         setMaxSlots(data.maxSlots || 5);
         setUsedSlots(data.usedSlots || 0);
+        window.dispatchEvent(new Event('monitored-stocks-changed'));
       }
 
       setNewSymbol('');
@@ -192,6 +201,7 @@ export default function MonitoredStocksPanel({ selectedStock, onSelectStock, dem
         setStocks(data.stocks || []);
         setMaxSlots(data.maxSlots || 5);
         setUsedSlots(data.usedSlots || 0);
+        window.dispatchEvent(new Event('monitored-stocks-changed'));
       }
 
       // If removed stock was selected, clear selection
