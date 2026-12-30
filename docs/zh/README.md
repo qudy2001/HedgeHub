@@ -12,7 +12,7 @@
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ed)
 ![MCP](https://img.shields.io/badge/MCP-server-a78bfa)
 
-<img src="../images/product/main-workspace.png" alt="HedgeHub Main 工作区：AI 追踪、AI 估值、关键价位和期权分布" width="100%">
+<img src="../images/product/main-workspace.png" alt="HedgeHub Main 工作区：AI 追踪、AI 估值、关键价位和 Seeking Alpha 评级" width="100%">
 
 <sub>演示模式下的 Main 工作区。产品截图大多用内置的示例数据，只有盈亏热力图、未平仓量、成交量和资金流面板，以及 Legacy 和管理后台页面用的是实时数据。产品界面目前只有英文，所以产品截图是英文的；拓扑截图有中英文两套。</sub>
 
@@ -20,12 +20,15 @@
 
 ## 主要功能
 
-- **用真实报价给对冲方案评分。** 从实时期权链生成 7 种策略（领口、保护性看跌、备兑看涨等），买入按卖价、卖出按买价，再按保护、成本、上行和流动性四项打出 0 到 100 分。
+- **用真实报价给对冲方案评分。** 从实时期权链生成 7 种策略（领口、保护性看跌、备兑看涨等），买入按卖价、卖出按买价，再打出 0 到 100 分。基础分看保护、成本、上行和流动性四项，研究与资金流信号、你自己写的催化剂、支撑位和已知日期的事件再据此加减分。
+- **说明坏结果有多坏。** 每一行除最大亏损外，还列出较差情形（20 次中 1 次）和极端情形（100 次中 1 次），由股票自身的历史走势和当前波动率得出。
+- **扫描整个美股市场。** 盘中每小时检查约 2,350 只股票和 ETF，找出异常的成交量和价格表现。
 - **显示期权市场的持仓位置。** 按行权价和到期日展示未平仓量、成交量、异常成交量标记，以及按订单大小划分的资金流。
 - **运行一个 AI 研究台。** 四个 AI 平台各负责一条研究线，通过 MCP 服务把市场话题写回系统。TradingAgents 的 12 个角色协作给出评级、目标价和依据。
 - **持续跟踪话题的演变。** “社交媒体与新闻”页面在每次运行时为每个社交媒体和新闻话题保存一份结构化的 AI 分析快照，并画出热度、情绪、话题与标的之间的关联，以及每个话题的版本历史。
 - **阅读你的订阅研究。** Seeking Alpha 订阅的提醒邮件一到就推送进系统。AI 每天两次把它们写成一份简报，页面另有图表、可搜索的收件箱，以及每只股票的三项 Seeking Alpha 评级。
 - **把期权价格和事件概率放在一起比较。** Polymarket 的市场会匹配到股票的价格门槛，用于门槛对冲和概率错配检查。每只股票的页面会显示 Polymarket 按日期给出的股价概率，另有 Polymarket 页面列出与这只股票有关的全部未结算投注。
+- **留下可以检验的记录。** 每个交易日两次，记下 Polymarket、期权价格和自有模型对每个股价问题给出的概率，事后补上真实答案。评过分的方案到期后也同样与实际结果对照。
 - **允许人工核对和修改。** AI 写的内容都可以由人核对、修改，核对修改之后才会进入其他 AI 流程，作为分析的依据。
 
 不需要账号和数据源也能试用：启动应用后打开 `/builder?demo=1`。
@@ -43,10 +46,10 @@
 | # | 部分 | 内容 | 状态 |
 |---|---|---|---|
 | 1 | [数据源](topology/01-data-sources/README.md) | 老虎证券、Yahoo、Stooq、CoinGecko、Polymarket、TradingView、全球 M2、社交数据、人工输入 | 已完成。世界其他地区的 M2 是部分合计：[后续安排](topology/01-data-sources/ROADMAP.md) |
-| 2 | [AI 研究](topology/02-ai-research/README.md) | 四个 AI 平台的每日研究台、MCP 服务、TradingAgents 12 角色流程 | 已完成 |
+| 2 | [AI 研究](topology/02-ai-research/README.md) | 四个 AI 平台的每日研究台、股票风险评估、MCP 服务、TradingAgents 12 角色流程 | 已完成 |
 | 3 | [运行环境与存储](topology/03-runtime-storage/README.md) | Docker Compose 服务、后台任务、PostgreSQL + TimescaleDB、SQLite 文件 | 已完成 |
-| 4 | [计算逻辑](topology/04-logic/README.md) | Builder 评分、备兑收益评分、扫描器智能层、IV 排名、对冲策略清单、分布图、定价 | 已完成。两种对冲策略尚在计划中：[后续安排](topology/04-logic/ROADMAP.md) |
-| 5 | [输出](topology/05-outputs/README.md) | Main、Flex、Legacy 三套界面，模拟交易，管理后台，MCP 与 API，希腊字母对应表 | 已完成 |
+| 4 | [计算逻辑](topology/04-logic/README.md) | Builder 评分与亏损数字、备兑收益评分、扫描器智能层、IV 排名、对冲策略清单、分布图、定价 | 已完成。两种对冲策略尚在计划中：[后续安排](topology/04-logic/ROADMAP.md) |
+| 5 | [输出](topology/05-outputs/README.md) | Main（含 Market scan、Polymarket 和 Probabilities 页面）、Flex、Legacy 三套界面，模拟交易，管理后台，MCP 与 API，希腊字母对应表 | 已完成 |
 | 6 | [量化引擎](topology/06-quant-engine/README.md) | 波动率与夏普比率、beta、协方差、偏度与峰度、熵、概率校准、文本相似度、回测实践 | 波动率与夏普比率、市场 beta 与特异收益、协方差与组合方差、偏度与峰度已完成，熵与基尼系数、文本相似度部分完成，其余尚在计划中：[后续安排](topology/06-quant-engine/ROADMAP.md) |
 | 7 | [社交媒体与新闻](topology/07-topic-radar/README.md) | 通过 MCP 服务提交的深度分析快照，以及展示它们的页面：主题热度流图、情绪排行、变动排行、情绪与动量分布图、标的 × 话题关联、最强关联、聚焦网络、生命周期时间线 | 已完成。仍在考虑的补充功能见[后续安排](topology/07-topic-radar/ROADMAP.md) |
 | 8 | [Seeking Alpha](topology/08-seeking-alpha/README.md) | 由 Cloudflare 邮件 Worker 推送进来的提醒邮件、每天两次的 AI 简报，以及页面：简报、图表、收件箱和导入的评级 | 已完成。新闻简报类邮件暂未逐条读取，见[后续安排](topology/08-seeking-alpha/ROADMAP.md) |
@@ -65,7 +68,7 @@
 
 ### 社交媒体与新闻
 
-独立的深度分析线。AI 每次运行为每个话题提交一份结构化快照，页面用四种方式展示整个序列。 [详细讲解 →](topology/07-topic-radar/README.md)
+独立的深度分析线。AI 每次运行为每个话题提交一份结构化快照，页面用八个视图展示整个序列。 [详细讲解 →](topology/07-topic-radar/README.md)
 
 <img src="../images/zh/topology/section-topic-radar.png" alt="社交媒体与新闻" width="100%">
 
@@ -160,13 +163,13 @@ AI 研究台写入的市场话题，以及按看多、中性、看空归类的�
 
 ### 社交媒体与新闻
 
-展示每个社交媒体和新闻话题的关注度和情绪偏向、话题之间以及话题与标的之间的关联，还有各自经历的变化。读数是 AI 的评估，不参与持仓评分。截图使用内置的示例数据。 [各视图的计算方法 →](topology/07-topic-radar/README.md#页面)
+展示每个社交媒体和新闻话题的关注度和情绪偏向、话题之间以及话题与标的之间的关联，还有各自经历的变化。读数是 AI 的评估。点名某只股票的新快照会计入该股票评分的信号部分。截图使用内置的示例数据。 [各视图的计算方法 →](topology/07-topic-radar/README.md#页面)
 
 <img src="../images/product/main-topic-radar.png" alt="社交媒体与新闻页面与主题热度流图，演示模式下的示例数据" width="100%">
 
 ### Seeking Alpha
 
-AI 在开盘前和收盘后各写一份简报，归纳你的 Seeking Alpha 提醒邮件：这批邮件的整体情绪、共同的主题、对你的股票说了什么，以及容易错过的标题。另外三个标签分别是由 AI 标签统计出的图表、全部邮件，以及 Quant、SA Analysts、Wall Street 三项评级。简报只是对邮件文字的归纳，不参与持仓评分。截图使用内置的示例数据。 [各标签的内容 →](topology/08-seeking-alpha/README.md#页面)
+AI 在开盘前和收盘后各写一份简报，归纳你的 Seeking Alpha 提醒邮件：这批邮件的整体情绪、共同的主题、对你的股票说了什么，以及容易错过的标题。另外三个标签分别是由 AI 标签统计出的图表、全部邮件，以及 Quant、SA Analysts、Wall Street 三项评级。简报只是对邮件文字的归纳。评级、评级变动，以及点名某只股票的简报，会计入该股票评分的信号部分。截图使用内置的示例数据。 [各标签的内容 →](topology/08-seeking-alpha/README.md#页面)
 
 <img src="../images/product/main-seeking-alpha.png" alt="Seeking Alpha 页面的 Brief 标签，演示模式下的示例数据" width="100%">
 
@@ -175,6 +178,18 @@ AI 在开盘前和收盘后各写一份简报，归纳你的 Seeking Alpha 提�
 展示 Polymarket 的投注对股价的看法：股票在某个日期收盘高于各个价位的概率，从这条曲线读出的收盘价中位数和 10%–90% 区间，以及在此之前触及各个价位的概率。旁边另画一条用单一隐含波动率从期权价格算出的参考线。每只股票的页面上有同样的面板；Polymarket 页面还列出与这只股票有关的全部未结算投注，分为股价、财报和公司三类。概率是市场上的成交价格，不是预测，也不参与持仓评分。截图使用内置的示例数据。 [读取哪些投注、怎么读 →](topology/01-data-sources/README.md#预测市场)
 
 <img src="../images/product/main-polymarket.png" alt="Polymarket 页面：股价概率和与股票有关的未结算投注，演示模式下的示例数据" width="100%">
+
+### Market scan（全市场扫描）
+
+美股盘中每小时读取一次达到规模门槛的全部股票，标出异常交易：放量但价格不动、放量突破、缩量窄幅、缩量回调等。这些形态只说明交易异常，不说明价格接下来的方向。点一下就能把股票加入监控列表。实时扫描需要老虎证券账户。截图使用内置的示例数据。
+
+<img src="../images/product/main-market-scan.png" alt="Market scan 页面：按活跃度评分列出股票及其成交量和价格形态，演示模式下的示例数据" width="100%">
+
+### Probabilities（概率记录）
+
+对 Polymarket 上与关注股票有关的每个股价问题，并排列出三个答案：Polymarket 的、期权价格隐含的，以及 HedgeHub 自有模型的。每个交易日在结果揭晓之前记录两次，事后补上真实答案。这里的内容不是信号，而是用来判断三者之中谁更可信的记录。截图使用内置的示例数据。
+
+<img src="../images/product/main-probabilities.png" alt="Probabilities 页面：对比一只股票的 Polymarket、期权和模型概率，演示模式下的示例数据" width="100%">
 
 ### Flex 界面
 
@@ -209,7 +224,6 @@ Main 界面支持手机和 iPad，可以添加到主屏幕。
 | 一个大模型的 API 密钥 | TradingAgents 股票研究 | 按用量计费，取决于所选模型。用 Ollama 跑本地模型则免费 |
 | Cloudflare 账号和一个域名 | 让 AI 平台访问 MCP 服务的隧道，以及接收 Seeking Alpha 提醒的邮件 Worker | 隧道免费。域名大约 10 美元/年 |
 | X API | 社交数据，默认关闭 | 按用量计费，没有月费：每读取一条帖子 0.005 美元。HedgeHub 每次查询最多读 100 条，约 0.5 美元；一天查 10 次，一个月大约 150 美元。见 [X API 价格](https://docs.x.com/x-api/getting-started/pricing) |
-| 盈透证券（IBKR）账户 | 模拟交易与 IBKR、TWS 同步 | 见 [IBKR 开户页面](https://www.interactivebrokers.com/en/accounts/individual.php) |
 
 - 四个 AI 订阅互相独立，各自负责每日研究台的一条研究线，可以先开一个。四个都开大约 90 美元/月。
 - 哪一档订阅可以跑定时任务、可以接入自定义 MCP 服务，由各 AI 平台自己规定，而且经常调整。请以各平台的订阅说明为准，并且先手动运行一次提示词，再设为定时任务。
@@ -244,7 +258,7 @@ docker compose up -d
 
 | 界面 | 地址 | 主要用途 |
 |---|---|---|
-| Main | `/builder`（也是 `/`） | 对冲评分、盈亏热力图、分布图、AI 追踪、回测 |
+| Main | `/builder`（也是 `/`） | 对冲评分、盈亏热力图、分布图、全市场扫描、概率记录、AI 追踪、回测、模拟持仓 |
 | Flex | `/flex` | 同样的数据，以股票栏为主的紧凑布局 |
 | Legacy | `/legacy` | 宏观热力图、早期扫描器、入场研究、模拟交易 |
 
@@ -281,7 +295,7 @@ docker compose up -d
 
 - [数据源后续安排](topology/01-data-sources/ROADMAP.md)：更及时的印尼数据，以及把更多经济体纳入世界其他地区的 M2。
 - [计算逻辑后续安排](topology/04-logic/ROADMAP.md)：Macro Breakout 和 Calendar Spread 两种对冲策略，以及定价模型的局限。
-- [量化引擎后续安排](topology/06-quant-engine/ROADMAP.md)：八项量化指标中的七项。
+- [量化引擎后续安排](topology/06-quant-engine/ROADMAP.md)：熵与基尼系数、概率校准、文本相似度和回测规范。
 - [社交媒体与新闻后续安排](topology/07-topic-radar/ROADMAP.md)：疑似重复提示的调整、领先与滞后箭头、时间线上的价格线，以及预测权重的校准。
 - [Seeking Alpha 后续安排](topology/08-seeking-alpha/ROADMAP.md)：新闻简报类邮件，以及从邮件读取评级变动一事中尚未验证的部分。真实的组合导出文件已经导入过，三项评级列都能识别；还需要把真实导出文件的表头行加入测试。
 

@@ -3,7 +3,7 @@
 // layout in the page's memory, and screenshots that. Nothing is written back to the map file.
 //
 //   npm install playwright-core            (uses the Chrome already installed)
-//   node sections.mjs <map.html> <output dir> [section ...]
+//   node capture-sections.mjs <map.html> <output dir> [section ...]
 import { chromium } from 'playwright-core';
 const [,, file, outDir, ...only] = process.argv;
 
@@ -27,7 +27,7 @@ const SECTIONS = {
 
 const CSS = `
 html,body{height:auto!important;overflow:visible!important}
-#view{position:relative!important;inset:auto!important;overflow:visible!important;width:3620px}
+#view{position:relative!important;inset:auto!important;overflow:visible!important;width:max-content}
 #board{position:relative!important;transform:none!important}
 #bar{display:none!important}
 #solo{position:absolute;left:0;top:0;width:max-content;padding:44px 48px 52px;background-color:var(--bg);
@@ -79,7 +79,7 @@ for (const [name, cfg] of Object.entries(SECTIONS)) {
     const heads = [...document.querySelectorAll('.colhead')];
     const headOf = (el) => { const h = heads.filter((x) => x.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).pop(); const n = h.nextElementSibling; return n && n.classList.contains('colsub') ? [h, n] : [h]; };
     const copy = (id) => {
-      if (id === '@storehead') { const d = document.createElement('div'); for (const e of headOf($('store'))) d.appendChild(e.cloneNode(true)); d.style.cssText = 'margin-bottom:-12px;position:relative;min-height:170px'; d.className = 'sxhead'; return d; }
+      if (id === '@storehead') { const d = document.createElement('div'); for (const e of headOf($('store'))) d.appendChild(e.cloneNode(true)); d.style.cssText = 'margin-bottom:-12px;position:relative;min-height:240px'; d.className = 'sxhead'; return d; }
       return $(id).cloneNode(true);
     };
     const solo = document.createElement('div');

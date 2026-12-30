@@ -72,7 +72,7 @@ Global M2 is rebuilt from official sources and converted to US dollars:
 | US | FRED `M2SL` | USD billions |
 | Euro area | ECB BSI via DBnomics | EUR millions × USD/EUR |
 | Japan | Bank of Japan | ¥100M ÷ JPY/USD |
-| China | PBoC via NBS | ¥100M ÷ CNY/USD |
+| China | People's Bank of China tables | ¥100M ÷ CNY/USD |
 | UK | Bank of England `LPMVWYH` (M2 on the euro-area definition) | GBP millions × USD/GBP |
 | India | IMF broad money, compiled from Reserve Bank of India returns | INR ÷ INR/USD |
 | Other Asia | Hong Kong (HKMA M2), Taiwan (CBC M2), Korea (Bank of Korea M2), Singapore (MAS M2 via SingStat), Thailand, Malaysia and Indonesia (IMF broad money) | Each converted at its own FX, summed over months all seven have reported |
@@ -96,7 +96,7 @@ Social feeds are built but off by default, because they only run with matching p
 
 - Monitored stocks, saved strategies and hedge choices.
 - A supplemental catalyst calendar kept by an admin, with a source and a review date. Reviews older than 7 days are flagged.
-- Evidence review on the tracker: nothing an AI writes counts until a person verifies it.
+- Evidence review on the tracker: a tracked item counts toward the score only after a person verifies it.
 
 The monitored stocks appear as the rail on the left of every interface:
 
